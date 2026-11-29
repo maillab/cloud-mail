@@ -44,6 +44,11 @@
             </template>
           </el-table-column>
           <el-table-column prop="account_type" label="Account type" min-width="130" />
+          <el-table-column label="Funds" min-width="150">
+            <template #default="scope">
+              {{ scope.row.funds_scope === 'held' ? 'Held for organizer' : 'XPass funds' }}
+            </template>
+          </el-table-column>
           <el-table-column label="Opened" min-width="110">
             <template #default="scope">{{ scope.row.opened_on || '—' }}</template>
           </el-table-column>
@@ -153,6 +158,13 @@
         </el-form-item>
         <el-form-item label="Opened on">
           <el-date-picker v-model="form.opened_on" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="These funds are">
+          <el-select v-model="form.funds_scope" style="width: 100%">
+            <el-option label="XPass funds — included in Available cash" value="company" />
+            <el-option label="Held for organizer — tracked separately" value="held" />
+          </el-select>
+          <div class="fin-hint">Held money stays in the ledger but is never counted as XPass available cash.</div>
         </el-form-item>
         <el-form-item label="Description">
           <el-input v-model="form.description" type="textarea" :rows="2" maxlength="500" placeholder="Optional: what this account is used for" />
@@ -325,7 +337,7 @@ const utilization = ref({ by_category: [] })
 function blankAccount() {
   return {
     id: null, name: '', account_type: 'Bank', currency: 'KES', opening: 0, opening_reason: '', opened_on: '',
-    source: '', restrictions: '', description: '', confidential: false, owner_id: null,
+    funds_scope: 'company', restrictions: '', description: '', confidential: false, owner_id: null,
   }
 }
 
@@ -375,7 +387,7 @@ function openAccount(row = null) {
       opening: (Number(row.opening_cents) || 0) / 100,
       opening_reason: '',
       opened_on: row.opened_on || '',
-      source: row.source || '',
+      funds_scope: row.funds_scope === 'held' ? 'held' : 'company',
       restrictions: row.restrictions || '',
       description: row.description || '',
       confidential: Boolean(row.confidential),
@@ -400,7 +412,7 @@ async function saveAccount() {
       opening_cents: toCents(form.opening, (form.currency || 'KES').toUpperCase()),
       opening_reason: form.opening_reason?.trim() || undefined,
       opened_on: form.opened_on || undefined,
-      source: form.source,
+      funds_scope: form.funds_scope,
       restrictions: form.restrictions,
       description: form.description,
       confidential: form.confidential,

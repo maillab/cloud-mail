@@ -39,6 +39,7 @@ const DEBT_STATUSES = ['open', 'partial', 'paid', 'overdue', 'disputed', 'cancel
 const SUBSCRIPTION_STATUSES = ['active', 'trial', 'paused', 'cancelled', 'expired'];
 const INVOICE_STATUSES = ['draft', 'sent', 'viewed', 'partial', 'paid', 'overdue', 'cancelled'];
 const COMMITMENT_STATUSES = ['planned', 'approved', 'paid', 'cancelled'];
+const FUNDS_SCOPES = ['company', 'held'];
 
 // issued  = XPass billed a customer, so the balance is money owed to us
 // vendor  = a supplier billed XPass, so the balance is money we owe
@@ -56,6 +57,9 @@ const intOrNull = (value) => {
 	const parsed = Number(value);
 	return Number.isFinite(parsed) ? Math.round(parsed) : null;
 };
+const fundsScope = (value) => FUNDS_SCOPES.includes(String(value || '').toLowerCase())
+	? String(value).toLowerCase()
+	: 'company';
 const today = () => new Date().toISOString().slice(0, 10);
 const nowStamp = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
@@ -178,10 +182,17 @@ export async function listAccounts(c, userId, params = {}) {
 	sql += ' ORDER BY a.sort ASC, a.name COLLATE NOCASE ASC';
 	const { results } = await db(c).prepare(sql).bind(...args).all();
 	const list = (results || []).map(withBalance);
-	const totalBalanceCents = list
-		.filter(row => row.status === 'active')
+	const active = list.filter(row => row.status === 'active');
+	// Money held for an organizer is real and must be visible, but it is not
+	// XPass cash available to spend. Existing accounts default to company funds
+	// through the additive migration, so no historical balance is reclassified.
+	const totalBalanceCents = active
+		.filter(row => fundsScope(row.funds_scope) === 'company')
 		.reduce((sum, row) => sum + row.balance_cents, 0);
-	return { list, total: list.length, totalBalanceCents, companyScope: isCompanyScope(keys) };
+	const heldBalanceCents = active
+		.filter(row => fundsScope(row.funds_scope) === 'held')
+		.reduce((sum, row) => sum + row.balance_cents, 0);
+	return { list, total: list.length, totalBalanceCents, heldBalanceCents, companyScope: isCompanyScope(keys) };
 }
 
 export async function getAccount(c, userId, accountId) {
@@ -222,12 +233,12 @@ export async function createAccount(c, userId, body = {}) {
 	const opening = cents(body.opening_cents ?? body.opening_balance ?? 0);
 	const { meta } = await db(c).prepare(`
 		INSERT INTO finance_accounts
-			(user_id, name, account_type, currency, opening_cents, balance_cents, status,
+			(user_id, name, account_type, currency, opening_cents, balance_cents, status, funds_scope,
 			 owner_id, description, source, restrictions, opened_on, sort, confidential, create_time, update_time)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 	`).bind(
 		userId, name, text(body.account_type, 40) || 'bank', currency, opening, opening,
-		body.status === 'archived' ? 'archived' : 'active',
+		body.status === 'archived' ? 'archived' : 'active', fundsScope(body.funds_scope),
 		intOrNull(body.owner_id) ?? userId,
 		text(body.description, 500), text(body.source, 120), text(body.restrictions, 500),
 		body.opened_on || today(), Number(body.sort) || 0,
@@ -251,6 +262,7 @@ export async function updateAccount(c, userId, accountId, body = {}) {
 	assign('account_type', body.account_type !== undefined ? text(body.account_type, 40) : undefined);
 	assign('currency', body.currency !== undefined ? text(body.currency, 8).toUpperCase() : undefined);
 	assign('status', body.status !== undefined ? text(body.status, 20) : undefined);
+	assign('funds_scope', body.funds_scope !== undefined ? fundsScope(body.funds_scope) : undefined);
 	assign('owner_id', body.owner_id !== undefined ? intOrNull(body.owner_id) : undefined);
 	assign('description', body.description !== undefined ? text(body.description, 500) : undefined);
 	assign('source', body.source !== undefined ? text(body.source, 120) : undefined);
@@ -2552,7 +2564,7 @@ export async function overview(c, userId, params = {}) {
 	if (visible !== null) {
 		if (!visible.length) {
 			return {
-				companyScope: false, accounts: [], totalBalanceCents: 0, incomeCents: 0, expenseCents: 0,
+				companyScope: false, accounts: [], totalBalanceCents: 0, heldBalanceCents: 0, incomeCents: 0, expenseCents: 0,
 				feesCents: 0, transfersCents: 0, advancesCents: 0, netCents: 0,
 				outstandingDebtCents: 0, overdueDebtCents: 0, committedCents: 0,
 				invoiceOutstandingCents: 0, overdueInvoiceCents: 0, vendorBillCents: 0, budgets: [], overBudget: [],
@@ -2563,7 +2575,7 @@ export async function overview(c, userId, params = {}) {
 		accountArgs.push(...visible);
 	}
 	const { results: accountRows } = await db(c).prepare(
-		`SELECT id, name, currency, status, opening_cents,
+		`SELECT id, name, currency, status, funds_scope, opening_cents,
 		 opening_cents + COALESCE((SELECT SUM(CASE WHEN t.direction = 'in' THEN t.amount_cents
 		                                          ELSE -(t.amount_cents + t.fee_cents) END)
 		                           FROM finance_transactions t
@@ -2571,13 +2583,23 @@ export async function overview(c, userId, params = {}) {
 		 FROM finance_accounts WHERE ${accountWhere}`
 	).bind(...accountArgs).all();
 	const accounts = (accountRows || []).map(row => ({ ...row, balance_cents: Number(row.balance) || 0 }));
-	const totalBalanceCents = accounts.filter(a => a.status === 'active').reduce((sum, a) => sum + a.balance_cents, 0);
+	const activeAccounts = accounts.filter(a => a.status === 'active');
+	const totalBalanceCents = activeAccounts
+		.filter(a => fundsScope(a.funds_scope) === 'company')
+		.reduce((sum, a) => sum + a.balance_cents, 0);
+	const heldBalanceCents = activeAccounts
+		.filter(a => fundsScope(a.funds_scope) === 'held')
+		.reduce((sum, a) => sum + a.balance_cents, 0);
+	const companyAccountIds = accounts.filter(a => fundsScope(a.funds_scope) === 'company').map(a => Number(a.id));
 
 	const visibleSql = visible === null ? '' : (visible.length
 		? ` AND account_id IN (${visible.map(() => '?').join(',')})`
 		: ' AND 1 = 0');
 	const visibleArgs = visible === null ? [] : visible;
 
+	const companyAccountSql = companyAccountIds.length
+		? ` AND (account_id IS NULL OR account_id IN (${companyAccountIds.map(() => '?').join(',')}))`
+		: ' AND account_id IS NULL';
 	const flow = await db(c).prepare(`
 		SELECT
 			COALESCE(SUM(CASE WHEN direction = 'in' AND type NOT IN ('transfer', 'advance', 'advance_return') THEN amount_cents ELSE 0 END), 0) AS income_cents,
@@ -2589,8 +2611,8 @@ export async function overview(c, userId, params = {}) {
 		FROM finance_transactions
 		WHERE status = 'posted' AND is_del = 0
 		  AND COALESCE(txn_date, substr(create_time,1,10)) >= ?
-		  AND COALESCE(txn_date, substr(create_time,1,10)) <= ?${visibleSql}
-	`).bind(from, to, ...visibleArgs).first();
+		  AND COALESCE(txn_date, substr(create_time,1,10)) <= ?${visibleSql}${companyAccountSql}
+	`).bind(from, to, ...visibleArgs, ...companyAccountIds).first();
 
 	// Each block needs its own key. A member who can read the ledger but not
 	// subscriptions should still get a cash position, not a 403 for the whole
@@ -2656,6 +2678,7 @@ export async function overview(c, userId, params = {}) {
 		period: { from, to },
 		accounts,
 		totalBalanceCents,
+		heldBalanceCents,
 		incomeCents: Number(flow?.income_cents) || 0,
 		expenseCents: Number(flow?.expense_cents) || 0,
 		feesCents: Number(flow?.fees_cents) || 0,

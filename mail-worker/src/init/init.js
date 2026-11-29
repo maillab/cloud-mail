@@ -81,7 +81,8 @@ const dbInit = {
 			['v3_45', () => this.v3_45DB(c)],
 			['v3_46', () => this.v3_46DB(c)],
 			['v3_47', () => this.v3_47DB(c)],
-			['v3_48', () => this.v3_48DB(c)]
+			['v3_48', () => this.v3_48DB(c)],
+			['v3_49', () => this.v3_49DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3477,6 +3478,18 @@ async v3_19DB(c) {
 			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_crm_organizations_scope_updated ON crm_organizations(is_del, user_id, assigned_to, update_time DESC, id DESC)`),
 			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_crm_deals_scope_updated ON crm_deals(is_del, user_id, update_time DESC, id DESC)`)
 		]);
+	},
+
+	// v3_49: classify money belonging to XPass separately from money held for
+	// organizers. Existing accounts deliberately remain company funds until an
+	// authorized person changes them; this migration never reclassifies money.
+	async v3_49DB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE finance_accounts ADD COLUMN funds_scope TEXT NOT NULL DEFAULT 'company'`).run();
+		} catch (error) {
+			if (!String(error?.message || '').toLowerCase().includes('duplicate column')) throw error;
+		}
+		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_accounts_funds_scope ON finance_accounts(is_del, status, funds_scope)`).run();
 	},
 
 	async v3_29DB(c) {

@@ -29,6 +29,13 @@
             :value="moneyShort(view.totalBalanceCents)"
             :hint="`${view.accounts?.length || 0} account${(view.accounts?.length || 0) === 1 ? '' : 's'} · ${money(view.totalBalanceCents)}`"
           />
+          <StatCard
+            v-if="view.heldBalanceCents"
+            label="Held for organizers"
+            :value="moneyShort(view.heldBalanceCents)"
+            :hint="'Tracked separately from XPass funds'"
+            tone="warning"
+          />
           <StatCard label="Money in" :value="moneyShort(view.incomeCents)" tone="positive" :hint="periodLabel" />
           <StatCard label="Money out" :value="moneyShort(view.expenseCents)" tone="negative" :hint="periodLabel" />
           <StatCard
@@ -48,7 +55,7 @@
           <li v-for="account in view.accounts" :key="account.id">
             <div class="fin-list-main">
               <span class="fin-list-title">{{ account.name }}</span>
-              <span class="fin-list-meta">{{ account.currency || 'KES' }} · {{ account.status }}</span>
+              <span class="fin-list-meta">{{ account.currency || 'KES' }} · {{ account.funds_scope === 'held' ? 'held for organizer' : account.status }}</span>
             </div>
             <span class="fin-amount" :class="{ 'fin-alert-text': account.balance_cents < 0 }">
               {{ money(account.balance_cents) }}
@@ -209,7 +216,7 @@ const view = ref(emptyView())
 
 function emptyView() {
   return {
-    accounts: [], totalBalanceCents: 0, incomeCents: 0, expenseCents: 0, feesCents: 0,
+    accounts: [], totalBalanceCents: 0, heldBalanceCents: 0, incomeCents: 0, expenseCents: 0, feesCents: 0,
     transfersCents: 0, netCents: 0, outstandingDebtCents: 0, overdueDebtCents: 0,
     committedCents: 0, invoiceOutstandingCents: 0, overdueInvoiceCents: 0,
     budgets: [], overBudget: [], nearThreshold: [], upcoming: [], negativeAccounts: [],
