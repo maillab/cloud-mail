@@ -74,10 +74,13 @@ The landing page lives at `/mcp` in the Vue app
 (`mail-vue/src/layout/aside/index.vue`, static entry, no permission key —
 the page itself shows no mail data and the endpoint carries its own bearer
 auth). Its deploy prompt text lives in
-`mail-vue/src/views/mcp/deploy-prompt.js`; the public reference copy at
-`mail-vue/public/mcp-deploy-prompt.txt` is generated from that module so the
-two stay identical. The prompt never contains a key: it instructs the agent
-to ask the user for the key before configuring anything.
+`mail-vue/src/views/mcp/deploy-prompt.js` (`buildMcpDeployPrompt(endpoint)`,
+endpoint filled in from `window.location.origin` so no instance ships
+another instance's URL); the public reference copy at
+`mail-vue/public/mcp-deploy-prompt.txt` is generated from that module with
+the endpoint set to `https://<your-domain>/mcp/`. The prompt never contains a
+key: it instructs the agent to ask the user for the key before configuring
+anything.
 
 ## Admin key retrieval (copy button)
 

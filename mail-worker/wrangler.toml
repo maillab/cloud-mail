@@ -5,18 +5,15 @@ keep_vars = true
 
 [observability]
 enabled = true
-# 1% 采样：MCP 客户端的 SSE 心跳曾把免费额度(200k events/day)吃满。
-# 排查问题时临时调回 1.0，完事记得改回来。
-head_sampling_rate = 0.01
 
-[[d1_databases]]
-binding = "db"			#d1数据库绑定名默认不可修改
-database_name = "zgatri-mail"		#d1数据库名字
-database_id = "8aaa3905-d6d6-4295-9a93-e43684fc480e"		#d1数据库id
+#[[d1_databases]]
+#binding = "db"			#d1数据库绑定名默认不可修改
+#database_name = ""		#d1数据库名字
+#database_id = ""		#d1数据库id
 
-[[kv_namespaces]]
-binding = "kv"			#kv绑定名默认不可修改
-id = "e7a56adaf082491dad3fc925cd088a9d"					#kv数据库id
+#[[kv_namespaces]]
+#binding = "kv"			#kv绑定名默认不可修改
+#id = ""					#kv数据库id
 
 #[[r2_buckets]]
 #binding = "r2"			#r2对象存储绑定名默认不可修改
@@ -42,11 +39,6 @@ crons = ["0 * * * *"]	#每小时执行；resetDaySendCount 仅在 UTC 0 点生�
 
 
 [vars]
-# MCP write access switch. Read-only tools are always listed; write tools
-# (mail_send / mail_reply / mail_forward / mail_delete / mail_mark_read /
-# account_add / account_delete / account_set_name / account_set_all_receive /
-# account_set_top) appear only while this is "true".
-MCP_WRITE_ENABLED = "true"
 #ai_model = ""			#ai模型,不填默认使用@cf/meta/llama-3.1-8b-instruct-fast
 #analysis_cache = false			#是否开启分析数据缓存
 #orm_log = false			#是否sql日志

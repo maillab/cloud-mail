@@ -55,11 +55,11 @@
 
 <script setup>
 import { reactive, ref } from 'vue';
-import { MCP_DEPLOY_PROMPT } from './deploy-prompt.js';
+import { buildMcpDeployPrompt } from './deploy-prompt.js';
 import { getMcpKey } from '@/request/mcp.js';
 
-const endpoint = 'https://mail.zgatri.com/mcp/';
-const deployPrompt = MCP_DEPLOY_PROMPT;
+const endpoint = `${window.location.origin}/mcp/`;
+const deployPrompt = buildMcpDeployPrompt(endpoint);
 const copied = reactive({ endpoint: false, prompt: false, key: false });
 const keyLoading = ref(false);
 const keyError = ref(false);
