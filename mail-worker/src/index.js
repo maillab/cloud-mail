@@ -1,4 +1,5 @@
 import app from './hono/webs';
+import { handleMcpRequest } from './mcp/handler';
 import { email } from './email/email';
 import userService from './service/user-service';
 import verifyRecordService from './service/verify-record-service';
@@ -28,6 +29,34 @@ export default {
 			url.pathname = url.pathname.replace('/api', '')
 			req = new Request(url.toString(), req)
 			return app.fetch(req, env, ctx);
+		}
+
+		// MCP endpoint (Streamable HTTP, stateless). Must stay BEFORE the
+		// static-assets fallback below, otherwise /mcp/ would serve the SPA.
+		// Only POST (MCP calls) and OPTIONS (CORS preflight) are intercepted:
+		// a plain GET /mcp must still fall through to the SPA so the Vue
+		// landing page (route /mcp) loads on refresh and direct links.
+		// Auth: Bearer MCP_AUTH_KEY (Worker secret; unset = all calls rejected).
+		// Write tools only when MCP_WRITE_ENABLED === 'true'. See src/mcp/README.md.
+		if ((url.pathname === '/mcp' || url.pathname === '/mcp/') &&
+			(req.method === 'POST' || req.method === 'OPTIONS')) {
+			return handleMcpRequest(req, env);
+		}
+
+		// MCP clients (Streamable HTTP) open a server->client stream with
+		// GET + Accept: text/event-stream. This server is stateless and never
+		// pushes messages, so answer 405 (allowed by the spec) instead of
+		// falling through to the SPA: a text/html body makes the client treat
+		// the stream as broken and reconnect in a tight loop (~12 req/s).
+		// Browser visits to /mcp send Accept: text/html and still get the SPA.
+		if ((url.pathname === '/mcp' || url.pathname === '/mcp/') && req.method === 'GET') {
+			const accept = req.headers.get('Accept') || '';
+			if (accept.includes('text/event-stream')) {
+				return new Response(null, {
+					status: 405,
+					headers: { 'Allow': 'POST, OPTIONS' }
+				});
+			}
 		}
 
 		if (url.pathname.startsWith('/oss/')) {
