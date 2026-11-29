@@ -26,9 +26,8 @@
       <span v-if="item.count" class="mail-count">{{ badge(item.count) }}</span>
     </button>
 
-    <!-- Shared inboxes are peers of the personal inbox, not a separate app and
-         not a mode the whole workspace switches into. Only inboxes this member
-         actually belongs to are rendered; the server never returns the others. -->
+    <!-- Shared mail is one combined queue. Individual source addresses stay on
+         every conversation, while membership still controls which mail appears. -->
     <template v-if="sharedMailboxes.length">
       <div class="mail-nav-label mail-nav-label-shared">
         <span>Shared</span>
@@ -43,17 +42,15 @@
         </button>
       </div>
       <button
-        v-for="box in sharedMailboxes"
-        :key="`shared-${box.account_id}`"
         class="mail-link"
-        :class="{ 'is-active': isSharedActive(box) }"
+        :class="{ 'is-active': isSharedActive() }"
         type="button"
-        :aria-current="isSharedActive(box) ? 'page' : undefined"
-        @click="openShared(box)"
+        :aria-current="isSharedActive() ? 'page' : undefined"
+        @click="openShared"
       >
-        <Icon :icon="sharedIcon(box)" width="17" height="17" />
-        <span class="mail-link-text">{{ sharedLabel(box) }}</span>
-        <span v-if="sharedBadge(box)" class="mail-count is-accent">{{ sharedBadge(box) }}</span>
+        <Icon icon="fluent:people-team-20-regular" width="17" height="17" />
+        <span class="mail-link-text">Shared inbox</span>
+        <span v-if="sharedBadge" class="mail-count is-accent">{{ sharedBadge }}</span>
       </button>
     </template>
 
@@ -184,15 +181,8 @@ function isLinkActive(item) {
   return route.name === item.routeName
 }
 
-// A shared inbox is addressed by its account id so the personal inbox and a
-// support inbox can never collide on the same route.
-function sharedRouteName(box) {
-  return 'mail-shared-inbox'
-}
-
-function isSharedActive(box) {
-  if (route.name !== sharedRouteName(box)) return false
-  return Number(route.params.mailboxId) === Number(box.account_id)
+function isSharedActive() {
+  return route.name === 'mail-shared-inbox' && Number(route.params.mailboxId) === 0
 }
 
 function open(item) {
@@ -209,26 +199,15 @@ function openFolder(folderKey) {
   closeAfterNavigate()
 }
 
-function openShared(box) {
-  router.push({ name: sharedRouteName(box), params: { mailboxId: String(box.account_id) } })
+function openShared() {
+  router.push({ name: 'mail-shared-inbox', params: { mailboxId: '0' } })
   closeAfterNavigate()
 }
 
-function sharedLabel(box) {
-  return box.display_name || box.email || 'Shared inbox'
-}
-
-function sharedBadge(box) {
-  return mailboxStore.badgeFor(box.account_id)
-}
-
-function sharedIcon(box) {
-  const name = `${sharedLabel(box)}`.toLowerCase()
-  if (name.includes('support')) return 'fluent:chat-help-20-regular'
-  if (name.includes('legal')) return 'fluent:gavel-20-regular'
-  if (name.includes('info')) return 'fluent:info-20-regular'
-  return 'fluent:people-team-20-regular'
-}
+const sharedBadge = computed(() => {
+  const counts = mailboxStore.countsFor(0) || {}
+  return (Number(counts.unassigned) || 0) + (Number(counts.mine) || 0)
+})
 
 function closeAfterNavigate() {
   if (window.innerWidth < 700) uiStore.asideShow = false

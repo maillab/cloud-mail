@@ -298,10 +298,10 @@ async function tagList(c, conversationId) {
 }
 
 export async function listConversations(c, userId, params) {
-	const requestedMailboxId = String(params.mailboxId || '');
-	const allShared = requestedMailboxId === 'all' || requestedMailboxId === '0';
-	const mailboxId = Number(requestedMailboxId);
-	const mailbox = allShared ? null : await assertAccess(c, userId, mailboxId, 'view');
+	// The shared inbox is deliberately one queue.  A person sees every shared
+	// address they are a member of, with the source shown on each conversation;
+	// this endpoint must never become an unguarded way to switch into a single
+	// mailbox (or, worse, guess an address they do not belong to).
 	const status = params.status ? String(params.status) : '';
 	const excludeStatus = params.excludeStatus ? String(params.excludeStatus) : '';
 	const priority = params.priority ? String(params.priority) : '';
@@ -311,10 +311,11 @@ export async function listConversations(c, userId, params) {
 	const page = Math.max(1, Number(params.page) || 1);
 	const pageSize = Math.min(100, Math.max(1, Number(params.pageSize) || 30));
 
-	const where = [allShared
-		? `mc.mailbox_id IN (SELECT m.mailbox_id FROM mailbox_member m JOIN account a ON a.account_id = m.mailbox_id WHERE m.user_id = ? AND m.status = 'active' AND a.mailbox_type = 'shared' AND COALESCE(a.is_del, 0) = 0)`
-		: `mc.mailbox_id = ?`, `e.is_del = 0`];
-	const args = [allShared ? userId : mailboxId];
+	const where = [
+		`mc.mailbox_id IN (SELECT m.mailbox_id FROM mailbox_member m JOIN account a ON a.account_id = m.mailbox_id WHERE m.user_id = ? AND m.status = 'active' AND a.mailbox_type = 'shared' AND COALESCE(a.is_del, 0) = 0)`,
+		`e.is_del = 0`
+	];
+	const args = [userId];
 	if (status) {
 		if (!STATUSES.includes(status)) throw new BizError('Invalid status.', 400);
 		where.push('mc.status = ?'); args.push(status);
@@ -356,9 +357,11 @@ export async function listConversations(c, userId, params) {
 		       mc.last_handled_by, mc.related_type, mc.related_id, mc.resolved_at, mc.updated_at,
 		       e.subject, e.send_email, e.name AS sender_name, e.to_email, e.type AS message_type,
 		       e.create_time, e.unread, e.account_id, e.text AS snippet,
+		       a.display_name AS mailbox_display_name, a.email AS mailbox_email,
 		       (SELECT COUNT(*) FROM mailbox_conversation_message m2 WHERE m2.conversation_id = mc.id) AS message_count
 		FROM mailbox_conversation mc
 		JOIN email e ON e.email_id = ${latestEmailSql}
+		JOIN account a ON a.account_id = mc.mailbox_id
 		WHERE ${whereSql}
 		ORDER BY (mc.status = 'resolved') ASC, (mc.priority = 'urgent') DESC, e.create_time DESC
 		LIMIT ? OFFSET ?
@@ -381,7 +384,7 @@ export async function listConversations(c, userId, params) {
 		tags: tags[index] || []
 	}));
 
-	return { list, total: total?.total ?? 0, mailbox: allShared ? { id: 0, email: '', actions: ['view'] } : { id: mailbox.account_id, email: mailbox.email, actions: mailbox.actions } };
+	return { list, total: total?.total ?? 0, mailbox: { id: 0, email: '', actions: ['view'] } };
 }
 
 // Badge counts for the mail navigation. These are computed per request so the
@@ -404,7 +407,7 @@ export async function mailboxSummary(c, userId) {
 			FROM mailbox_conversation mc
 			JOIN email e ON e.email_id = mc.email_id
 			WHERE mc.mailbox_id = ? AND e.is_del = 0
-		`).bind(userId, mailbox.account_id).first();
+		`).bind(mailbox.account_id).first();
 		summary.push({
 			mailbox_id: mailbox.account_id,
 			email: mailbox.email,

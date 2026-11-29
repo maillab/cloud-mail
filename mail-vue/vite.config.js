@@ -56,7 +56,6 @@ export default defineConfig(({mode}) => {
                     // old sign-in code and make a valid session look expired.
                     // This deployment retires any existing PWA cache and lets
                     // the browser load the current hosted application.
-                    selfDestroying: true,
                     cleanupOutdatedCaches: true,
                 }
             }),

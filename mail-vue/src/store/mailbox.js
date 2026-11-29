@@ -39,7 +39,19 @@ export const useMailboxStore = defineStore('mailbox', {
             }
         },
         countsFor(state) {
-            return (id) => state.summary[Number(id)]?.counts || null
+            return (id) => {
+                const numericId = Number(id)
+                if (numericId !== 0) return state.summary[numericId]?.counts || null
+                // The shared workspace is a combined queue. Aggregate live
+                // server counts rather than manufacturing a separate source.
+                return Object.values(state.summary).reduce((total, row) => {
+                    const counts = row?.counts || {}
+                    for (const key of ['new', 'unassigned', 'mine', 'waiting_internal', 'urgent', 'open', 'total']) {
+                        total[key] = (Number(total[key]) || 0) + (Number(counts[key]) || 0)
+                    }
+                    return total
+                }, {})
+            }
         },
     },
     actions: {

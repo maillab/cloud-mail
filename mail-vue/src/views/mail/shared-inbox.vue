@@ -358,6 +358,12 @@ function inboxLabel(row) {
 }
 
 function inboxSourceLabel(row) {
+	const suppliedTitle = row?.mailbox_display_name || row?.mailbox_email
+	if (suppliedTitle) {
+	  return row.mailbox_email && suppliedTitle !== row.mailbox_email
+	    ? `${suppliedTitle} · ${row.mailbox_email}`
+	    : suppliedTitle
+	}
   const id = Number(row?.account_id)
   const box = id ? mailboxStore.mailboxById(id) : mailbox.value
   if (!box) return mailboxAddress.value
@@ -437,7 +443,7 @@ function timeAgo(value) {
 }
 
 function tabParams() {
-  const params = { mailboxId: mailboxId.value === 0 ? 'all' : mailboxId.value, page: 1, pageSize: PAGE_SIZE }
+  const params = { mailboxId: 'all', page: 1, pageSize: PAGE_SIZE }
   if (status.value === 'open') {
     // Open is "everything not resolved", which is a server-side exclusion.
     params.excludeStatus = 'resolved'
