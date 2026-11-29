@@ -1114,10 +1114,14 @@ function refreshWebsiteConfig() {
 @media (max-width: 760px) {
   #login-box {
     display: block;
+    /* dvh tracks the browser chrome and on-screen keyboard. That makes the
+       card jump while a member is entering credentials. Use the stable small
+       viewport for the page frame; normal document scrolling still makes
+       every field reachable on short screens. */
     min-height: 100svh;
-    min-height: 100dvh;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    -webkit-text-size-adjust: 100%;
   }
 
   .login-arc,
@@ -1128,7 +1132,6 @@ function refreshWebsiteConfig() {
   .login-layout {
     display: grid;
     min-height: 100svh;
-    min-height: 100dvh;
     grid-template-columns: minmax(0, 1fr);
     justify-content: center;
     align-content: start;
@@ -1166,6 +1169,13 @@ function refreshWebsiteConfig() {
   .company-account-domain {
     padding: 0 10px;
     font-size: 12.5px;
+  }
+
+  /* iOS zooms text inputs smaller than 16px, which shifts the whole sign-in
+     screen mid-entry. Keep controls at the native mobile text size. */
+  .company-account-input,
+  .auth-field :deep(.el-input__inner) {
+    font-size: 16px;
   }
 }
 
