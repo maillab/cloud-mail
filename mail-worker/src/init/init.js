@@ -78,7 +78,8 @@ const dbInit = {
 			['v3_42', () => this.v3_42DB(c)],
 			['v3_43', () => this.v3_43DB(c)],
 			['v3_44', () => this.v3_44DB(c)],
-			['v3_45', () => this.v3_45DB(c)]
+			['v3_45', () => this.v3_45DB(c)],
+			['v3_46', () => this.v3_46DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3435,6 +3436,21 @@ async v3_19DB(c) {
 		if (!roleRow || !permRow) return;
 		await c.env.db.prepare(`INSERT OR IGNORE INTO role_perm (role_id, perm_id) VALUES (?, ?)`)
 			.bind(roleRow.role_id, permRow.perm_id).run();
+	},
+
+	// v3_46: duplicate role grants are harmless functionally but they make
+	// permission resolution slower and make the access screen report inflated
+	// totals. Keep one grant for each role/permission pair and prevent new
+	// duplicates without changing any user's effective access.
+	async v3_46DB(c) {
+		await c.env.db.prepare(`
+			DELETE FROM role_perm WHERE rowid NOT IN (
+				SELECT MIN(rowid) FROM role_perm GROUP BY role_id, perm_id
+			)
+		`).run();
+		await c.env.db.prepare(
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_role_perm_unique ON role_perm(role_id, perm_id)`
+		).run();
 	},
 
 	async v3_29DB(c) {
