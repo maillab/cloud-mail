@@ -79,7 +79,8 @@ const dbInit = {
 			['v3_43', () => this.v3_43DB(c)],
 			['v3_44', () => this.v3_44DB(c)],
 			['v3_45', () => this.v3_45DB(c)],
-			['v3_46', () => this.v3_46DB(c)]
+			['v3_46', () => this.v3_46DB(c)],
+			['v3_47', () => this.v3_47DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3451,6 +3452,20 @@ async v3_19DB(c) {
 		await c.env.db.prepare(
 			`CREATE UNIQUE INDEX IF NOT EXISTS idx_role_perm_unique ON role_perm(role_id, perm_id)`
 		).run();
+	},
+
+	// v3_47: list screens filter these tables by the same account, owner,
+	// status and date combinations on every visit. These indexes are additive:
+	// they improve read latency without modifying Finance records or balances.
+	async v3_47DB(c) {
+		await c.env.db.batch([
+			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_transactions_account_date ON finance_transactions(account_id, is_del, status, txn_date DESC, id DESC)`),
+			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_debt_visibility ON finance_debt(is_del, account_id, created_by, status, due_date)`),
+			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_invoices_visibility ON finance_invoices(is_del, account_id, user_id, status, issue_date)`),
+			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_subscription_owner_status ON finance_subscription(owner_id, status, next_billing_date)`),
+			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_budget_owner_status ON finance_budget(is_del, owner_id, status)`),
+			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_commitment_visibility ON finance_commitment(budget_id, created_by, status)`)
+		]);
 	},
 
 	async v3_29DB(c) {
