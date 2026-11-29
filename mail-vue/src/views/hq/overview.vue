@@ -350,7 +350,6 @@ import {useRouter} from 'vue-router'
 import {Icon} from '@iconify/vue'
 import {ElMessage} from 'element-plus'
 import {emailList} from '@/request/email.js'
-import {mailboxCounts} from '@/request/mailbox.js'
 import {useAccountStore} from '@/store/account.js'
 import {useUserStore} from '@/store/user.js'
 import {useDashboardStore} from '@/store/dashboard.js'
@@ -650,10 +649,15 @@ async function loadMail() {
     return
   }
   try {
-    const [, messages] = await Promise.all([
-      mailboxCounts(),
-      emailList(currentAccount.value.accountId, currentAccount.value.allReceive ?? 0, 0, 0, 5, 0, 0, {folderKey: 'inbox'})
-    ])
+    // The overview renders the messages themselves. Folder counts were being
+    // requested here and immediately discarded, adding one cold request to
+    // every sign-in without changing a single visible value.
+    const messages = await emailList(
+      currentAccount.value.accountId,
+      currentAccount.value.allReceive ?? 0,
+      0, 0, 5, 0, 0,
+      {folderKey: 'inbox'}
+    )
     recentMessages.value = messages.list || []
   } catch (error) {
     console.error('Overview mail load failed:', error)
