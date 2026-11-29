@@ -368,34 +368,49 @@ export async function accountLedger(c, userId, accountId, params = {}) {
 	if (params.from) { where += ' AND COALESCE(txn_date, substr(create_time,1,10)) >= ?'; args.push(params.from); }
 	if (params.to) { where += ' AND COALESCE(txn_date, substr(create_time,1,10)) <= ?'; args.push(params.to); }
 
-	const { results } = await db(c).prepare(`
-		SELECT * FROM finance_transactions WHERE ${where}
-		ORDER BY COALESCE(txn_date, substr(create_time,1,10)) ASC, id ASC
-	`).bind(...args).all();
+	const dateOrder = 'COALESCE(txn_date, substr(create_time, 1, 10))';
+	// Keep the complete ledger in D1.  Pulling every transaction into the
+	// Worker and slicing it in memory becomes slower with every reconciliation.
+	// The SQL window gives each returned row its true balance after that posted
+	// movement, while drafts and pending entries remain visible without changing
+	// available cash.
+	const { results: pageRows } = await db(c).prepare(`
+		SELECT t.*,
+			? + COALESCE(SUM(CASE
+				WHEN t.status != 'posted' THEN 0
+				WHEN t.direction = 'in' THEN t.amount_cents
+				ELSE -(t.amount_cents + COALESCE(t.fee_cents, 0))
+			END) OVER (
+				ORDER BY ${dateOrder} ASC, t.id ASC
+				ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+			), 0) AS balance_after_cents
+		FROM finance_transactions t
+		WHERE ${where}
+		ORDER BY ${dateOrder} DESC, t.id DESC
+		LIMIT ? OFFSET ?
+	`).bind(Number(account.opening_cents) || 0, ...args, pageSize, offset).all();
 
-	// The running balance is computed from the opening balance in date order, so
-	// the ledger can be reconstructed at any point in the account's life.
-	let running = Number(account.opening_cents) || 0;
-	const rows = (results || []).map(row => {
-		const delta = row.direction === 'in'
-			? Number(row.amount_cents) || 0
-			: -((Number(row.amount_cents) || 0) + (Number(row.fee_cents) || 0));
-		running += delta;
-		return { ...row, net_cents: delta, balance_after_cents: running };
-	});
-	const total = rows.length;
-	const pageRows = rows.slice(offset, offset + pageSize).reverse();
+	const countRow = await db(c).prepare(
+		`SELECT COUNT(*) AS total FROM finance_transactions WHERE ${where}`
+	).bind(...args).first();
+	const totalsRow = await db(c).prepare(`
+		SELECT
+			COALESCE(SUM(CASE WHEN status = 'posted' AND direction = 'in' THEN amount_cents ELSE 0 END), 0) AS money_in_cents,
+			COALESCE(SUM(CASE WHEN status = 'posted' AND direction = 'out' THEN amount_cents ELSE 0 END), 0) AS money_out_cents,
+			COALESCE(SUM(CASE WHEN status = 'posted' AND direction = 'out' THEN fee_cents ELSE 0 END), 0) AS fees_cents
+		FROM finance_transactions WHERE ${where}
+	`).bind(...args).first();
 	return {
 		account,
-		list: pageRows,
-		total,
+		list: pageRows || [],
+		total: Number(countRow?.total) || 0,
 		page,
 		pageSize,
 		opening_cents: Number(account.opening_cents) || 0,
 		balance_cents: account.balance_cents,
-		moneyInCents: rows.filter(r => r.direction === 'in').reduce((s, r) => s + r.amount_cents, 0),
-		moneyOutCents: rows.filter(r => r.direction === 'out').reduce((s, r) => s + r.amount_cents, 0),
-		feesCents: rows.filter(r => r.direction === 'out').reduce((s, r) => s + (r.fee_cents || 0), 0),
+		moneyInCents: Number(totalsRow?.money_in_cents) || 0,
+		moneyOutCents: Number(totalsRow?.money_out_cents) || 0,
+		feesCents: Number(totalsRow?.fees_cents) || 0,
 	};
 }
 
