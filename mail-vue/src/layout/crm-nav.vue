@@ -62,7 +62,7 @@ const moreOpen = ref(false)
 
 const primaryLinks = computed(() => [
   { id: 'overview', label: 'Overview', icon: 'solar:widget-2-line-duotone', routeName: 'crm-overview' },
-  { id: 'contacts', label: 'People & organizations', icon: 'fluent:people-community-20-regular', routeName: 'crm-contacts', permission: 'contacts:query' },
+  { id: 'contacts', label: 'People', icon: 'fluent:people-community-20-regular', routeName: 'crm-contacts', permission: 'contacts:query' },
   { id: 'leads', label: 'Leads', icon: 'fluent:arrow-trending-20-regular', routeName: 'crm-leads', permission: 'leads:query' },
   { id: 'deals', label: 'Opportunities', icon: 'fluent:briefcase-20-regular', routeName: 'crm-deals', permission: 'deals:query' },
   { id: 'pipelines', label: 'Pipelines', icon: 'fluent:slide-grid-20-regular', routeName: 'crm-pipelines', permission: 'pipelines:query' },
@@ -72,7 +72,6 @@ const moreLinks = computed(() => [
   { id: 'activities', label: 'Activities', icon: 'fluent:call-20-regular', routeName: 'crm-activities', permission: 'activities:query' },
   { id: 'tasks', label: 'CRM Tasks', icon: 'fluent:clipboard-task-20-regular', routeName: 'crm-tasks', permission: 'tasks:query' },
   { id: 'events', label: 'Linked Events', icon: 'fluent:calendar-ltr-20-regular', routeName: 'crm-events', permission: 'events:query' },
-  { id: 'relationships', label: 'Relationships', icon: 'fluent:link-20-regular', routeName: 'crm-relationships', permission: 'contact-organizations:query' },
 ].filter(item => !item.permission || hasPerm(item.permission)))
 
 function isActive(item) {

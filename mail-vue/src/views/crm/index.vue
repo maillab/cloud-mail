@@ -120,6 +120,35 @@
         </div>
       </el-card>
 
+      <el-card class="crm-card organization-summary">
+        <template #header>
+          <div class="card-header">
+            <div>
+              <span class="card-label">Organizations</span>
+              <span class="card-note">Companies, venues, partners and other groups connected to XPass</span>
+            </div>
+            <el-button v-perm="'organizations:query'" text size="small" @click="router.push({ name: 'crm-organizations' })">View all organizations</el-button>
+          </div>
+        </template>
+        <div v-if="organizations.length" class="organization-list">
+          <button
+            v-for="organization in organizations.slice(0, 8)"
+            :key="organization.id"
+            class="organization-row"
+            type="button"
+            @click="openOrganization(organization)"
+          >
+            <span class="contact-avatar">{{ avatarInitial(organization.name) }}</span>
+            <span class="organization-row-main">
+              <strong>{{ organization.name }}</strong>
+              <span>{{ organization.organization_type || 'Organization' }} · {{ organization.relationship_status || 'active' }}</span>
+            </span>
+            <span v-if="organization.website" class="organization-row-meta">{{ organization.website }}</span>
+          </button>
+        </div>
+        <div v-else class="organization-empty">No organizations yet. Add an organization, then link the people who work with it from either record.</div>
+      </el-card>
+
       <el-dialog v-model="contactDialogVisible" title="Contact" width="520px">
         <el-form :model="contactForm" label-width="100px">
           <el-form-item label="Full name" prop="name" required>
@@ -298,6 +327,10 @@ function openContact(contact) {
   router.push({ name: 'crm-contact', params: { id: contact.id } })
 }
 
+function openOrganization(organization) {
+  router.push({ name: 'crm-organization-detail', params: { id: organization.id } })
+}
+
 function openContactDialog() {
   contactForm.value = { id: null, name: '', email: '', phone: '', organization_id: null, organization_role: 'Primary contact', address: '', tags: [], tagsInput: '', source: 'manual', notes: '' }
   contactDialogVisible.value = true
@@ -403,6 +436,40 @@ onMounted(() => {
   min-width: 0;
 }
 
+.organization-summary { margin-top: 16px; }
+
+.card-header > div { display: grid; gap: 3px; }
+
+.card-note {
+  color: var(--hq-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.organization-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+.organization-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--hq-border);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.organization-row:hover { background: var(--hq-hover); border-color: var(--hq-accent); }
+
+.organization-row-main { display: grid; min-width: 0; gap: 2px; flex: 1; }
+.organization-row-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.organization-row-main span, .organization-row-meta { color: var(--hq-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.organization-row-meta { max-width: 112px; }
+.organization-empty { padding: 18px 0 4px; color: var(--hq-muted); font-size: 13px; }
+
 .card-header {
   display: flex;
   align-items: center;
@@ -464,6 +531,12 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .organization-list { grid-template-columns: 1fr; }
+  .organization-row-meta { display: none; }
+  .card-note { display: none; }
 }
 .form-hint { margin-top: 6px; color: var(--hq-muted); font-size: 12px; line-height: 1.4; }
 .contact-cards-mobile { display: none; }
