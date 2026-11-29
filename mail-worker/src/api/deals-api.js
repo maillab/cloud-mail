@@ -12,7 +12,7 @@ function dealScope(c, userId) {
 
 app.get('/crm/deals', async (c) => {
 	const userId = userContext.getUserId(c);
-	const { page = 1, pageSize = 50, pipeline_id, status } = c.req.query();
+	const { page = 1, pageSize = 50, pipeline_id, status, contact_id, company_id } = c.req.query();
 
 	const filter = await dealScope(c, userId);
 	let sql = `SELECT * FROM crm_deals WHERE is_del = 0`;
@@ -27,6 +27,14 @@ app.get('/crm/deals', async (c) => {
 		sql += ` AND status = ?`;
 		params.push(status);
 	}
+	if (contact_id) {
+		sql += ` AND contact_id = ?`;
+		params.push(contact_id);
+	}
+	if (company_id) {
+		sql += ` AND company_id = ?`;
+		params.push(company_id);
+	}
 
 	sql += ` ORDER BY update_time DESC LIMIT ? OFFSET ?`;
 	params.push(Number(pageSize), (Number(page) - 1) * Number(pageSize));
@@ -37,6 +45,8 @@ app.get('/crm/deals', async (c) => {
 	if (filter.clause) countSql += ` AND ${filter.clause}`;
 	if (pipeline_id) { countSql += ` AND pipeline_id = ?`; countParams.push(pipeline_id); }
 	if (status) { countSql += ` AND status = ?`; countParams.push(status); }
+	if (contact_id) { countSql += ` AND contact_id = ?`; countParams.push(contact_id); }
+	if (company_id) { countSql += ` AND company_id = ?`; countParams.push(company_id); }
 	const countRow = await c.env.db.prepare(countSql).bind(...countParams).first();
 
 	return c.json(result.ok({ list: results, total: countRow?.cnt ?? 0 }));

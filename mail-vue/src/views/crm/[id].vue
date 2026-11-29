@@ -345,8 +345,8 @@ async function loadContact() {
   try {
     const [contactResp, dealsResp, tasksResp, activitiesResp, orgsResp, allOrgsResp] = await Promise.all([
       contactsGet(id),
-      dealsList({ page: 1, pageSize: 100 }),
-      tasksList({ page: 1, pageSize: 100 }),
+      dealsList({ page: 1, pageSize: 100, contact_id: Number(id) }),
+      tasksList({ page: 1, pageSize: 100, contact_id: Number(id) }),
       activitiesList({ page: 1, pageSize: 100, entity_type: 'contact', entity_id: Number(id) }),
       contactOrganizationsList({ contact_id: Number(id) }),
       organizationsList({ page: 1, pageSize: 200 })
@@ -354,8 +354,8 @@ async function loadContact() {
 
     contact.value = contactResp || null
 
-    deals.value = (dealsResp.list || []).filter(d => String(d.contact_id) === String(id))
-    tasks.value = (tasksResp.list || []).filter(t => String(t.contact_id) === String(id))
+    deals.value = dealsResp.list || []
+    tasks.value = tasksResp.list || []
     contactActivities.value = activitiesResp.list || []
     allOrganizations.value = allOrgsResp.list || []
 

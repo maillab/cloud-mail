@@ -313,10 +313,9 @@ async function loadOrganization() {
   if (!id) return
   loading.value = true
   try {
-    const [orgResp, contactsResp, dealsResp, activitiesResp, linksResp, allContactsResp] = await Promise.all([
+    const [orgResp, dealsResp, activitiesResp, linksResp, allContactsResp] = await Promise.all([
       organizationsGet(id),
-      contactsList({ page: 1, pageSize: 200 }),
-      dealsList({ page: 1, pageSize: 100 }),
+	  dealsList({ page: 1, pageSize: 100, company_id: Number(id) }),
       activitiesList({ page: 1, pageSize: 100, entity_type: 'organization', entity_id: Number(id) }),
       contactOrganizationsList({ organization_id: Number(id) }),
       contactsList({ page: 1, pageSize: 200 })
@@ -325,7 +324,7 @@ async function loadOrganization() {
     organization.value = orgResp || null
 
     allContacts.value = allContactsResp.list || []
-    deals.value = (dealsResp.list || []).filter(d => String(d.company_id) === String(id))
+	deals.value = dealsResp.list || []
     orgActivities.value = activitiesResp.list || []
 
     const links = linksResp || []
