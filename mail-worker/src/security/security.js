@@ -517,6 +517,7 @@ function pathToResourcePerm(path, permKeys, suffix) {
 			leads: 'leads',
 			organizations: 'organizations',
 			relationships: 'contact-organizations',
+			'contact-organizations': 'contact-organizations',
 			events: 'events',
 			activities: 'activities'
 		};
