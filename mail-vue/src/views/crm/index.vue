@@ -120,7 +120,7 @@
         </div>
       </el-card>
 
-      <el-card class="crm-card organization-summary">
+      <el-card v-if="hasPerm('organizations:query')" class="crm-card organization-summary">
         <template #header>
           <div class="card-header">
             <div>
@@ -269,17 +269,31 @@ const debouncedSearch = (val) => {
 async function loadContacts() {
   loading.value = true
   try {
-    const [contactsResp, companiesResp] = await Promise.all([
-      contactsList({ page: 1, pageSize: 100, search: search.value || undefined }),
-      organizationsList({ page: 1, pageSize: 100 })
-    ])
+    // Searching People must not also reload every organization. Apart from
+    // making each keystroke expensive, that coupled request made the whole
+    // page look broken for a role that can view People but not Organizations.
+    const contactsResp = await contactsList({ page: 1, pageSize: 100, search: search.value || undefined })
     contacts.value = contactsResp.list || []
-    organizations.value = companiesResp.list || []
     total.value = contactsResp.total ?? 0
   } catch (error) {
     ElMessage({ message: error.message || 'Failed to load contacts.', type: 'error', plain: true })
   } finally {
     loading.value = false
+  }
+}
+
+async function loadOrganizations() {
+  if (!hasPerm('organizations:query')) {
+    organizations.value = []
+    return
+  }
+  try {
+    const response = await organizationsList({ page: 1, pageSize: 100 })
+    organizations.value = response.list || []
+  } catch (error) {
+    // People remains usable even if an organization lookup is temporarily
+    // unavailable; the Organization screen has its own recovery state.
+    organizations.value = []
   }
 }
 
@@ -386,6 +400,7 @@ watch(() => route.params.id, (id) => {
 
 onMounted(() => {
   loadContacts()
+  loadOrganizations()
   loadMembers()
 })
 </script>
