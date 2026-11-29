@@ -545,7 +545,11 @@ const loginService = {
 		const scope = needsOnboarding ? 'onboarding' : 'full';
 
 		const uuid = uuidv4();
-		const jwt = await JwtUtils.generateToken(c, { userId: userRow.userId, token: uuid });
+		// Security middleware requires the generation marker on every session.
+		// MFA verification reaches this shared issuer, so omitting it here made a
+		// correct authenticator sign-in look immediately expired on its first API
+		// request (most visible on mobile after the redirect to the workspace).
+		const jwt = await JwtUtils.generateToken(c, { userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
 
 		let authInfoRaw = await c.env.kv.get(KvConst.AUTH_INFO + userRow.userId);
 		let authInfo = authInfoRaw ? JSON.parse(authInfoRaw) : null;
