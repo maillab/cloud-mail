@@ -80,7 +80,8 @@ const dbInit = {
 			['v3_44', () => this.v3_44DB(c)],
 			['v3_45', () => this.v3_45DB(c)],
 			['v3_46', () => this.v3_46DB(c)],
-			['v3_47', () => this.v3_47DB(c)]
+			['v3_47', () => this.v3_47DB(c)],
+			['v3_48', () => this.v3_48DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3465,6 +3466,16 @@ async v3_19DB(c) {
 			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_subscription_owner_status ON finance_subscription(owner_id, status, next_billing_date)`),
 			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_budget_owner_status ON finance_budget(is_del, owner_id, status)`),
 			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_commitment_visibility ON finance_commitment(budget_id, created_by, status)`)
+		]);
+	},
+
+	// v3_48: scope-aware CRM lists use these predicates on every load. The
+	// indexes are additive and do not alter records, ownership or access plans.
+	async v3_48DB(c) {
+		await c.env.db.batch([
+			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_crm_contacts_scope_updated ON crm_contacts(is_del, user_id, assignee_id, update_time DESC, id DESC)`),
+			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_crm_organizations_scope_updated ON crm_organizations(is_del, user_id, assigned_to, update_time DESC, id DESC)`),
+			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_crm_deals_scope_updated ON crm_deals(is_del, user_id, update_time DESC, id DESC)`)
 		]);
 	},
 
