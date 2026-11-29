@@ -684,9 +684,14 @@ async function loadWorkspace() {
   // act on first, then hydrate the remaining cards in a small queue.
   const first = []
   const later = []
-  if (hasPerm('calendar:query')) first.push(() => loadSource('calendar', async () => { const r = await calendarList({page: 1, pageSize: 12, from: startOfTodayISO()}); myEvents.value = r.list || [] }))
-  if (hasPerm('notifications:query')) first.push(() => loadSource('notifications', async () => { const r = await notificationsList({page: 1, pageSize: 8}); myNotifications.value = r.list || [] }))
-  if (hasPerm('requests:query')) first.push(() => loadSource('requests', async () => {
+  // A person may be permitted to use many systems but deliberately keep only
+  // a few widgets on this page. Do not make their first dashboard paint pay
+  // for every system they are entitled to open.
+  const enabled = new Set((store.layout || []).map(widget => widget.id))
+  const needsAttention = enabled.has('attention')
+  if (hasPerm('calendar:query') && enabled.has('calendar')) first.push(() => loadSource('calendar', async () => { const r = await calendarList({page: 1, pageSize: 12, from: startOfTodayISO()}); myEvents.value = r.list || [] }))
+  if (hasPerm('notifications:query') && (enabled.has('notifications') || needsAttention)) first.push(() => loadSource('notifications', async () => { const r = await notificationsList({page: 1, pageSize: 8}); myNotifications.value = r.list || [] }))
+  if (hasPerm('requests:query') && needsAttention) first.push(() => loadSource('requests', async () => {
     const [recv, sent, dir] = await Promise.all([
       requestList({scope: 'received', pageSize: 12}),
       requestList({scope: 'sent', pageSize: 12}),
@@ -696,14 +701,14 @@ async function loadWorkspace() {
     mySentRequests.value = sent.list || []
     directory.value = dir.list || []
   }))
-  if (hasPerm('support:query')) later.push(() => loadSource('support', async () => { const r = await supportList({page: 1, pageSize: 8}); myRequests.value = r.list || [] }))
-  if (hasPerm('tasks:query')) later.push(() => loadSource('tasks', async () => { const r = await tasksList({page: 1, pageSize: 12}); myTasks.value = r.list || [] }))
-  if (hasPerm('activities:query')) later.push(() => loadSource('activities', async () => { const r = await activitiesList({page: 1, pageSize: 8}); myActivities.value = r.list || [] }))
-  if (hasPerm('notes:query')) later.push(() => loadSource('notes', async () => { const r = await notesList({page: 1, pageSize: 6}); myNotes.value = r.list || [] }))
-  if (hasPerm('projects:query')) later.push(() => loadSource('projects', async () => { const r = await projectsList({page: 1, pageSize: 6}); myProjects.value = r.list || [] }))
-  if (hasPerm('finance:view')) later.push(() => loadSource('finance', async () => { financeTotals.value = await financeOverview({ period: 'month' }) }))
-  if (hasPerm('approvals:query')) later.push(() => loadSource('approvals', async () => { const r = await approvalList({scope: 'inbox', status: 'pending', pageSize: 8}); myApprovals.value = r.list || [] }))
-  if (hasPerm('ai:use')) later.push(() => loadSource('ai', async () => { const r = await aiSuggestionsList(); aiSuggestions.value = r.list || [] }))
+  if (hasPerm('support:query') && (enabled.has('my-requests') || needsAttention)) later.push(() => loadSource('support', async () => { const r = await supportList({page: 1, pageSize: 8}); myRequests.value = r.list || [] }))
+  if (hasPerm('tasks:query') && (enabled.has('my-tasks') || enabled.has('overdue-tasks') || needsAttention)) later.push(() => loadSource('tasks', async () => { const r = await tasksList({page: 1, pageSize: 12}); myTasks.value = r.list || [] }))
+  if (hasPerm('activities:query') && enabled.has('activities')) later.push(() => loadSource('activities', async () => { const r = await activitiesList({page: 1, pageSize: 8}); myActivities.value = r.list || [] }))
+  if (hasPerm('notes:query') && enabled.has('notes')) later.push(() => loadSource('notes', async () => { const r = await notesList({page: 1, pageSize: 6}); myNotes.value = r.list || [] }))
+  if (hasPerm('projects:query') && enabled.has('projects')) later.push(() => loadSource('projects', async () => { const r = await projectsList({page: 1, pageSize: 6}); myProjects.value = r.list || [] }))
+  if (hasPerm('finance:view') && needsAttention) later.push(() => loadSource('finance', async () => { financeTotals.value = await financeOverview({ period: 'month' }) }))
+  if (hasPerm('approvals:query') && (enabled.has('approvals') || needsAttention)) later.push(() => loadSource('approvals', async () => { const r = await approvalList({scope: 'inbox', status: 'pending', pageSize: 8}); myApprovals.value = r.list || [] }))
+  if (hasPerm('ai:use') && enabled.has('ai')) later.push(() => loadSource('ai', async () => { const r = await aiSuggestionsList(); aiSuggestions.value = r.list || [] }))
 
   await Promise.all(first.map(run => run()))
   // Limit background work to two requests at a time. The cards still hydrate
@@ -878,12 +883,18 @@ function onDrop(to) {
   dragIndex.value = null
 }
 
-onMounted(() => {
-  loadMail()
-  loadWorkspace()
-  store.load().catch(() => {
+onMounted(async () => {
+  try {
+    await store.load()
+    if (store.layout.some(widget => widget.id === 'mail')) loadMail()
+    else {
+      mailLoading.value = false
+      recentMessages.value = []
+    }
+    loadWorkspace()
+  } catch {
     errors.dashboard = 'Could not load your dashboard layout.'
-  })
+  }
 })
 </script>
 
