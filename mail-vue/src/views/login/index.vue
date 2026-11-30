@@ -1,48 +1,27 @@
 <template>
-  <div id="login-box" :style=" background ? 'background: var(--el-bg-color)' : ''">
+  <main id="login-box" :class="{ 'has-background': background }">
     <div class="oauth-loading" :class="oauthLoading ? 'loading-show' : 'loading-hide'">
       <loading/>
     </div>
-    <div id="background-wrap" v-if="!settingStore.settings.background">
-      <div class="x1 cloud"></div>
-      <div class="x2 cloud"></div>
-      <div class="x3 cloud"></div>
-      <div class="x4 cloud"></div>
-      <div class="x5 cloud"></div>
-    </div>
-    <div v-else :style="background"></div>
+    <div v-if="background" class="custom-background" :style="background" aria-hidden="true"></div>
     <div class="form-wrapper">
       <div class="container">
-        <span class="form-title">{{ settingStore.settings.title }}</span>
+        <img class="auth-logo" :src="logoUrl" width="56" height="56" alt=""/>
+        <h1 class="form-title">{{ settingStore.settings.title || 'Cloud Mail' }}</h1>
         <span class="form-desc" v-if="show === 'login'">{{ $t('loginTitle') }}</span>
         <span class="form-desc" v-else>{{ $t('regTitle') }}</span>
         <div v-show="show === 'login'">
-          <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="form.email"
-                    type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="submit">
+          <label for="login-email">{{ $t('emailAccount') }}</label>
+          <el-input id="login-email" :class="!hideLoginDomain ? 'email-input' : ''" v-model="form.email"
+                    type="text" inputmode="email" autocomplete="username" @keyup.enter="submit">
             <template #append v-if="!hideLoginDomain">
-              <div @click.stop="openSelect">
-                <el-select
-                    v-if="show === 'login'"
-                    ref="mySelect"
-                    v-model="suffix"
-                    :placeholder="$t('select')"
-                    class="select"
-                >
-                  <el-option
-                      v-for="item in domainList"
-                      :key="item"
-                      :label="item"
-                      :value="item"
-                  />
-                </el-select>
-                <div style="color: var(--el-text-color-primary)">
-                  <span>{{ suffix }}</span>
-                  <Icon class="setting-icon" icon="mingcute:down-small-fill" width="20" height="20"/>
-                </div>
-              </div>
+              <select v-model="suffix" class="domain-select" :aria-label="$t('domain')">
+                <option v-for="item in domainList" :key="item" :value="item">{{ item }}</option>
+              </select>
             </template>
           </el-input>
-          <el-input v-model="form.password" :placeholder="$t('password')" type="password" autocomplete="off" @keyup.enter="submit">
+          <label for="login-password">{{ $t('password') }}</label>
+          <el-input id="login-password" v-model="form.password" type="password" autocomplete="current-password" @keyup.enter="submit">
           </el-input>
           <div id="login-turnstile">
             <div v-if="show === 'login' && verifyShow" class="auth-turnstile">
@@ -60,38 +39,24 @@
           </el-button>
         </div>
         <div v-show="show !== 'login'">
-          <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="registerForm.email" type="text" :placeholder="$t('emailAccount')"
-                    autocomplete="off" @keyup.enter="submitRegister">
+          <label for="register-email">{{ $t('emailAccount') }}</label>
+          <el-input id="register-email" :class="!hideLoginDomain ? 'email-input' : ''" v-model="registerForm.email" type="text"
+                    inputmode="email" autocomplete="username" @keyup.enter="submitRegister">
             <template #append v-if="!hideLoginDomain">
-              <div @click.stop="openSelect">
-                <el-select
-                    v-if="show !== 'login'"
-                    ref="mySelect"
-                    v-model="suffix"
-                    :placeholder="$t('select')"
-                    class="select"
-                >
-                  <el-option
-                      v-for="item in domainList"
-                      :key="item"
-                      :label="item"
-                      :value="item"
-                  />
-                </el-select>
-                <div>
-                  <span>{{ suffix }}</span>
-                  <Icon class="setting-icon" icon="mingcute:down-small-fill" width="20" height="20"/>
-                </div>
-              </div>
+              <select v-model="suffix" class="domain-select" :aria-label="$t('domain')">
+                <option v-for="item in domainList" :key="item" :value="item">{{ item }}</option>
+              </select>
             </template>
           </el-input>
-          <el-input v-model="registerForm.password" :placeholder="$t('password')" type="password" autocomplete="off" @keyup.enter="submitRegister"/>
-          <el-input v-model="registerForm.confirmPassword" :placeholder="$t('confirmPwd')" type="password"
-                    autocomplete="off" @keyup.enter="submitRegister"/>
+          <label for="register-password">{{ $t('password') }}</label>
+          <el-input id="register-password" v-model="registerForm.password" type="password" autocomplete="new-password" @keyup.enter="submitRegister"/>
+          <label for="register-confirm-password">{{ $t('confirmPwd') }}</label>
+          <el-input id="register-confirm-password" v-model="registerForm.confirmPassword" type="password"
+                    autocomplete="new-password" @keyup.enter="submitRegister"/>
           <el-input v-if="settingStore.settings.regKey === 0" v-model="registerForm.code" :placeholder="$t('regKey')"
-                    type="text" autocomplete="off" @keyup.enter="submitRegister"/>
+                    :aria-label="$t('regKey')" type="text" autocomplete="off" @keyup.enter="submitRegister"/>
           <el-input v-if="settingStore.settings.regKey === 2" v-model="registerForm.code"
-                    :placeholder="$t('regKeyOptional')" type="text" autocomplete="off" @keyup.enter="submitRegister"/>
+                    :placeholder="$t('regKeyOptional')" :aria-label="$t('regKeyOptional')" type="text" autocomplete="off" @keyup.enter="submitRegister"/>
           <div id="register-turnstile">
             <div v-if="show === 'register' && verifyShow" class="auth-turnstile">
               <div ref="registerTurnstileContainer" :key="turnstileContainerKey"></div>
@@ -108,9 +73,9 @@
           </el-button>
         </div>
         <template v-if="settingStore.settings.register === 0">
-          <div class="switch" @click="show = 'register'" v-if="show === 'login'">{{ $t('noAccount') }}
-            <span>{{ $t('regSwitch') }}</span></div>
-          <div class="switch" @click="show = 'login'" v-else>{{ $t('hasAccount') }} <span>{{ $t('loginSwitch') }}</span>
+          <div class="switch" v-if="show === 'login'">{{ $t('noAccount') }}
+            <button type="button" @click="show = 'register'">{{ $t('regSwitch') }}</button></div>
+          <div class="switch" v-else>{{ $t('hasAccount') }} <button type="button" @click="show = 'login'">{{ $t('loginSwitch') }}</button>
           </div>
         </template>
       </div>
@@ -119,25 +84,9 @@
       <div class="bind-container">
         <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="bindForm.email" type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="bind">
           <template #append v-if="!hideLoginDomain">
-            <div @click.stop="openSelect">
-              <el-select
-                  ref="mySelect"
-                  v-model="suffix"
-                  :placeholder="$t('select')"
-                  class="select"
-              >
-                <el-option
-                    v-for="item in domainList"
-                    :key="item"
-                    :label="item"
-                    :value="item"
-                />
-              </el-select>
-              <div>
-                <span>{{ suffix }}</span>
-                <Icon class="setting-icon" icon="mingcute:down-small-fill" width="20" height="20"/>
-              </div>
-            </div>
+            <select v-model="suffix" class="domain-select" :aria-label="$t('domain')">
+              <option v-for="item in domainList" :key="item" :value="item">{{ item }}</option>
+            </select>
           </template>
         </el-input>
         <el-input v-if="settingStore.settings.regKey === 0" v-model="bindForm.code" :placeholder="$t('regKey')"
@@ -149,10 +98,10 @@
         </el-button>
       </div>
     </el-dialog>
-    <a v-show="settingStore.settings.projectLink" class="github" href="https://github.com/maillab/cloud-mail">
-      <Icon icon="mingcute:github-line" color="#1890ff" width="20" height="20" />
+    <a v-show="settingStore.settings.projectLink" class="github ag-icon-button" :href="projectUrl" aria-label="GitHub">
+      <Icon icon="mingcute:github-line" width="20" height="20" />
     </a>
-  </div>
+  </main>
 </template>
 
 <script setup>
@@ -163,6 +112,7 @@ import {login} from "@/request/login.js";
 import {register} from "@/request/login.js";
 import {websiteConfig} from "@/request/setting.js";
 import {isEmail} from "@/utils/verify-utils.js";
+import {projectUrl} from "@/utils/project.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useAccountStore} from "@/store/account.js";
 import {useUserStore} from "@/store/user.js";
@@ -187,6 +137,7 @@ const bindLoading = ref(false)
 const oauthLoading = ref(false);
 const showBindForm = ref(false);
 const show = ref('login')
+const logoUrl = `${import.meta.env.BASE_URL}mail-pwa.png`
 
 const oauthKeys = ['linuxdo', 'github', 'google']
 
@@ -217,7 +168,6 @@ const form = reactive({
   password: '',
 
 });
-const mySelect = ref()
 const suffix = ref('')
 const registerForm = reactive({
   email: '',
@@ -327,10 +277,6 @@ const background = computed(() => {
     'background-position': 'center'
   } : ''
 })
-
-const openSelect = () => {
-  mySelect.value.toggleMenu()
-}
 
 const getFullEmail = (email) => {
   return hideLoginDomain.value ? email : email + suffix.value
@@ -658,91 +604,88 @@ function submitRegister() {
 <style lang="scss" scoped>
 
 .form-wrapper {
-  position: fixed;
-  right: 0;
-  height: 100%;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  @media (max-width: 767px) {
-    width: 100%;
-  }
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 
 .container {
-  background: v-bind(loginOpacity);
-  padding-left: 40px;
-  padding-right: 40px;
+  background: var(--ag-surface);
+  padding: 32px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  width: 450px;
-  height: 100%;
-  border-left: 1px solid var(--login-border);
-  box-shadow: var(--el-box-shadow-light);
-  @media (max-width: 1024px) {
-    padding: 20px 18px;
-    width: 384px;
-    margin-left: 18px;
-  }
+  width: min(100%, 416px);
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-dialog);
+
   @media (max-width: 767px) {
-    border: 1px solid var(--login-border);
-    padding: 20px 18px;
-    border-radius: 6px;
-    height: fit-content;
-    width: 100%;
-    margin-right: 18px;
-    margin-left: 18px;
+    padding: 24px 20px;
   }
 
   .btn {
-    height: 36px;
+    min-height: 44px;
     width: 100%;
-    border-radius: 6px;
+    border-radius: var(--ag-radius-pill);
   }
 
   .form-desc {
-    margin-top: 5px;
-    margin-bottom: 18px;
+    margin: 4px 0 24px;
     color: var(--form-desc-color);
   }
 
   .form-title {
-    font-weight: bold;
-    font-size: 22px !important;
+    font-weight: 650;
+    font-size: 28px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 550;
   }
 
   .switch {
-    margin-top: 20px;
+    margin-top: 12px;
     text-align: center;
+    color: var(--ag-text-muted);
 
-    span {
+    button {
       color: var(--login-switch-color);
+      min-height: 44px;
+      padding-inline: 4px;
+      font-weight: 600;
       cursor: pointer;
     }
   }
 
-  :deep(.el-input__wrapper) {
-    border-radius: 6px;
-    background: var(--el-bg-color);
-  }
-
   .email-input :deep(.el-input__wrapper) {
-    border-radius: 6px 0 0 6px;
-    background: var(--el-bg-color);
+    border-radius: var(--ag-radius-input) 0 0 var(--ag-radius-input);
   }
 
   .el-input {
-    height: 38px;
+    height: 44px;
     width: 100%;
-    margin-bottom: 18px;
-
-    :deep(.el-input__inner) {
-      height: 36px;
-    }
+    margin-bottom: 14px;
   }
 }
+
+.auth-logo { margin-bottom: 12px; object-fit: contain; }
+
+.has-background .container {
+  background: v-bind(loginOpacity);
+  backdrop-filter: var(--ag-glass);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .has-background .container { background: var(--ag-surface); }
+}
+
+.custom-background { position: fixed; inset: 0; }
 
 :deep(.el-select-dropdown__item) {
   padding: 0 10px;
@@ -763,34 +706,29 @@ function submitRegister() {
   gap: 15px;
 }
 
-.setting-icon {
-  position: relative;
-  top: 6px;
-}
-
 .github {
   position: fixed;
-  width: 35px;
-  height: 35px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  border-radius: 50%;
-  background: var(--el-bg-color);
-  bottom: 10px;
-  right: 10px;
-  z-index: 1000;
-  border: 1px solid var(--el-border-color-light);
-  box-shadow: var(--el-box-shadow-light);
-  cursor: pointer;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  right: max(8px, env(safe-area-inset-right));
+  background: var(--ag-surface);
+  border: 1px solid var(--ag-border);
 }
 
 :deep(.el-input-group__append) {
   padding: 0 !important;
-  padding-left: 8px !important;
-  padding-right: 4px !important;
-  background: var(--el-bg-color);
-  border-radius: 0 8px 8px 0;
+  background: var(--ag-fill);
+  border-radius: 0 var(--ag-radius-input) var(--ag-radius-input) 0;
+}
+
+.domain-select {
+  min-width: 70px;
+  max-width: min(156px, 40vw);
+  min-height: 44px;
+  padding-inline: 8px 5px;
+  color: var(--ag-text);
+  border-radius: 0 var(--ag-radius-input) var(--ag-radius-input) 0;
+  cursor: pointer;
+  &:focus-visible { outline-offset: -3px; }
 }
 
 :deep(.el-button+.el-button) {
@@ -804,15 +742,6 @@ function submitRegister() {
 .turnstile-error {
   font-size: 12px;
   color: var(--el-color-danger);
-}
-
-.select {
-  position: absolute;
-  right: 30px;
-  width: 100px;
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
 }
 
 .custom-style {
@@ -839,7 +768,7 @@ function submitRegister() {
 }
 
 .loading-show {
-  transition: all 200ms ease 200ms;
+  transition: opacity var(--ag-duration-control) var(--ag-ease);
   opacity: 1;
 }
 
@@ -851,88 +780,11 @@ function submitRegister() {
 
 #login-box {
   position: relative;
-  background: linear-gradient(to bottom, #2980b9, #6dd5fa, #fff);
-  font: 100% Arial, sans-serif;
-  height: 100%;
-  margin: 0;
-  padding: 0;
+  background: var(--ag-bg);
+  height: 100vh;
+  height: 100dvh;
   overflow-x: hidden;
-  display: grid;
-  grid-template-columns: 1fr;
-}
-
-
-#background-wrap {
-  height: 100%;
-  z-index: 0;
-}
-
-@keyframes animateCloud {
-  0% {
-    margin-left: -500px;
-  }
-
-  100% {
-    margin-left: 100%;
-  }
-}
-
-.x1 {
-  animation: animateCloud 30s linear infinite;
-  transform: scale(0.65);
-}
-
-.x2 {
-  animation: animateCloud 15s linear infinite;
-  transform: scale(0.3);
-}
-
-.x3 {
-  animation: animateCloud 25s linear infinite;
-  transform: scale(0.5);
-}
-
-.x4 {
-  animation: animateCloud 13s linear infinite;
-  transform: scale(0.4);
-}
-
-.x5 {
-  animation: animateCloud 20s linear infinite;
-  transform: scale(0.55);
-}
-
-.cloud {
-  background: linear-gradient(to bottom, #fff 5%, #f1f1f1 100%);
-  border-radius: 100px;
-  box-shadow: 0 8px 5px rgba(0, 0, 0, 0.1);
-  height: 120px;
-  width: 350px;
-  position: relative;
-}
-
-.cloud:after,
-.cloud:before {
-  content: "";
-  position: absolute;
-  background: #fff;
-  z-index: -1;
-}
-
-.cloud:after {
-  border-radius: 100px;
-  height: 100px;
-  left: 50px;
-  top: -50px;
-  width: 100px;
-}
-
-.cloud:before {
-  border-radius: 200px;
-  height: 180px;
-  width: 180px;
-  right: 50px;
-  top: -90px;
+  overflow-y: auto;
 }
 
 </style>

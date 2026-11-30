@@ -3,21 +3,21 @@
     <el-scrollbar height="100%">
   <div class="box">
     <div class="container">
-      <div class="title">{{$t('profile')}}</div>
+      <h2 class="title">{{$t('profile')}}</h2>
       <div class="item setting-row">
         <div>{{$t('username')}}</div>
         <div>
           <span v-if="setNameShow" class="edit-name-input">
-            <el-input v-model="accountName"  ></el-input>
-            <span class="edit-name" @click="setName">
+            <el-input v-model="accountName" :aria-label="$t('username')" @keyup.enter="setName"></el-input>
+            <button type="button" class="edit-name" @click="setName">
              {{$t('save')}}
-            </span>
+            </button>
           </span>
           <span v-else class="user-name">
             <span >{{ userStore.user.name }}</span>
-            <span class="edit-name" @click="showSetName">
+            <button type="button" class="edit-name" @click="showSetName">
              {{$t('change')}}
-            </span>
+            </button>
           </span>
         </div>
       </div>
@@ -28,17 +28,18 @@
       <div class="item setting-row">
         <div>{{$t('password')}}</div>
         <div>
-          <el-button type="primary" @click="pwdShow = true">{{$t('changePwdBtn')}}</el-button>
+          <el-button @click="pwdShow = true">{{$t('changePwdBtn')}}</el-button>
         </div>
       </div>
     </div>
     <div class="language">
-      <div class="title">{{$t('language')}}</div>
+      <h2 class="title">{{$t('language')}}</h2>
       <div class="language-row setting-row">
         <div>{{$t('preferredLanguage')}}</div>
         <el-select
             :model-value="langSelect"
             class="language-select"
+            :aria-label="$t('preferredLanguage')"
             placeholder="Select"
             @change="changeLang"
         >
@@ -48,11 +49,11 @@
       </div>
     </div>
     <div class="preference-item">
-      <div class="title" id="theme-label">{{$t('themeStyle')}}</div>
+      <h2 class="title" id="theme-label">{{$t('themeStyle')}}</h2>
       <ThemeSelector/>
     </div>
     <div class="preference-item">
-      <div class="title">{{$t('noticeTitle')}}</div>
+      <h2 class="title">{{$t('noticeTitle')}}</h2>
       <div class="language-row setting-row">
         <div>{{$t('noticeInfo')}}</div>
         <div>
@@ -61,12 +62,12 @@
       </div>
     </div>
     <div class="del-email" v-perm="'my:delete'">
-      <div class="title">{{$t('deleteUser')}}</div>
+      <h2 class="title">{{$t('deleteUser')}}</h2>
       <div style="color: var(--regular-text-color);">
         {{$t('delAccountMsg')}}
       </div>
       <div>
-        <el-button type="primary" @click="deleteConfirm">{{$t('deleteUserBtn')}}</el-button>
+        <el-button type="danger" plain @click="deleteConfirm">{{$t('deleteUserBtn')}}</el-button>
       </div>
     </div>
     <el-dialog v-model="pwdShow" :title="$t('changePassword')" width="340">
@@ -239,10 +240,12 @@ function submitPwd() {
 }
 
 .box {
-  padding: 40px 40px;
+  max-width: 860px;
+  margin-inline: auto;
+  padding: 24px 28px 40px;
 
   @media (max-width: 767px) {
-    padding: 30px 30px;
+    padding: 16px 16px 28px;
   }
 
   .update-pwd {
@@ -252,23 +255,26 @@ function submitPwd() {
   }
 
   .title {
-    font-size: 18px;
-    font-weight: bold;
+    font-size: 16px;
+    font-weight: 650;
+    margin: 0;
   }
 
   .container {
     font-size: 14px;
     display: grid;
-    gap: 20px;
-    margin-bottom: 40px;
+    gap: 0;
+    margin-bottom: 24px;
+    .title { margin-bottom: 9px; }
 
     .item {
-      position: relative;
-      .user-name {
+      .user-name,
+      .edit-name-input {
         display: grid;
-        grid-template-columns: minmax(0, auto) max-content;
+        grid-template-columns: minmax(0, max-content) max-content;
         justify-content: start;
         align-items: center;
+        gap: 4px;
         span:first-child {
           min-width: 0;
           overflow: hidden;
@@ -278,16 +284,13 @@ function submitPwd() {
       }
 
       .edit-name-input {
-        position: absolute;
-        bottom: -6px;
-        .el-input {
-          width: min(200px,calc(100vw - 222px));
-        }
+        .el-input { width: 150px; max-width: 100%; }
       }
 
       .edit-name {
-        color: #4dabff;
-        padding-left: 10px;
+        color: var(--ag-accent-text);
+        padding: 0 6px;
+        min-height: 36px;
         white-space: nowrap;
         cursor: pointer;
       }
@@ -299,8 +302,8 @@ function submitPwd() {
   .language {
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    margin-bottom: 40px;
+    gap: 9px;
+    margin-bottom: 24px;
     align-items: flex-start;
 
   }
@@ -308,26 +311,29 @@ function submitPwd() {
   .setting-row {
     width: 100%;
     display: grid;
-    grid-template-columns: 120px 220px;
+    grid-template-columns: minmax(110px, 34%) minmax(0, 1fr);
     align-items: center;
-    column-gap: 110px;
+    column-gap: 18px;
     font-size: 14px;
+    min-height: 48px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--ag-border);
 
     > div:first-child {
-      font-weight: bold;
+      font-weight: 550;
       min-width: 0;
       text-align: left;
     }
 
     > div:last-child {
       min-width: 0;
-      overflow: hidden;
+      overflow-wrap: anywhere;
       text-align: left;
     }
 
     @media (max-width: 767px) {
-      grid-template-columns: 120px minmax(0, 1fr);
-      column-gap: 24px;
+      grid-template-columns: minmax(96px, 37%) minmax(0, 1fr);
+      column-gap: 8px;
     }
   }
 

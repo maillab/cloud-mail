@@ -441,7 +441,7 @@
               <div class="concerning-item">
                 <span>{{ $t('version') }} :</span>
                 <el-badge is-dot :hidden="!hasUpdate">
-                  <el-button @click="jump('https://github.com/maillab/cloud-mail/releases')">
+                  <el-button tag="a" :href="projectReleasesUrl" target="_blank" rel="noopener noreferrer">
                     {{ currentVersion }}
                     <template #icon>
                       <Icon icon="qlementine-icons:version-control-16" style="font-size: 20px" color="#1890FF"/>
@@ -450,37 +450,11 @@
                 </el-badge>
               </div>
               <div class="concerning-item">
-                <span>{{ $t('community') }} : </span>
-                <div class="community">
-                  <el-button @click="jump('https://github.com/maillab/cloud-mail')">
-                    Github
-                    <template #icon>
-                      <Icon icon="codicon:github-inverted" width="22" height="22"/>
-                    </template>
-                  </el-button>
-                  <el-button @click="jump('https://t.me/cloud_mail_tg')">
-                    Telegram
-                    <template #icon>
-                      <Icon icon="logos:telegram" width="30" height="30"/>
-                    </template>
-                  </el-button>
-                </div>
-              </div>
-              <div class="concerning-item">
-                <span>{{ $t('support') }} : </span>
-                <el-button @click="jump('https://docs.skymail.ink/support.html')">
-                  {{ t('supportDesc') }}
+                <span>{{ $t('project') }} : </span>
+                <el-button tag="a" :href="projectUrl" target="_blank" rel="noopener noreferrer">
+                  GitHub
                   <template #icon>
-                    <Icon color="#79D6B5" icon="simple-icons:buymeacoffee" width="20" height="20"/>
-                  </template>
-                </el-button>
-              </div>
-              <div class="concerning-item">
-                <span>{{ $t('help') }} : </span>
-                <el-button @click="jump('https://docs.skymail.ink')">
-                  {{ t('document') }}
-                  <template #icon>
-                    <Icon color="#79D6B5" icon="fluent-color:document-32" width="18" height="18"/>
+                    <Icon icon="codicon:github-inverted" width="22" height="22"/>
                   </template>
                 </el-button>
               </div>
@@ -937,6 +911,7 @@ import {cvtR2Url, toOssDomain} from "@/utils/convert.js";
 import {storeToRefs} from "pinia";
 import {debounce} from 'lodash-es'
 import {isDomain, isEmail, isIpUrl} from "@/utils/verify-utils.js";
+import {projectLatestReleaseApi, projectReleasesUrl, projectUrl} from "@/utils/project.js";
 import loading from "@/components/loading/index.vue";
 import {getTextWidth} from "@/utils/text.js";
 import {fileToBase64} from "@/utils/file-utils.js"
@@ -1169,8 +1144,10 @@ const resendList = computed(() => {
 
 function getUpdate() {
   if (getUpdateErrorCount > 5 || !getUpdateErrorCount) return
-  axios.get('https://api.github.com/repos/maillab/cloud-mail/releases/latest').then(({data}) => {
-    hasUpdate.value = data.name !== currentVersion
+  axios.get(projectLatestReleaseApi, {
+    validateStatus: status => status === 200 || status === 404,
+  }).then(({data, status}) => {
+    hasUpdate.value = status === 200 && Boolean(data.tag_name) && data.tag_name !== currentVersion
     getUpdateErrorCount = 0
   }).catch(e => {
     getUpdateErrorCount++
@@ -1698,13 +1675,6 @@ function saveTitle() {
   editSetting({title: editTitle.value})
 }
 
-function jump(href) {
-  const doc = document.createElement('a')
-  doc.href = href
-  doc.target = '_blank'
-  doc.click()
-}
-
 function editSetting(settingForm, refreshStatus = true) {
   if (settingLoading.value) return
   settingLoading.value = true
@@ -1752,7 +1722,7 @@ function editSetting(settingForm, refreshStatus = true) {
 .settings-container {
   height: 100%;
   overflow: hidden;
-  background: var(--settings-page-background) !important;
+  background: var(--ag-surface);
   position: relative;
 
   .loading {
@@ -1799,11 +1769,11 @@ function editSetting(settingForm, refreshStatus = true) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 20px;
-  gap: 20px;
+  padding: 24px 28px;
+  gap: 26px;
   @media (max-width: 1023px) {
-    gap: 15px;
-    padding: 15px;
+    gap: 20px;
+    padding: 16px;
   }
 }
 
@@ -1829,45 +1799,43 @@ function editSetting(settingForm, refreshStatus = true) {
 }
 
 .settings-card {
-  background-color: var(--el-bg-color);
-  border-radius: 6px;
-  border: 1px solid var(--el-border-color);
-  transition: all 300ms;
-  overflow: hidden;
   max-width: 900px;
   width: 100%;
 }
 
 
 .card-title {
-  font-size: 15px;
-  font-weight: bold;
-  padding: 15px 20px 12px;
-  border-bottom: 1px solid var(--el-border-color);
+  font-size: 16px;
+  font-weight: 650;
+  padding-block: 0 12px;
+  border-bottom: 1px solid var(--ag-border);
 }
 
 .card-content {
-  padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 
 .setting-item {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
+  min-height: 46px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--ag-border);
   font-weight: normal;
 
   > div:first-child {
     display: flex;
     align-items: center;
     gap: 5px;
+    overflow-wrap: anywhere;
   }
 
   > div:last-child {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     justify-items: flex-end;
     font-weight: normal;
   }
@@ -2118,7 +2086,19 @@ function editSetting(settingForm, refreshStatus = true) {
 }
 
 .opt-button {
-  width: fit-content !important;
+  --el-button-bg-color: var(--ag-input-bg);
+  --el-button-border-color: var(--ag-border);
+  --el-button-text-color: var(--ag-accent-text);
+  --el-button-hover-bg-color: var(--ag-accent-soft);
+  --el-button-hover-border-color: var(--ag-accent-soft);
+  --el-button-hover-text-color: var(--ag-accent-text);
+  width: 36px !important;
+  height: 36px;
+  padding: 0;
+  @media (max-width: 767px) {
+    width: 44px !important;
+    height: 44px;
+  }
 }
 
 .email-prefix {
@@ -2174,6 +2154,11 @@ function editSetting(settingForm, refreshStatus = true) {
       margin-top: 0;
     }
   }
+
+  @media (max-width: 420px) {
+    grid-template-columns: minmax(0, 1fr);
+    > div:last-child { justify-content: flex-start; }
+  }
 }
 
 .dialog-input {
@@ -2197,12 +2182,6 @@ function editSetting(settingForm, refreshStatus = true) {
 .concerning-item {
   display: flex;
   align-items: center;
-
-  .community {
-    display: flex;
-    row-gap: 10px;
-    flex-wrap: wrap;
-  }
 
   :deep(.el-button) {
     padding: 0 10px;

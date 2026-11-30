@@ -1396,26 +1396,20 @@ const emailService = {
 		await orm(c).update(email).set({ isDel: isDel.NORMAL }).where(eq(email.userId, userId)).run();
 	},
 
-	async completeReceive(c, status, emailId) {
-		return await orm(c).update(email).set({
+	async completeReceive(c, status, emailId, attachments) {
+		const db = orm(c);
+		const finalize = db.update(email).set({
 			isDel: isDel.NORMAL,
-			status: status
-		}).where(eq(email.emailId, emailId)).returning().get();
-	},
+			status
+		}).where(eq(email.emailId, emailId)).returning();
 
-	async completeReceiveAll(c) {
-		// 用 EXISTS 走 status=6 部分索引 + account 主键；避免 IN (SELECT account_id FROM account) 触发全盘扫描
-		await c.env.db.prepare(
-			`UPDATE email
-			 SET status = ${emailConst.status.RECEIVE}
-			 WHERE status = ${emailConst.status.SAVING}
-			   AND EXISTS (SELECT 1 FROM account WHERE account.account_id = email.account_id)`
-		).run();
-		await c.env.db.prepare(
-			`UPDATE email
-			 SET status = ${emailConst.status.NOONE}
-			 WHERE status = ${emailConst.status.SAVING}`
-		).run();
+		if (attachments.length === 0) {
+			return finalize.get();
+		}
+
+		// Do not publish a message without its attachment index.
+		const [, [emailRow]] = await db.batch([db.insert(att).values(attachments), finalize]);
+		return emailRow;
 	},
 
 	async autoClean(c) {

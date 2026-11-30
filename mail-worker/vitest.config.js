@@ -1,11 +1,12 @@
-import { defineWorkersConfig } from '@cloudflare/vitest-pool-workers/config';
+import { defineConfig } from 'vitest/config';
 
-export default defineWorkersConfig({
+export default defineConfig({
 	test: {
-		poolOptions: {
-			workers: {
-				wrangler: { configPath: './wrangler.jsonc' },
-			},
+		minWorkers: 1,
+		maxWorkers: 1,
+		env: {
+			CLOUDFLARE_CF_FETCH_ENABLED: 'false',
+			WRANGLER_SEND_METRICS: 'false',
 		},
 	},
 });

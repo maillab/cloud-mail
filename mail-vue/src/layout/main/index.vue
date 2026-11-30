@@ -1,7 +1,14 @@
 <template>
-  <div :class="accountShow && hasPerm('account:query') ? 'main-box-show' : 'main-box-hide'">
-    <div :class="accountShow && hasPerm('account:query') ? 'block-show' : 'block-hide'" @click="uiStore.accountShow = false"></div>
-    <account  :class="accountShow && hasPerm('account:query') ? 'show' : 'hide'" />
+  <div :class="accountShow && !isPhone ? 'main-box-show' : 'main-box-hide'">
+    <el-drawer v-if="isPhone && hasPerm('account:query')" v-model="uiStore.accountShow"
+               class="phone-sheet" direction="btt" size="min(72dvh, 600px)"
+               :title="$t('mailboxes')" append-to-body>
+      <div ref="accountDock" class="account-dock"></div>
+    </el-drawer>
+    <Teleport :to="accountDock || 'body'" :disabled="!isPhone || !accountDock">
+      <account :class="accountShow ? 'show' : 'hide'" :inert="!accountShow"
+               :sheet="isPhone" @close="uiStore.accountShow = false" />
+    </Teleport>
     <router-view class="main-view" v-slot="{ Component,route }">
       <keep-alive :include="['email','all-email','send','sys-setting','star','user','role','analysis','reg-key','draft']">
         <component :is="Component" :key="route.name"/>
@@ -13,19 +20,21 @@
 import account from '@/layout/account/index.vue'
 import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
-import {computed, onBeforeUnmount, onMounted, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import { useRoute } from 'vue-router'
 import { hasPerm } from "@/perm/perm.js"
 
 const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const route = useRoute()
-let  innerWidth =  window.innerWidth
+const compactAccounts = window.matchMedia('(max-width: 767px)')
+const isPhone = ref(compactAccounts.matches)
+const accountDock = ref(null)
 
 let elNotification = null
 
 const accountShow = computed(() => {
-  return uiStore.accountShow && settingStore.settings.manyEmail === 0
+  return uiStore.accountShow && settingStore.settings.manyEmail === 0 && hasPerm('account:query')
 })
 
 watch(() => uiStore.changeNotice, () => {
@@ -82,72 +91,36 @@ function showNotice(data) {
 }
 
 onMounted(() => {
-  window.addEventListener('resize', handleResize)
-  handleResize()
+  compactAccounts.addEventListener('change', handleResize)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleResize)
+  compactAccounts.removeEventListener('change', handleResize)
 })
 
 const handleResize = () => {
+  isPhone.value = compactAccounts.matches
   if (['content','email','send'].includes(route.meta.name)) {
-    if (innerWidth !==  window.innerWidth) {
-      innerWidth = window.innerWidth;
-      uiStore.accountShow = window.innerWidth >= 767;
-    }
+    uiStore.accountShow = !isPhone.value
   }
 }
 
 </script>
 <style lang="scss" scoped>
 
-.block-show {
-  position: fixed;
-  @media (max-width: 767px) {
-    position: absolute;
-    right: 0;
-    border: 0;
-    height: 100%;
-    width: 100%;
-    background: #000000;
-    opacity: 0.6;
-    z-index: 10;
-    transition: all 300ms;
-  }
-}
-
-.block-hide {
-  position: fixed;
-  pointer-events: none;
-  transition: all 300ms;
-}
-
-.show {
-  transition: all 100ms;
-  @media (max-width: 767px) {
-    position: fixed;
-    z-index: 100;
-    width: 260px;
-  }
-}
+.account-dock { height: 100%; }
 
 .hide {
-  transition: all 100ms;
-  position: fixed;
-  transform: translateX(-100%);
-  opacity: 0;
-  @media (max-width: 1024px) {
-    width: 260px;
-    z-index: 100;
-  }
+  display: none;
 }
 
+.account-dock .hide { display: grid; }
 
 .main-box-show {
   display: grid;
-  grid-template-columns: 260px  1fr;
-  height: calc(100% - 60px);
+  grid-template-columns: min(216px, 29%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
   @media (max-width: 767px) {
     grid-template-columns: 1fr;
   }
@@ -155,13 +128,16 @@ const handleResize = () => {
 
 .main-box-hide {
   display: grid;
-  grid-template-columns: 1fr;
-  height: calc(100% - 60px);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
 }
 
 
 .main-view {
   background: var(--el-bg-color);
+  min-width: 0;
+  min-height: 0;
 }
 
 

@@ -4,8 +4,9 @@
 	"private": true,
 	"scripts": {
 		"dev": "wrangler dev --config wrangler-dev.toml",
-		"test": "wrangler deploy --config wrangler-test.toml",
+		"test": "vitest run",
 		"deploy": "wrangler deploy",
+		"deploy:test": "wrangler deploy --config wrangler-test.toml",
 		"start": "wrangler dev"
 	},
 	"devDependencies": {

@@ -1,0 +1,12 @@
+name = "cloud-mail-tests"
+compatibility_date = "2025-03-10"
+send_metrics = false
+
+[[d1_databases]]
+binding = "db"
+database_name = "cloud-mail-tests"
+database_id = "00000000-0000-0000-0000-000000000001"
+
+[[r2_buckets]]
+binding = "r2"
+bucket_name = "cloud-mail-tests"

@@ -1,22 +1,23 @@
 <template>
-  <div class="send" v-show="show">
-    <div class="write-box">
+  <div class="send" v-show="show" :style="viewportStyle">
+    <div class="write-box ag-glass" role="dialog" aria-modal="true" :aria-label="$t('compose')">
       <div class="title">
         <div class="title-left">
-          <span class="title-text">
-            <Icon icon="hugeicons:quill-write-01" width="28" height="28"/>
-          </span>
-          <span class="sender">{{ $t('sender') }}:</span>
-          <span class="sender-name">{{ form.name }}</span>
-          <span class="send-email"><{{ form.sendEmail }}></span>
+          <h2>{{ $t('compose') }}</h2>
+          <div class="sender-line">
+            <span class="sender">{{ $t('sender') }}:</span>
+            <span class="sender-name">{{ form.name }}</span>
+            <span class="send-email">{{ form.sendEmail }}</span>
+          </div>
         </div>
-        <div @click="close" style="cursor: pointer;">
-          <Icon icon="material-symbols-light:close-rounded" width="22" height="22"/>
-        </div>
+        <button ref="closeButton" class="ag-icon-button" type="button" :aria-label="$t('closeComposer')" :title="$t('closeComposer')" @click="close">
+          <Icon icon="lucide:x" width="21" height="21"/>
+        </button>
+        <div v-if="isPhone" ref="sendDock" class="send-dock"></div>
       </div>
       <div class="container">
         <div class="address-fields">
-          <el-input-tag  @add-tag="addTagChange" tag-type="primary" @input="value => updateSuggest('receive', value)" size="large" v-model="form.receiveEmail" >
+          <el-input-tag :aria-label="$t('recipient')" @add-tag="addTagChange" tag-type="primary" @input="value => updateSuggest('receive', value)" size="large" v-model="form.receiveEmail" >
             <template #prefix>
               <div class="item-title" >{{ $t('recipient') }}</div>
               <el-select
@@ -42,11 +43,13 @@
               <div class="address-actions">
                 <button type="button" class="address-toggle" v-if="form.manyType !== 'divide' && !showCc" @click.stop="openCc">CC</button>
                 <button type="button" class="address-toggle" v-if="form.manyType !== 'divide' && !showBcc" @click.stop="openBcc">BCC</button>
-                <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('receive')" />
+                <button class="ag-icon-button add-contact" type="button" :aria-label="$t('recentContacts')" :title="$t('recentContacts')" @click.stop="openContacts('receive')">
+                  <Icon icon="lucide:user-plus" width="18" height="18"/>
+                </button>
               </div>
             </template>
           </el-input-tag>
-          <el-input-tag v-if="form.manyType !== 'divide' && showCc" ref="ccInputRef" tag-type="primary" size="large" v-model="form.ccEmail" @input="value => updateSuggest('cc', value)" @add-tag="addCcTag">
+          <el-input-tag v-if="form.manyType !== 'divide' && showCc" ref="ccInputRef" :aria-label="$t('cc')" tag-type="primary" size="large" v-model="form.ccEmail" @input="value => updateSuggest('cc', value)" @add-tag="addCcTag">
             <template #prefix>
               <div class="item-title">{{ $t('cc') }}</div>
               <el-select
@@ -70,11 +73,13 @@
             </template>
             <template #suffix>
               <div class="address-actions">
-                <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('cc')" />
+                <button class="ag-icon-button add-contact" type="button" :aria-label="$t('recentContacts')" :title="$t('recentContacts')" @click.stop="openContacts('cc')">
+                  <Icon icon="lucide:user-plus" width="18" height="18"/>
+                </button>
               </div>
             </template>
           </el-input-tag>
-          <el-input-tag v-if="form.manyType !== 'divide' && showBcc" ref="bccInputRef" tag-type="primary" size="large" v-model="form.bccEmail" @input="value => updateSuggest('bcc', value)" @add-tag="addBccTag">
+          <el-input-tag v-if="form.manyType !== 'divide' && showBcc" ref="bccInputRef" :aria-label="$t('bcc')" tag-type="primary" size="large" v-model="form.bccEmail" @input="value => updateSuggest('bcc', value)" @add-tag="addBccTag">
             <template #prefix>
               <div class="item-title">{{ $t('bcc') }}</div>
               <el-select
@@ -98,44 +103,52 @@
             </template>
             <template #suffix>
               <div class="address-actions">
-                <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('bcc')" />
+                <button class="ag-icon-button add-contact" type="button" :aria-label="$t('recentContacts')" :title="$t('recentContacts')" @click.stop="openContacts('bcc')">
+                  <Icon icon="lucide:user-plus" width="18" height="18"/>
+                </button>
               </div>
             </template>
           </el-input-tag>
         </div>
-        <el-input v-model="form.subject" :placeholder="t('subject')" size="large"  @focus="hideEmptyCcBcc" style="padding-bottom: 4px" />
-        <tinyEditor :def-value="defValue" ref="editor" @change="change" @focus="focusChange" />
+        <el-input v-model="form.subject" :aria-label="t('subject')" :placeholder="t('subject')" size="large" @focus="hideEmptyCcBcc"/>
+        <tinyEditor :def-value="defValue" :auto-focus="!isPhone" :compact-toolbar="isPhone"
+                    ref="editor" @change="change" @focus="focusChange" />
         <div class="button-item">
-          <div class="att-add" @click="chooseFile">
-            <Icon icon="iconamoon:attachment-fill" width="24" height="24"/>
+          <div class="compose-tools">
+            <button class="ag-icon-button" type="button" :aria-label="$t('attachFile')" :title="$t('attachFile')" @click="chooseFile">
+              <Icon icon="lucide:paperclip" width="20" height="20"/>
+            </button>
+            <button class="ag-icon-button" type="button" :aria-label="$t('clearComposer')" :title="$t('clearComposer')" @click="clearContent">
+              <Icon icon="lucide:eraser" width="20" height="20"/>
+            </button>
           </div>
-          <div class="att-clear" @click="clearContent">
-            <Icon icon="icon-park-outline:clear-format" width="24" height="24 "/>
-          </div>
-          <div class="att-list">
+          <div v-if="form.attachments.length" class="att-list">
             <div class="att-item" v-for="(item,index) in form.attachments" :key="index">
               <Icon v-bind="getIconByName(item.filename)"/>
               <span class="att-filename">{{ item.filename }}</span>
               <span class="att-size">{{ formatBytes(item.size) }}</span>
-              <Icon style="cursor: pointer;" icon="material-symbols-light:close-rounded" @click="delAtt(index)"
-                    width="22" height="22"/>
+              <button class="ag-icon-button" type="button" :aria-label="$t('removeAttachment')" :title="$t('removeAttachment')" @click="delAtt(index)">
+                <Icon icon="lucide:x" width="17" height="17"/>
+              </button>
             </div>
           </div>
-          <div>
-            <el-dropdown split-button type="primary" trigger="click" @click="sendEmail" @command="selectSendMode">
-              {{ sendButtonLabel }}
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="together">
-                    {{ togetherSendLabel }}
-                  </el-dropdown-item>
-                  <el-dropdown-item command="divide">
-                    {{ separateSendLabel }}
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </div>
+          <Teleport :to="sendDock || 'body'" :disabled="!isPhone || !sendDock">
+            <div class="send-action">
+              <el-dropdown split-button type="primary" trigger="click" @click="sendEmail" @command="selectSendMode">
+                {{ isPhone && form.manyType !== 'divide' ? $t('send') : sendButtonLabel }}
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="together">
+                      {{ togetherSendLabel }}
+                    </el-dropdown-item>
+                    <el-dropdown-item command="divide">
+                      {{ separateSendLabel }}
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
+          </Teleport>
         </div>
       </div>
     </div>
@@ -164,7 +177,7 @@
 </template>
 <script setup>
 import tinyEditor from '@/components/tiny-editor/index.vue'
-import {h, nextTick, onMounted, onUnmounted, reactive, ref, toRaw, computed} from "vue";
+import {h, nextTick, onMounted, onUnmounted, reactive, ref, toRaw, computed, watch} from "vue";
 import {Icon} from "@iconify/vue";
 import {useUserStore} from "@/store/user.js";
 import {emailSend} from "@/request/email.js";
@@ -201,6 +214,37 @@ const accountStore = useAccountStore()
 const editor = ref({})
 const userStore = useUserStore();
 const show = ref(false);
+const emit = defineEmits(['visibility-change'])
+const closeButton = ref()
+const sendDock = ref(null)
+const phone = window.matchMedia('(max-width: 767px)')
+const isPhone = ref(phone.matches)
+const viewportStyle = ref(null)
+const visualViewport = window.visualViewport
+let previousFocus
+let confirmingClose = false
+
+function updateViewport() {
+  isPhone.value = phone.matches
+  if (!show.value || !isPhone.value || !visualViewport || visualViewport.scale !== 1) {
+    viewportStyle.value = null
+    return
+  }
+  viewportStyle.value = {
+    '--composer-height': `${visualViewport.height}px`,
+    '--composer-top': `${visualViewport.offsetTop}px`,
+    '--composer-safe-bottom': visualViewport.height < window.innerHeight - 100 ? '0px' : 'env(safe-area-inset-bottom)',
+  }
+}
+
+watch(show, async (visible) => {
+  if (visible) previousFocus = document.activeElement
+  updateViewport()
+  emit('visibility-change', visible)
+  await nextTick()
+  if (visible) closeButton.value?.focus()
+  else previousFocus?.focus()
+})
 const percent = ref(0)
 let percentMessage = null
 let sending = false
@@ -698,7 +742,6 @@ function open() {
     form.name = accountStore.currentAccount.name;
   }
   show.value = true;
-  editor.value.focus()
 }
 
 function openDraft(draft) {
@@ -713,25 +756,30 @@ function openDraft(draft) {
   defValue.value = ''
   setTimeout(() => defValue.value = form.content)
   show.value = true;
-  editor.value.focus()
 }
 
 const handleKeyDown = (event) => {
-  if (event.key === 'Escape') {
+  if (event.key === 'Escape' && show.value && !showContacts.value && !confirmingClose) {
     close()
   }
 };
 
 onMounted(() => {
+  phone.addEventListener('change', updateViewport)
+  visualViewport?.addEventListener('resize', updateViewport)
+  visualViewport?.addEventListener('scroll', updateViewport)
   window.addEventListener('keydown', handleKeyDown);
 });
 
 onUnmounted(() => {
+  phone.removeEventListener('change', updateViewport)
+  visualViewport?.removeEventListener('resize', updateViewport)
+  visualViewport?.removeEventListener('scroll', updateViewport)
   window.removeEventListener('keydown', handleKeyDown);
 });
 
 function close() {
-
+  if (confirmingClose) return
   closeOpenSuggest();
 
   if (!form.content) {
@@ -765,6 +813,7 @@ function close() {
     }
   }
 
+  confirmingClose = true
   ElMessageBox.confirm(t('saveDraftConfirm'), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),
@@ -787,7 +836,7 @@ function close() {
       show.value = false
       resetForm()
     }
-  })
+  }).finally(() => { confirmingClose = false })
 
 }
 
@@ -807,78 +856,61 @@ function close() {
 <style scoped lang="scss">
 .send {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+  inset: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: center;
+  background: var(--el-mask-color);
 
   .write-box {
-    background: var(--el-bg-color);
-    width: min(1367px, calc(100% - 80px));
-    box-shadow: var(--el-box-shadow-light);
+    width: min(900px, calc(100% - 64px));
+    height: min(740px, calc(100dvh - 56px));
+    box-shadow: var(--ag-shadow-floating);
     border: 1px solid var(--el-border-color-light);
     transition: var(--el-transition-duration);
-    padding: 15px;
-    border-radius: 8px;
+    padding: 18px;
+    border-radius: var(--ag-radius-dialog);
     display: grid;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
     overflow: hidden;
     @media (max-width: 1024px) {
       width: 100%;
-      height: 100%;
+      height: 100dvh;
       border-radius: 0;
       border: 0;
-      padding-top: 10px;
-    }
-
-    @media (min-width: 1025px) {
-      height: min(800px, calc(100vh - 60px));
+      padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     }
 
     .title {
       display: flex;
       justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      padding-bottom: 10px;
       .title-left {
-        align-items: center;
-        display: grid;
-        grid-template-columns: auto auto auto 1fr;
+        min-width: 0;
       }
 
-      .title-text {
-      }
-
-      .sender {
-        margin-left: 8px;
-      }
-
-      .sender-name {
-        margin-left: 8px;
-        font-weight: bold;
-      }
-
-      .send-email {
-        color: #999896;
-        margin-left: 5px;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        overflow: hidden;
-      }
-
-
-      div {
+      h2 { margin: 0 0 4px; font-size: 18px; line-height: 1.3; }
+      .sender-line {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
+        gap: 3px 6px;
+        color: var(--ag-text-muted);
+        font-size: 13px;
+        overflow-wrap: anywhere;
       }
+      .sender-name { font-weight: 600; }
     }
 
     .container {
       height: 100%;
       display: grid;
-      grid-template-rows: auto auto 1fr auto;
-      gap: 5px;
+      grid-template-rows: auto auto minmax(110px, 1fr) auto;
+      gap: 8px;
+      overflow: auto;
 
       .address-fields {
         display: grid;
@@ -912,6 +944,12 @@ function close() {
         border-radius: 0;
         border-bottom: 1px solid var(--el-border-color-lighter);
       }
+      :deep(.editor-box) {
+        overflow: hidden;
+        border: 1px solid var(--ag-border);
+        border-radius: var(--ag-radius-input);
+        background: var(--ag-surface);
+      }
 
       .address-actions {
         display: flex;
@@ -923,7 +961,8 @@ function close() {
       .address-toggle {
         border: none;
         background: transparent;
-        padding: 0;
+        min-height: 36px;
+        padding: 0 3px;
         color: var(--regular-text-color);
         font-size: 13px;
         font-weight: 600;
@@ -941,34 +980,31 @@ function close() {
 
       .button-item {
         display: grid;
-        grid-template-columns: auto auto 1fr auto;
-
-        .att-add {
-          cursor: pointer;
-        }
-
-        .att-clear {
-          cursor: pointer;
-          margin-left: 10px;
-        }
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        .compose-tools { display: flex; grid-column: 1; gap: 3px; }
+        .send-action { grid-column: 3; grid-row: 1; }
 
         .att-list {
           display: grid;
+          grid-column: 2;
+          grid-row: 1;
           gap: 5px;
-          grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-          padding-left: 10px;
-          padding-right: 10px;
+          grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
           max-height: 110px;
           overflow-y: auto;
-          @media (max-width: 450px) {
-            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+          @media (max-width: 600px) {
+            grid-column: 1 / -1;
+            grid-row: 2;
           }
 
           .att-item {
             display: grid;
-            grid-template-columns: auto 1fr auto auto;
+            grid-template-columns: auto minmax(0, 1fr) auto auto;
+            align-items: center;
             gap: 5px;
-            height: 32px;
+            min-height: 38px;
             font-size: 14px;
             padding: 4px 5px;
             background: var(--light-ill);
@@ -984,6 +1020,59 @@ function close() {
     }
   }
 
+}
+
+@media (max-width: 767px) {
+  .send {
+    inset: var(--composer-top, 0) 0 auto;
+    height: var(--composer-height, 100dvh);
+    .write-box {
+      height: 100%;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right)
+        var(--composer-safe-bottom, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+      background: var(--ag-surface);
+      transition: none;
+
+      .title {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr) auto;
+        grid-template-rows: auto auto;
+        align-items: center;
+        gap: 2px 6px;
+        padding: 5px 12px 8px;
+        background: var(--ag-bg);
+        border-bottom: 1px solid var(--ag-border);
+        .title-left { display: contents; }
+        > .ag-icon-button { grid-area: 1 / 1; width: 44px; height: 44px; }
+        h2 { grid-area: 1 / 2; margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+        .send-dock { grid-area: 1 / 3; }
+        .sender-line { grid-area: 2 / 1 / auto / -1; min-height: 23px; padding-inline: 6px; }
+        :deep(.el-button-group .el-button) { min-height: 44px; }
+        :deep(.el-dropdown__caret-button) { min-width: 44px; }
+      }
+
+      .container {
+        grid-template-rows: auto auto minmax(140px, 1fr) auto;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+        overscroll-behavior: contain;
+        :deep(.el-input-tag), :deep(.el-input__wrapper) { min-height: 48px; padding-inline: 14px; }
+        :deep(.el-input-tag__input), :deep(.el-input__inner) { font-size: 16px; }
+        :deep(.el-input-tag__prefix), :deep(.el-input-tag__suffix) { padding: 0; }
+        :deep(.editor-box) { border: 0; border-radius: 0; }
+        .address-actions { gap: 0; }
+        .address-toggle, .add-contact { min-width: 44px; min-height: 44px; }
+        .button-item {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 0;
+          border-top: 1px solid var(--ag-border);
+          padding: 2px 12px;
+          .compose-tools .ag-icon-button { width: 44px; height: 44px; }
+          .att-list { grid-area: 2 / 1; }
+        }
+      }
+    }
+  }
 }
 
 .email-row {

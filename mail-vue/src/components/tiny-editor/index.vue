@@ -23,6 +23,11 @@ const props = defineProps({
     type: String,
     default: ''
   },
+  autoFocus: {
+    type: Boolean,
+    default: true,
+  },
+  compactToolbar: Boolean,
   editorId: {
     type: String,
     default: () => `editor-${Date.now()}`
@@ -86,11 +91,13 @@ function initTinyMCE() {
 }
 
 function initEditor() {
+  const desktopToolbar = 'bold emoticons forecolor backcolor italic fontsize | alignleft aligncenter alignright alignjustify | outdent indent | bullist numlist | link image | table code preview fullscreen'
+  const phoneToolbar = 'bold italic | bullist numlist | link image | emoticons forecolor backcolor fontsize | alignleft aligncenter alignright alignjustify | outdent indent | table code preview fullscreen'
   window.tinymce.init({
     selector: `#${props.editorId}`,
     statusbar: false,
     height: "100%",
-    auto_focus: true,
+    auto_focus: props.autoFocus,
     //relative_urls: false,  //阻止 img标签域名和网站域名相同 自动把链接转换相对路径
     //remove_script_host: false, // 阻止删除 URL 中的域名
     forced_root_block: 'div',
@@ -101,8 +108,9 @@ function initEditor() {
          --scrollbar-thumb-color: ${uiStore.dark ? '#8D9095' : '#A8ABB2'};
     }`,
     plugins: 'link image advlist lists  emoticons fullscreen  table preview code',
-    toolbar: 'bold emoticons forecolor backcolor italic fontsize | alignleft aligncenter alignright alignjustify | outdent indent |  bullist numlist | link image  | table code preview fullscreen',
-    toolbar_mode: 'scrolling',
+    toolbar: props.compactToolbar ? phoneToolbar : desktopToolbar,
+    toolbar_mode: props.compactToolbar ? 'sliding' : 'scrolling',
+    mobile: { toolbar: phoneToolbar, toolbar_mode: 'sliding' },
     font_size_formats: '8px 10px 12px 14px 16px 18px 24px 36px',
     emoticons_search: false,
     language: language.value,
@@ -125,7 +133,7 @@ function initEditor() {
         emit('focus', focus);
       })
     },
-    autofocus: true,
+    autofocus: props.autoFocus,
     branding: false,
     file_picker_types: 'image',
     image_dimensions: false,

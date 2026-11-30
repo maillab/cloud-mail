@@ -1,0 +1,231 @@
+/* Apple Glass UI semantic tokens, mapped to the existing Element Plus theme. */
+:root {
+    color-scheme: light;
+    --ag-font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+    --ag-bg: #f2f2f7;
+    --ag-surface: #fff;
+    --ag-glass-bg: rgba(255, 255, 255, .82);
+    --ag-fill: #e9e9ef;
+    --ag-input-bg: #f7f7fa;
+    --ag-text: #1c1c1e;
+    --ag-text-muted: #6e6e73;
+    --ag-border: rgba(0, 0, 0, .08);
+    --ag-control-border: #85858b;
+    --ag-accent: #007aff;
+    --ag-accent-text: #005fc7;
+    --ag-accent-fill: #0066d6;
+    --ag-accent-hover: #005bbf;
+    --ag-accent-soft: rgba(0, 122, 255, .10);
+    --ag-danger-text: #b42318;
+    --ag-danger-soft: rgba(255, 59, 48, .10);
+    --ag-warning: #9a6700;
+    --ag-shadow-floating: 0 8px 40px rgba(0, 0, 0, .14), 0 2px 8px rgba(0, 0, 0, .06);
+    --ag-focus: rgba(0, 102, 214, .24);
+    --ag-radius-input: 12px;
+    --ag-radius-card: 18px;
+    --ag-radius-dialog: 22px;
+    --ag-radius-pill: 999px;
+    --ag-sidebar-width: 228px;
+    --ag-toolbar-height: 52px;
+    --ag-content-max: 1240px;
+    --ag-glass: blur(20px) saturate(180%);
+    --ag-ease: cubic-bezier(.25, .1, .25, 1);
+    --ag-duration-control: 200ms;
+    --ag-duration-panel: 320ms;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --ag-bg: #000;
+    --ag-surface: #1c1c1e;
+    --ag-glass-bg: rgba(28, 28, 30, .82);
+    --ag-fill: #2c2c2e;
+    --ag-input-bg: #242426;
+    --ag-text: #f5f5f7;
+    --ag-text-muted: #a1a1a6;
+    --ag-border: rgba(255, 255, 255, .12);
+    --ag-control-border: #8e8e93;
+    --ag-accent: #409cff;
+    --ag-accent-text: #409cff;
+    --ag-accent-soft: rgba(64, 156, 255, .16);
+    --ag-danger-text: #ffb4ab;
+    --ag-danger-soft: rgba(255, 69, 58, .14);
+    --ag-warning: #ffd60a;
+    --ag-shadow-floating: 0 12px 48px rgba(0, 0, 0, .55), 0 3px 10px rgba(0, 0, 0, .30);
+    --ag-focus: rgba(64, 156, 255, .42);
+}
+
+html.ag-ui {
+    --el-font-family: var(--ag-font-ui);
+    --el-color-primary: var(--ag-accent-fill);
+    --el-color-primary-dark-2: var(--ag-accent-hover);
+    --el-color-primary-light-3: color-mix(in srgb, var(--ag-accent-fill) 76%, var(--ag-surface));
+    --el-color-primary-light-5: color-mix(in srgb, var(--ag-accent-fill) 56%, var(--ag-surface));
+    --el-color-primary-light-7: color-mix(in srgb, var(--ag-accent-fill) 32%, var(--ag-surface));
+    --el-color-primary-light-8: color-mix(in srgb, var(--ag-accent-fill) 20%, var(--ag-surface));
+    --el-color-primary-light-9: color-mix(in srgb, var(--ag-accent-fill) 10%, var(--ag-surface));
+    --el-bg-color: var(--ag-surface);
+    --el-bg-color-page: var(--ag-bg);
+    --el-bg-color-overlay: var(--ag-surface);
+    --el-fill-color-blank: var(--ag-surface);
+    --el-fill-color-light: var(--ag-input-bg);
+    --el-fill-color-lighter: var(--ag-input-bg);
+    --el-text-color-primary: var(--ag-text);
+    --el-text-color-regular: var(--ag-text);
+    --el-text-color-secondary: var(--ag-text-muted);
+    --el-text-color-placeholder: var(--ag-text-muted);
+    --el-border-color: var(--ag-border);
+    --el-border-color-light: var(--ag-border);
+    --el-border-color-lighter: var(--ag-border);
+    --el-border-radius-base: var(--ag-radius-input);
+    --el-border-radius-round: var(--ag-radius-pill);
+    --el-box-shadow-light: var(--ag-shadow-floating);
+    --el-mask-color: rgba(0, 0, 0, .34);
+    --header-actions-border: inset 0 -1px 0 var(--ag-border);
+    --extra-light-fill: var(--ag-input-bg);
+    --settings-page-background: var(--ag-bg);
+    --light-ill: var(--ag-input-bg);
+    --light-border: var(--ag-border);
+    --dark-border: var(--ag-border);
+    --base-fill: var(--ag-fill);
+    --regular-text-color: var(--ag-text-muted);
+    --light-border-color: var(--ag-border);
+    --choose-account-background: var(--ag-accent-soft);
+    --email-scroll-content-color: var(--ag-text-muted);
+    --search-hit-background: color-mix(in srgb, var(--ag-warning) 25%, var(--ag-surface));
+    --email-hover-background: var(--ag-input-bg);
+    --email-right-click-background: var(--ag-accent-soft);
+    --form-desc-color: var(--ag-text-muted);
+    --login-switch-color: var(--ag-accent-text);
+    --scrollbar-track-color: var(--ag-control-border);
+    --base-border-color: var(--ag-control-border);
+    --secondary-text-color: var(--ag-text-muted);
+    --loading-hide-transition: opacity var(--ag-duration-control) var(--ag-ease);
+    --loadding-background: var(--ag-glass-bg);
+}
+
+.ag-ui body {
+    font-family: var(--ag-font-ui);
+    background: var(--ag-bg);
+    font-variant-numeric: tabular-nums;
+}
+
+.ag-ui :focus-visible {
+    outline: 2px solid var(--ag-accent);
+    outline-offset: 2px;
+}
+
+.ag-ui ::selection { background: var(--ag-accent-soft); color: var(--ag-text); }
+.ag-ui .el-button { --el-button-border-radius: var(--ag-radius-pill); font-family: inherit; }
+.ag-ui .el-button--danger.is-plain {
+    --el-button-text-color: var(--ag-danger-text);
+    --el-button-bg-color: var(--ag-danger-soft);
+}
+
+.ag-ui :is(.el-input__wrapper, .el-select__wrapper, .el-textarea__inner, .el-input-tag) {
+    background: var(--ag-input-bg);
+}
+
+.ag-ui :is(.el-input__wrapper.is-focus, .el-select__wrapper.is-focused, .el-textarea__inner:focus, .el-input-tag.is-focused) {
+    box-shadow: 0 0 0 1px var(--ag-accent) inset, 0 0 0 3px var(--ag-focus);
+}
+
+.ag-ui :is(.el-dialog, .el-message-box, .el-drawer, .el-popper.is-pure, .ag-glass) {
+    background: var(--ag-surface);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+    .ag-ui :is(.el-dialog, .el-message-box, .el-drawer, .el-popper.is-pure, .ag-glass) {
+        background: var(--ag-glass-bg);
+        backdrop-filter: var(--ag-glass);
+    }
+}
+
+.ag-ui :is(.el-dialog, .el-message-box) {
+    --el-dialog-border-radius: var(--ag-radius-dialog);
+    --el-messagebox-border-radius: var(--ag-radius-dialog);
+    --el-dialog-box-shadow: var(--ag-shadow-floating);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+}
+
+.ag-ui .el-dialog { max-width: calc(100% - 24px); }
+.ag-ui .el-message-box { max-width: min(var(--el-messagebox-width, 420px), 100%); }
+
+.ag-ui .account-delete-confirm {
+    --el-messagebox-padding-primary: 20px;
+}
+
+.ag-ui .account-delete-confirm .el-message-box__title { font-weight: 650; }
+.ag-ui .account-delete-confirm .el-message-box__message { overflow-wrap: anywhere; }
+.ag-ui .account-delete-confirm .el-message-box__btns { gap: 8px; padding-top: 20px; }
+.ag-ui .account-delete-confirm .el-message-box__btns .el-button {
+    min-width: 76px;
+    min-height: 36px;
+    margin: 0;
+}
+
+.ag-ui .account-delete-confirm .el-button--danger {
+    --el-button-text-color: var(--ag-danger-text);
+    --el-button-bg-color: var(--ag-danger-soft);
+    --el-button-border-color: transparent;
+    --el-button-hover-text-color: var(--ag-danger-text);
+    --el-button-hover-bg-color: color-mix(in srgb, var(--ag-danger-text) 17%, var(--ag-surface));
+    --el-button-hover-border-color: transparent;
+    --el-button-active-text-color: var(--ag-danger-text);
+    --el-button-active-bg-color: var(--el-button-hover-bg-color);
+    --el-button-active-border-color: transparent;
+}
+
+.ag-ui :is(.el-dropdown-menu, .el-select-dropdown, .el-select-dropdown__list) { background: transparent; }
+.ag-ui .el-popper.is-pure { border-radius: var(--ag-radius-input); }
+.ag-ui .el-table { --el-table-row-hover-bg-color: var(--ag-input-bg); }
+.ag-ui .el-table th.el-table__cell { color: var(--ag-text-muted); }
+.ag-ui .el-checkbox { --el-checkbox-input-border: 1px solid var(--ag-control-border); }
+.ag-ui .el-checkbox__input.is-focus .el-checkbox__inner {
+    outline: 2px solid var(--ag-accent);
+    outline-offset: 2px;
+}
+.ag-ui .el-message { max-width: calc(100% - 24px); white-space: normal; }
+.ag-ui #nprogress .bar { background: var(--ag-accent); }
+.ag-ui #nprogress .peg { box-shadow: none; }
+
+.ag-icon-button {
+    display: inline-grid;
+    flex: 0 0 auto;
+    place-items: center;
+    inline-size: 36px;
+    block-size: 36px;
+    padding: 0;
+    border-radius: var(--ag-radius-pill);
+    color: var(--ag-text-muted);
+    cursor: pointer;
+    transition: background-color var(--ag-duration-control), color var(--ag-duration-control);
+}
+
+.ag-icon-button:hover,
+.ag-icon-button[aria-pressed="true"] {
+    background: var(--ag-accent-soft);
+    color: var(--ag-accent-text);
+}
+
+.ag-icon-button:disabled { opacity: .55; cursor: not-allowed; }
+
+@media (max-width: 767px) {
+    .ag-icon-button { inline-size: 44px; block-size: 44px; }
+    .ag-ui :is(.el-input__inner, .el-textarea__inner, .el-input-tag__input) { font-size: 16px; }
+    .ag-ui .account-delete-confirm .el-message-box__btns .el-button { min-height: 44px; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .ag-ui { --ag-glass: none; --ag-glass-bg: var(--ag-surface); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ag-ui {
+        --ag-duration-control: 0ms;
+        --ag-duration-panel: 0ms;
+        --el-transition-duration: 0ms;
+        --el-transition-duration-fast: 0ms;
+    }
+}

@@ -1,33 +1,35 @@
 <!doctype html>
-<html lang="en">
+<html class="ag-ui" lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <meta name="theme-color" content="#F1F1F1" id="theme-color-meta">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <meta name="theme-color" content="#f2f2f7" id="theme-color-meta">
   <meta name="description" content="Cloud Mail 是一个 Serverless 响应式邮箱服务，支持邮件发送，可部署到 Cloudflare 平台，降低服务器成本。Cloud Mail is a serverless responsive email service that supports email sending and can be deployed on Cloudflare to reduce server costs.">
   <title>Cloud Mail</title>
-  <link rel="icon" href="/public/mail.png" type="image/png">
+  <link rel="icon" href="/mail.png" type="image/png">
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <script>
-    const uiStoreStr =  localStorage.getItem('ui')
-    let isDark = false
-    if (uiStoreStr) {
-      const uiStore =  JSON.parse(uiStoreStr)
-      isDark = uiStore.dark
-      const root = document.documentElement
-      root.setAttribute('class', isDark ? 'dark' : '');
-    }
-    const metaTag = document.getElementById('theme-color-meta');
-    const isMobile =  !window.matchMedia("(pointer: fine) and (hover: hover)").matches;
-    metaTag.setAttribute('content', isDark ? (isMobile ? '#141414' : '#000000') : (isMobile ? '#FFFFFF' : '#F1F1F1'));
+    (() => {
+      let saved;
+      try { saved = JSON.parse(localStorage.getItem('ui')); } catch {}
+      const mode = ['light', 'dark', 'system'].includes(saved?.themeMode)
+        ? saved.themeMode
+        : typeof saved?.dark === 'boolean' ? (saved.dark ? 'dark' : 'light') : 'system';
+      const dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+      const root = document.documentElement;
+      root.dataset.themePreference = mode;
+      root.dataset.theme = dark ? 'dark' : 'light';
+      root.classList.toggle('dark', dark);
+      document.getElementById('theme-color-meta').setAttribute('content', dark ? '#000000' : '#f2f2f7');
+    })();
   </script>
 </head>
 <style>
   html {
-    background: #FFFFFF;
+    background: #f2f2f7;
   }
   .dark {
-    background: #141414;
+    background: #000000;
   }
   #loading-first {
     position: fixed;
@@ -39,7 +41,7 @@
     justify-content: center;
     align-items: center;
     z-index: 500;
-    background: var(--el-bg-color);
+    background: var(--ag-bg, inherit);
   }
 
   .loading-hide {
@@ -67,7 +69,7 @@
     height: 4px;
     overflow: hidden;
     border-radius: 999px;
-    background: rgba(64, 158, 255, 0.18);
+    background: var(--ag-accent-soft, rgba(0, 122, 255, .10));
   }
 
   .loading-progress::before {
@@ -78,7 +80,7 @@
     width: 100%;
     height: 100%;
     border-radius: inherit;
-    background: #409EFF;
+    background: var(--ag-accent-fill, #0066d6);
     transform: scaleX(0);
     transform-origin: left center;
     animation: loading-progress-grow 2.4s linear forwards;
@@ -124,6 +126,12 @@
     }
     100% {
       transform: translateX(60px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .loading-progress::before, .loading-progress::after {
+      animation: none;
     }
   }
 </style>

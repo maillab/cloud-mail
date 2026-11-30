@@ -1,21 +1,32 @@
 <template>
-  <div class="box">
-    <div class="header-actions">
-      <Icon class="icon" icon="material-symbols-light:arrow-back-ios-new" width="20" height="20" @click="handleBack"/>
-      <Icon v-perm="'email:delete'" class="icon" icon="uiw:delete" width="16" height="16" @click="handleDelete"/>
-      <span class="star" v-if="emailStore.contentData.showStar">
-        <Icon class="icon" @click="changeStar" v-if="email.isStar" icon="fluent-color:star-16" width="20" height="20"/>
-        <Icon class="icon" @click="changeStar" v-else icon="solar:star-line-duotone" width="18.5" height="18.5"/>
-      </span>
-      <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openReply" icon="fluent-mdl2:reply" width="19" height="19" />
-      <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
+  <div class="box" :class="{'has-reader-actions': showReaderActions}">
+    <div class="header-actions" role="group" :aria-label="$t('emailActions')">
+      <button class="ag-icon-button reader-back" type="button" :aria-label="$t('backToMailbox')" :title="$t('backToMailbox')" @click="handleBack">
+        <Icon icon="lucide:arrow-left" width="20" height="20" aria-hidden="true"/>
+        <span>{{ $t(folderLabel) }}</span>
+      </button>
+      <button v-if="emailStore.contentData.showStar" class="ag-icon-button star-toggle" type="button" :aria-label="$t('star')" :title="$t('star')" :aria-pressed="Boolean(email.isStar)" @click="changeStar">
+        <Icon icon="lucide:star" width="19" height="19"/>
+      </button>
+      <div v-if="showReaderActions" class="reader-actions">
+        <button v-if="canDelete" class="ag-icon-button reader-delete" type="button" :aria-label="$t('delete')" :title="$t('delete')" @click="handleDelete">
+          <Icon icon="lucide:trash-2" width="20" height="20" aria-hidden="true"/>
+        </button>
+        <button v-if="canReply" class="ag-icon-button" type="button" :aria-label="$t('reply')" :title="$t('reply')" @click="openReply">
+          <Icon icon="lucide:reply" width="20" height="20" aria-hidden="true"/>
+          <span>{{ $t('reply') }}</span>
+        </button>
+        <button v-if="canReply" class="ag-icon-button" type="button" :aria-label="$t('forward')" :title="$t('forward')" @click="openForward">
+          <Icon icon="lucide:forward" width="20" height="20" aria-hidden="true"/>
+          <span>{{ $t('forward') }}</span>
+        </button>
+      </div>
     </div>
-    <div></div>
     <el-scrollbar class="scrollbar">
       <div class="container">
-        <div class="email-title">
-          {{ email.subject }}
-        </div>
+        <component :is="isPhone ? 'h1' : 'h2'" class="email-title" tabindex="-1" ref="subjectHeading">
+          {{ email.subject || $t('noSubject') }}
+        </component>
         <div class="content">
           <div class="email-info">
             <div class="address-meta">
@@ -54,17 +65,19 @@
             <div class="att-box">
 
               <div class="att-item" v-for="att in email.attList" :key="att.attId">
-                <div class="att-icon" @click="showImage(att.key)">
+                <div class="att-icon">
                   <Icon v-bind="getIconByName(att.filename)" />
                 </div>
-                <div class="att-name" @click="showImage(att.key)">
+                <div class="att-name" :title="att.filename">
                   {{ att.filename }}
                 </div>
                 <div class="att-size">{{ formatBytes(att.size) }}</div>
                 <div class="opt-icon att-icon">
-                  <Icon v-if="isImage(att.filename)" icon="hugeicons:view" width="22" height="22" @click="showImage(att.key)"/>
-                  <a :href="cvtR2Url(att.key)" download>
-                    <Icon icon="system-uicons:push-down" width="22" height="22"/>
+                  <button v-if="isImage(att.filename)" class="ag-icon-button" type="button" :aria-label="$t('preview')" :title="$t('preview')" @click="showImage(att.key)">
+                    <Icon icon="lucide:eye" width="18" height="18"/>
+                  </button>
+                  <a class="ag-icon-button" :href="cvtR2Url(att.key)" download :aria-label="$t('downloadAttachment')" :title="$t('downloadAttachment')">
+                    <Icon icon="lucide:download" width="18" height="18"/>
                   </a>
                 </div>
               </div>
@@ -84,7 +97,7 @@
 <script setup>
 import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
-import {useRouter} from 'vue-router'
+import {useRoute, useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {emailDelete, emailRead} from "@/request/email.js";
 import {Icon} from "@iconify/vue";
@@ -100,6 +113,7 @@ import {allEmailDelete} from "@/request/all-email.js";
 import {useUiStore} from "@/store/ui.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
+import {hasPerm} from '@/perm/perm.js'
 const { t } = useI18n()
 
 const uiStore = useUiStore();
@@ -107,6 +121,22 @@ const settingStore = useSettingStore();
 const accountStore = useAccountStore();
 const emailStore = useEmailStore();
 const router = useRouter()
+const route = useRoute()
+const phone = window.matchMedia('(max-width: 767px)')
+const isPhone = ref(phone.matches)
+const syncPhone = () => { isPhone.value = phone.matches }
+const subjectHeading = ref(null)
+const folders = {
+  inbox: ['email', 'inbox'],
+  sent: ['send', 'sent'],
+  starred: ['star', 'starred'],
+  'all-mail': ['all-email', 'allMail'],
+}
+const folder = computed(() => folders[route.params.mailbox] || folders.inbox)
+const folderLabel = computed(() => folder.value[1])
+const canDelete = computed(() => hasPerm('email:delete'))
+const canReply = computed(() => emailStore.contentData.showReply && hasPerm('email:send'))
+const showReaderActions = computed(() => canDelete.value || canReply.value)
 const sendNameRef = ref(null)
 const senderWrapped = ref(false)
 let senderResizeObserver = null
@@ -205,6 +235,8 @@ watch(
 
 onMounted(() => {
   tryMarkRead()
+  phone.addEventListener('change', syncPhone)
+  if (isPhone.value) subjectHeading.value?.focus({preventScroll: true})
   window.addEventListener('keydown', handleKeyDown);
   senderResizeObserver = new ResizeObserver(() => updateSenderWrap())
   if (sendNameRef.value) senderResizeObserver.observe(sendNameRef.value)
@@ -215,6 +247,7 @@ onUnmounted(() => {
   emailStore.contentData.showUnread = false;
   readRequesting = false
   window.removeEventListener('keydown', handleKeyDown);
+  phone.removeEventListener('change', syncPhone)
   senderResizeObserver?.disconnect()
 })
 
@@ -290,7 +323,12 @@ function changeStar() {
 }
 
 const handleBack = () => {
-  router.back()
+  const previous = router.options.history.state.back
+  if (typeof previous === 'string' && router.resolve(previous).name === folder.value[0]) {
+    router.back()
+  } else {
+    router.replace({name: folder.value[0]})
+  }
 }
 
 const handleDelete = () => {
@@ -320,57 +358,99 @@ const handleDelete = () => {
       })
     }
 
-    router.back()
-  })
+    handleBack()
+  }).catch(() => {})
 }
 </script>
 <style scoped lang="scss">
 .box {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   overflow: hidden;
 }
 
 .header-actions {
-  padding: 9px 15px 9px;
+  padding: 4px 12px;
   display: flex;
   align-items: center;
-  gap: 20px;
-  box-shadow: var(--header-actions-border);
-  font-size: 18px;
-  .star {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 21px;
+  gap: 4px;
+  border-bottom: 1px solid var(--ag-border);
+  .star-toggle[aria-pressed="true"] {
+    color: var(--ag-warning);
+    :deep(path) { fill: currentColor; }
   }
-  .icon {
-    cursor: pointer;
+  .reader-back { order: -2; }
+  .reader-delete { order: -1; }
+  .reader-actions { display: contents; }
+  .reader-back span, .reader-actions span { display: none; }
+}
+
+@media (max-width: 767px) {
+  .box {
+    position: relative;
+    padding-bottom: env(safe-area-inset-bottom);
+    &.has-reader-actions { padding-bottom: calc(55px + env(safe-area-inset-bottom)); }
+  }
+  .header-actions {
+    justify-content: space-between;
+    min-height: 53px;
+    padding: 4px 12px;
+    background: var(--ag-bg);
+
+    .ag-icon-button { min-width: 44px; height: 44px; }
+    .reader-back {
+      display: inline-flex;
+      width: auto;
+      max-width: calc(100% - 48px);
+      gap: 6px;
+      padding-inline: 6px 10px;
+      color: var(--ag-accent-text);
+      font-size: 15px;
+      font-weight: 600;
+      span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      svg { flex: none; }
+    }
+    .reader-actions {
+      position: absolute;
+      z-index: 2;
+      inset: auto 0 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      min-height: 55px;
+      padding: 5px 14px calc(5px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--ag-border);
+      background: var(--ag-surface);
+      .ag-icon-button { display: inline-flex; justify-content: center; gap: 6px; width: auto; flex: 1; color: var(--ag-accent-text); font-size: 14px; }
+      .reader-delete { flex: 0 0 44px; color: var(--ag-text-muted); }
+      span { display: block; }
+    }
   }
 }
 
-
 .scrollbar {
-  height: calc(100% - 38px);
+  height: 100%;
   width: 100%;
 }
 
 .container {
   font-size: 14px;
-  padding-left: 20px;
-  padding-right: 20px;
-  padding-top: 10px;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 24px 28px 0;
   @media (max-width: 1023px) {
     padding-left: 15px;
     padding-right: 15px;
   }
 
   .email-title {
-    font-size: 20px;
-    font-weight: bold;
-    margin-bottom: 10px;
-  }
-
-  .htm-scrollbar {
+    font-size: 23px;
+    line-height: 1.35;
+    font-weight: 650;
+    margin: 0 0 14px;
+    overflow-wrap: anywhere;
   }
 
   .content {
@@ -384,8 +464,9 @@ const handleDelete = () => {
       padding: 14px;
       border-radius: 6px;
       width: fit-content;
+      max-width: 100%;
       .att-box {
-        min-width: min(410px,calc(100vw - 60px));
+        width: min(410px, 100%);
         max-width: 600px;
         display: grid;
         gap: 12px;
@@ -402,7 +483,6 @@ const handleDelete = () => {
       }
 
       .att-item {
-        cursor: pointer;
         div {
           align-self: center;
         }
@@ -411,7 +491,7 @@ const handleDelete = () => {
         border-radius: 4px;
         align-self: start;
         display: grid;
-        grid-template-columns: auto 1fr auto auto;
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
         .att-icon {
           display: grid;
         }
@@ -440,8 +520,7 @@ const handleDelete = () => {
           color: var(--secondary-text-color);
           align-items: center;
           display: flex;
-          gap: 8px;
-          cursor: pointer;
+          gap: 2px;
           a {
             color: var(--secondary-text-color);
             align-items: center;
@@ -553,6 +632,15 @@ const handleDelete = () => {
   white-space: pre-wrap;
   word-break: break-word;
   margin: 0;
+}
+
+@media (max-width: 767px) {
+  .container { padding: 20px 18px 0; font-size: 15px; }
+  .container .email-title { font-size: 25px; line-height: 1.24; margin-bottom: 16px; }
+  .container .email-title:focus { outline: none; }
+  .email-text { font-size: 16px; line-height: 1.58; }
+  .shadow-html { --mail-reader-font-size: 16px; --mail-reader-line-height: 1.58; }
+  .att .ag-icon-button { width: 44px; height: 44px; }
 }
 
 .bottom-distance {
