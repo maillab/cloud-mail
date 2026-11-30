@@ -240,6 +240,8 @@ const en = {
     about: 'About',
     version: 'Version',
     project: 'Project',
+    projectFork: "Henry's fork",
+    projectUpstream: 'Original repository',
     changeTitle: 'Change title',
     addResendTokenDesc: 'Input to add; leave empty to delete',
     addTurnstileSecret: 'Add Turnstile secret',

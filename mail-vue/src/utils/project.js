@@ -1,5 +1,9 @@
-const repository = 'maillab/cloud-mail'
+const upstream = 'maillab/cloud-mail'
 
-export const projectUrl = `https://github.com/${repository}`
-export const projectReleasesUrl = `${projectUrl}/releases`
-export const projectLatestReleaseApi = `https://api.github.com/repos/${repository}/releases/latest`
+export const projectRepositories = [
+  { name: 'HChen-7419/cloud-mail', label: 'projectFork' },
+  { name: upstream, label: 'projectUpstream' },
+].map(repo => ({ ...repo, url: `https://github.com/${repo.name}` }))
+
+export const upstreamReleasesUrl = `https://github.com/${upstream}/releases`
+export const upstreamLatestReleaseApi = `https://api.github.com/repos/${upstream}/releases/latest`

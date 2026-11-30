@@ -78,6 +78,13 @@
           <div class="switch" v-else>{{ $t('hasAccount') }} <button type="button" @click="show = 'login'">{{ $t('loginSwitch') }}</button>
           </div>
         </template>
+        <nav v-if="settingStore.settings.projectLink" class="github-links" aria-label="GitHub">
+          <a v-for="repo in projectRepositories" :key="repo.name" :href="repo.url"
+             target="_blank" rel="noopener noreferrer">
+            <Icon icon="mingcute:github-line" width="16" height="16" aria-hidden="true"/>
+            {{ $t(repo.label) }}
+          </a>
+        </nav>
       </div>
     </div>
     <el-dialog class="bind-dialog" v-model="showBindForm"  title="注册邮箱" >
@@ -98,9 +105,6 @@
         </el-button>
       </div>
     </el-dialog>
-    <a v-show="settingStore.settings.projectLink" class="github ag-icon-button" :href="projectUrl" aria-label="GitHub">
-      <Icon icon="mingcute:github-line" width="20" height="20" />
-    </a>
   </main>
 </template>
 
@@ -112,7 +116,7 @@ import {login} from "@/request/login.js";
 import {register} from "@/request/login.js";
 import {websiteConfig} from "@/request/setting.js";
 import {isEmail} from "@/utils/verify-utils.js";
-import {projectUrl} from "@/utils/project.js";
+import {projectRepositories} from "@/utils/project.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useAccountStore} from "@/store/account.js";
 import {useUserStore} from "@/store/user.js";
@@ -706,12 +710,33 @@ function submitRegister() {
   gap: 15px;
 }
 
-.github {
-  position: fixed;
-  bottom: max(8px, env(safe-area-inset-bottom));
-  right: max(8px, env(safe-area-inset-right));
-  background: var(--ag-surface);
-  border: 1px solid var(--ag-border);
+.github-links {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 12px;
+  padding-top: 4px;
+  border-top: 1px solid var(--ag-border);
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    color: var(--ag-text-muted);
+    font-size: 13px;
+    text-underline-offset: 3px;
+
+    &:hover {
+      color: var(--ag-accent-text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ag-accent);
+      outline-offset: 2px;
+    }
+  }
 }
 
 :deep(.el-input-group__append) {

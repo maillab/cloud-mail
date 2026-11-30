@@ -441,7 +441,7 @@
               <div class="concerning-item">
                 <span>{{ $t('version') }} :</span>
                 <el-badge is-dot :hidden="!hasUpdate">
-                  <el-button tag="a" :href="projectReleasesUrl" target="_blank" rel="noopener noreferrer">
+                  <el-button tag="a" :href="upstreamReleasesUrl" target="_blank" rel="noopener noreferrer">
                     {{ currentVersion }}
                     <template #icon>
                       <Icon icon="qlementine-icons:version-control-16" style="font-size: 20px" color="#1890FF"/>
@@ -450,13 +450,14 @@
                 </el-badge>
               </div>
               <div class="concerning-item">
-                <span>{{ $t('project') }} : </span>
-                <el-button tag="a" :href="projectUrl" target="_blank" rel="noopener noreferrer">
-                  GitHub
-                  <template #icon>
-                    <Icon icon="codicon:github-inverted" width="22" height="22"/>
-                  </template>
-                </el-button>
+                <span>GitHub :</span>
+                <div class="project-links">
+                  <a v-for="repo in projectRepositories" :key="repo.name" class="project-link"
+                     :href="repo.url" target="_blank" rel="noopener noreferrer">
+                    <Icon icon="codicon:github-inverted" width="18" height="18" aria-hidden="true"/>
+                    <span>{{ $t(repo.label) }}<small>{{ repo.name }}</small></span>
+                  </a>
+                </div>
               </div>
             </div>
           </div>
@@ -911,7 +912,7 @@ import {cvtR2Url, toOssDomain} from "@/utils/convert.js";
 import {storeToRefs} from "pinia";
 import {debounce} from 'lodash-es'
 import {isDomain, isEmail, isIpUrl} from "@/utils/verify-utils.js";
-import {projectLatestReleaseApi, projectReleasesUrl, projectUrl} from "@/utils/project.js";
+import {projectRepositories, upstreamLatestReleaseApi, upstreamReleasesUrl} from "@/utils/project.js";
 import loading from "@/components/loading/index.vue";
 import {getTextWidth} from "@/utils/text.js";
 import {fileToBase64} from "@/utils/file-utils.js"
@@ -1144,7 +1145,7 @@ const resendList = computed(() => {
 
 function getUpdate() {
   if (getUpdateErrorCount > 5 || !getUpdateErrorCount) return
-  axios.get(projectLatestReleaseApi, {
+  axios.get(upstreamLatestReleaseApi, {
     validateStatus: status => status === 200 || status === 404,
   }).then(({data, status}) => {
     hasUpdate.value = status === 200 && Boolean(data.tag_name) && data.tag_name !== currentVersion
@@ -2180,8 +2181,11 @@ function editSetting(settingForm, refreshStatus = true) {
 }
 
 .concerning-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
   align-items: center;
+  gap: 8px;
+  padding-block: 6px;
 
   :deep(.el-button) {
     padding: 0 10px;
@@ -2192,10 +2196,53 @@ function editSetting(settingForm, refreshStatus = true) {
     }
   }
 
-  > span:first-child {
-    font-weight: normal;
-    padding-right: 20px;
-    white-space: nowrap;
+  > .el-badge {
+    justify-self: start;
+  }
+}
+
+.project-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.project-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-input);
+  color: var(--ag-text);
+  line-height: 1.35;
+  text-decoration: none;
+
+  > svg {
+    flex: none;
+  }
+
+  span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    display: block;
+    font-size: 12px;
+    color: var(--ag-text-muted);
+  }
+
+  &:hover {
+    background: var(--ag-input-bg);
+    color: var(--ag-accent-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ag-accent);
+    outline-offset: 2px;
   }
 }
 

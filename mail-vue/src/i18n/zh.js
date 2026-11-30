@@ -240,6 +240,8 @@ const zh = {
     about: '关于',
     version: '版本',
     project: '项目',
+    projectFork: 'Henry 的优化版',
+    projectUpstream: '原作者的仓库',
     changeTitle: '修改标题',
     addResendTokenDesc: '输入内容添加，不填则删除',
     addTurnstileSecret: '添加 Turnstile 密钥',
