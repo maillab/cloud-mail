@@ -2343,21 +2343,28 @@ export async function createReimbursement(c, userId, body = {}) {
 	const reason = text(body.reason, 300);
 	if (!reason) throw new BizError('Tell us what the expense was for.', 400);
 	const memberId = intOrNull(body.member_id) ?? userId;
-	if (memberId !== Number(userId)) throw new BizError('Submit a reimbursement from your own account. Finance can review it after submission.', 403);
+	const repaymentMode = body.repayment_mode === 'contribution' ? 'contribution' : 'reimburse';
+	const status = repaymentMode === 'contribution' ? 'contributed' : 'submitted';
+	// A person normally records their own out-of-pocket payment. Company-wide
+	// Finance operators may record a payment reported by another member, which
+	// lets the team set up finance together without misclassifying it as cash.
+	if (memberId !== Number(userId) && !isCompanyScope(keys) && !hasPerm(keys, 'finance:approve')) {
+		throw new BizError('Only a company-wide Finance operator can record a payment for another member.', 403);
+	}
 	const { meta } = await db(c).prepare(`
 		INSERT INTO finance_reimbursement
-			(member_id, amount_cents, currency, reason, status, notes, document_key, create_time, update_time)
-		VALUES (?, ?, ?, ?, 'submitted', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			(member_id, amount_cents, currency, reason, incurred_on, repayment_mode, status, notes, document_key, create_time, update_time)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 	`).bind(
 		memberId, amount,
-		text(body.currency, 8).toUpperCase() || 'KES', reason, text(body.notes, 1000), text(body.document_key, 300),
+		text(body.currency, 8).toUpperCase() || 'KES', reason, body.incurred_on || today(), repaymentMode, status, text(body.notes, 1000), text(body.document_key, 300),
 	).run();
 	const id = meta.last_row_id;
 	await audit(c, {
 		entityType: 'reimbursement', entityId: id, action: 'submitted', actorId: userId,
-		amountCents: amount, recordLabel: reason, after: { amount_cents: amount, status: 'submitted' },
+		amountCents: amount, recordLabel: reason, after: { amount_cents: amount, repayment_mode: repaymentMode, status },
 	});
-	return { id, status: 'submitted' };
+	return { id, status };
 }
 
 export async function reviewReimbursement(c, userId, id, body = {}) {

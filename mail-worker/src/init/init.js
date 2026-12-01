@@ -84,7 +84,9 @@ const dbInit = {
 			['v3_48', () => this.v3_48DB(c)],
 			['v3_49', () => this.v3_49DB(c)],
 			['v3_50', () => this.v3_50DB(c)],
-			['v3_51', () => this.v3_51DB(c)]
+			['v3_51', () => this.v3_51DB(c)],
+			['v3_52', () => this.v3_52DB(c)],
+			['v3_53', () => this.v3_53DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3520,6 +3522,27 @@ async v3_19DB(c) {
 			await c.env.db.prepare(`UPDATE user SET type = ?, data_scope = 'company', status = 0 WHERE user_id = ?`).bind(superAdmin.role_id, member.user_id).run();
 			await c.env.db.prepare(`DELETE FROM user_perm_override WHERE user_id = ? AND effect = 'deny'`).bind(member.user_id).run();
 			await c.env.db.prepare(`INSERT OR REPLACE INTO user_perm_override (user_id, perm_key, effect) VALUES (?, '*', 'allow')`).bind(member.user_id).run();
+		}
+	},
+
+	// v3_52: preserve the date a team member actually paid an XPass cost.
+	async v3_52DB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE finance_reimbursement ADD COLUMN incurred_on TEXT`).run();
+		} catch (error) {
+			if (!String(error?.message || '').toLowerCase().includes('duplicate column')) throw error;
+		}
+		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_reimbursement_incurred ON finance_reimbursement(incurred_on, status)`).run();
+	},
+
+	// v3_53: distinguish an amount XPass owes back from a deliberate founder
+	// or team contribution. Both remain outside company cash until money really
+	// reaches an XPass account.
+	async v3_53DB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE finance_reimbursement ADD COLUMN repayment_mode TEXT NOT NULL DEFAULT 'reimburse'`).run();
+		} catch (error) {
+			if (!String(error?.message || '').toLowerCase().includes('duplicate column')) throw error;
 		}
 	},
 

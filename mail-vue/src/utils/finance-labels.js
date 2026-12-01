@@ -16,6 +16,7 @@ const STATUS_LABELS = {
   submitted: 'Submitted',
   reviewed: 'Reviewed',
   approved: 'Approved',
+  contributed: 'Contribution recorded',
   rejected: 'Rejected',
   posted: 'Posted',
   void: 'Void',

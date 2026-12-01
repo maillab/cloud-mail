@@ -2,13 +2,13 @@
   <div class="fin-panel">
     <header class="fin-head">
       <div>
-        <div class="fin-kicker">Money owed to people</div>
-        <h2>Payments</h2>
+        <div class="fin-kicker">Personal money used for XPass</div>
+        <h2>Team payments</h2>
       </div>
       <div class="fin-head-actions">
         <el-button v-perm="'finance.transactions:create'" size="small" @click="openAdvance">Issue advance</el-button>
         <el-button v-perm="'finance.transactions:create'" size="small" type="primary" icon="plus" @click="openClaim">
-          Submit expense
+          Record personal payment
         </el-button>
         <el-button size="small" text circle icon="refresh" title="Refresh" aria-label="Refresh" @click="load" />
       </div>
@@ -38,7 +38,7 @@
 
       <section class="fin-card">
         <div class="fin-card-head">
-          <h3>Reimbursements</h3>
+          <h3>Personal payments &amp; reimbursements</h3>
           <el-select v-model="claimStatus" size="small" style="width: 170px" @change="loadClaims">
             <el-option label="All statuses" value="" />
             <el-option v-for="status in CLAIM_STATUSES" :key="status" :label="status" :value="status" />
@@ -60,13 +60,16 @@
           <el-table-column label="Amount" min-width="130" align="right">
             <template #default="scope">{{ money(scope.row.amount_cents, scope.row.currency) }}</template>
           </el-table-column>
+          <el-table-column label="Treatment" min-width="130">
+            <template #default="scope">{{ scope.row.repayment_mode === 'contribution' ? 'Founder/team contribution' : 'XPass owes this back' }}</template>
+          </el-table-column>
           <el-table-column label="Status" min-width="110">
             <template #default="scope">
               <span class="fin-status" :class="`is-${scope.row.status}`">{{ statusLabel(scope.row.status) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="Submitted" min-width="120">
-            <template #default="scope">{{ String(scope.row.create_time || '').slice(0, 10) || '—' }}</template>
+            <template #default="scope">{{ scope.row.incurred_on || String(scope.row.create_time || '').slice(0, 10) || '—' }}</template>
           </el-table-column>
           <el-table-column label="Actions" min-width="200" fixed="right">
             <template #default="scope">
@@ -104,7 +107,7 @@
             </template>
           </el-table-column>
         </el-table>
-        <div v-else class="fin-empty">No expense claims.</div>
+        <div v-else class="fin-empty">No personal payments recorded. Record one here when a team member pays an XPass cost from their own money.</div>
       </section>
 
       <section class="fin-card">
@@ -145,13 +148,34 @@
       </section>
     </div>
 
-    <el-dialog v-model="claimDialog" title="Submit an expense claim" width="500px">
+    <el-dialog v-model="claimDialog" title="Record a personal payment" width="500px">
       <el-form :model="claimForm" label-width="120px">
+        <p class="fin-dialog-note">Use this when someone pays an XPass cost from their own pocket. It is kept outside available company cash until XPass reimburses them.</p>
+        <el-form-item label="Paid by" required>
+          <el-select v-model="claimForm.member_id" filterable style="width: 100%">
+            <el-option
+              v-for="member in members"
+              :key="member.user_id"
+              :label="member.display_name || member.email || member.username"
+              :value="member.user_id"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item label="What was it for" required>
           <el-input v-model="claimForm.reason" maxlength="300" placeholder="e.g. Client lunch in Nakuru" />
         </el-form-item>
         <el-form-item label="Amount" required>
           <el-input-number v-model="claimForm.amount" :precision="2" :min="0" :step="100" controls-position="right" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="Paid on">
+          <el-date-picker v-model="claimForm.incurred_on" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="How to treat it">
+          <el-select v-model="claimForm.repayment_mode" style="width: 100%">
+            <el-option label="XPass owes this back — reimbursement" value="reimburse" />
+            <el-option label="Founder/team contribution — do not repay" value="contribution" />
+          </el-select>
+          <div class="fin-card-note">Choose contribution only where the person is intentionally putting money into XPass and does not expect it back.</div>
         </el-form-item>
         <el-form-item label="Notes">
           <el-input v-model="claimForm.notes" type="textarea" :rows="3" maxlength="1000" />
@@ -270,17 +294,18 @@ import { ElMessage } from 'element-plus'
 import StatCard from './StatCard.vue'
 import {
   financeAccounts, financeAdvanceCreate, financeAdvances, financeAdvanceSettle, financeReimbursementCreate,
-  financeReimbursementPay, financeReimbursementReview, financeReimbursements,
+  financeReimbursementPay, financeReimbursementReview, financeReimbursements, financeMembers,
 } from '@/request/finance.js'
 import { formatCents, toCents } from '@/utils/money.js'
 import { statusLabel } from '@/utils/finance-labels.js'
 
-const CLAIM_STATUSES = ['submitted', 'reviewed', 'approved', 'paid', 'declined']
+const CLAIM_STATUSES = ['submitted', 'reviewed', 'approved', 'paid', 'contributed', 'declined']
 
 const loading = ref(false)
 const claims = ref([])
 const advances = ref([])
 const accounts = ref([])
+const members = ref([])
 const claimStatus = ref('')
 
 const claimDialog = ref(false)
@@ -294,7 +319,7 @@ const settleDialog = ref(false)
 const savingSettle = ref(false)
 const settleAdvance = ref(null)
 
-const claimForm = reactive({ reason: '', amount: 0, notes: '' })
+const claimForm = reactive({ member_id: null, reason: '', amount: 0, incurred_on: '', repayment_mode: 'reimburse', notes: '' })
 const payClaimForm = reactive({ account_id: null, method: '', reference: '' })
 const advanceForm = reactive({ purpose: '', amount: 0, account_id: null, issued_on: '', notes: '' })
 const settleForm = reactive({ spent: 0, returned: 0, account_id: null, method: '', reference: '' })
@@ -331,14 +356,16 @@ async function loadClaims() {
 async function load() {
   loading.value = true
   try {
-    const [claimList, advanceList, accountList] = await Promise.all([
+    const [claimList, advanceList, accountList, memberList] = await Promise.all([
       financeReimbursements(claimStatus.value ? { status: claimStatus.value } : {}),
       financeAdvances(),
       financeAccounts(),
+      financeMembers().catch(() => ({ list: [] })),
     ])
     claims.value = claimList.list || []
     advances.value = advanceList.list || []
     accounts.value = (accountList.list || []).filter(row => row.status === 'active')
+    members.value = memberList.list || []
   } catch (error) {
     ElMessage({ message: error.message || 'Could not load payments.', type: 'error', plain: true })
   } finally {
@@ -347,11 +374,18 @@ async function load() {
 }
 
 function openClaim() {
-  Object.assign(claimForm, { reason: '', amount: 0, notes: '' })
+  Object.assign(claimForm, {
+    member_id: members.value[0]?.user_id ?? null,
+    reason: '', amount: 0, incurred_on: new Date().toISOString().slice(0, 10), repayment_mode: 'reimburse', notes: '',
+  })
   claimDialog.value = true
 }
 
 async function saveClaim() {
+  if (!claimForm.member_id) {
+    ElMessage({ message: 'Choose who paid from their own money.', type: 'warning', plain: true })
+    return
+  }
   if (!claimForm.reason.trim()) {
     ElMessage({ message: 'Say what the expense was for.', type: 'warning', plain: true })
     return
@@ -363,13 +397,16 @@ async function saveClaim() {
   savingClaim.value = true
   try {
     await financeReimbursementCreate({
+      member_id: claimForm.member_id,
       reason: claimForm.reason,
       amount_cents: toCents(claimForm.amount),
+      incurred_on: claimForm.incurred_on,
+      repayment_mode: claimForm.repayment_mode,
       notes: claimForm.notes,
     })
     claimDialog.value = false
     await load()
-    ElMessage({ message: 'Claim submitted.', type: 'success', plain: true })
+    ElMessage({ message: 'Personal payment recorded.', type: 'success', plain: true })
   } catch (error) {
     ElMessage({ message: error.message || 'Could not submit the claim.', type: 'error', plain: true })
   } finally {
@@ -579,6 +616,16 @@ onMounted(load)
   font-size: 11.5px;
 }
 
+.fin-dialog-note {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--hq-hover);
+  color: var(--hq-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .fin-cell-main {
   display: grid;
   gap: 1px;
@@ -606,7 +653,8 @@ onMounted(load)
 }
 
 .fin-status.is-approved,
-.fin-status.is-paid {
+.fin-status.is-paid,
+.fin-status.is-contributed {
   color: var(--hq-success, #2f9e6f);
 }
 
