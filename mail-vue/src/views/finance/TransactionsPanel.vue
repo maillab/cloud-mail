@@ -7,6 +7,7 @@
       </div>
       <div class="fin-head-actions">
         <el-button v-perm="'finance.transactions:create'" size="small" @click="openTransfer">Transfer</el-button>
+        <el-button v-perm="'finance.transactions:create'" size="small" @click="openPersonalPayment">Personal / historic</el-button>
         <el-button v-perm="'finance.transactions:create'" size="small" icon="upload" @click="openImport">Import</el-button>
         <el-button v-perm="'finance.transactions:create'" size="small" type="primary" icon="plus" @click="openEntry()">
           Record
@@ -144,8 +145,21 @@
       </div>
     </section>
 
+    <PaymentsPanel ref="personalPayments" embedded />
+
     <el-dialog v-model="entryDialog" title="Record a transaction" width="560px">
       <el-form :model="form" label-width="120px">
+        <el-form-item label="Money source">
+          <el-select v-model="form.source" style="width: 100%">
+            <el-option label="Company account — update its balance" value="company" />
+            <el-option label="Personal money or historic pre-bank spend" value="personal" />
+          </el-select>
+        </el-form-item>
+        <template v-if="form.source === 'personal'">
+          <p class="fin-dialog-note">Personal and pre-bank spending must not reduce a company account that did not exist yet. Record it as a dated personal payment instead.</p>
+          <el-button type="primary" @click="switchToPersonal">Continue to personal payment</el-button>
+        </template>
+        <template v-else>
         <el-form-item label="Type">
           <el-select v-model="form.type" style="width: 100%">
             <el-option v-for="type in ENTRY_TYPES" :key="type" :label="typeLabel(type)" :value="type" />
@@ -196,10 +210,11 @@
         </el-form-item>
           </el-collapse-item>
         </el-collapse>
+        </template>
       </el-form>
       <template #footer>
         <el-button @click="entryDialog = false">Cancel</el-button>
-        <el-button type="primary" :loading="saving" @click="saveEntry">Record</el-button>
+        <el-button v-if="form.source === 'company'" type="primary" :loading="saving" @click="saveEntry">Record</el-button>
       </template>
     </el-dialog>
 
@@ -345,6 +360,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import StatCard from './StatCard.vue'
 import ImportDialog from './ImportDialog.vue'
+import PaymentsPanel from './PaymentsPanel.vue'
 import LinkedRecords from '@/components/finance/LinkedRecords.vue'
 import { hasPerm } from '@/perm/perm.js'
 import {
@@ -400,6 +416,7 @@ const detailOpen = ref(false)
 const detailLoading = ref(false)
 const detail = ref(null)
 const exporting = ref(false)
+const personalPayments = ref(null)
 
 const filters = reactive({ search: '', direction: '', type: '', account_id: null, from: '', to: '' })
 
@@ -415,7 +432,7 @@ const transferForm = reactive({ from_account_id: null, to_account_id: null, amou
 
 function blankForm() {
   return {
-    type: 'expense', amount: 0, fee: 0, account_id: null, category: '', counterparty: '',
+    source: 'company', type: 'expense', amount: 0, fee: 0, account_id: null, category: '', counterparty: '',
     description: '', txn_date: '', method: '', reference: '', budget_id: null, notes: '',
   }
 }
@@ -557,6 +574,15 @@ function openEntry() {
   form.txn_date = new Date().toISOString().slice(0, 10)
   form.account_id = accounts.value[0]?.id ?? null
   entryDialog.value = true
+}
+
+function openPersonalPayment() {
+  personalPayments.value?.openPersonalPayment()
+}
+
+function switchToPersonal() {
+  entryDialog.value = false
+  openPersonalPayment()
 }
 
 async function saveEntry() {

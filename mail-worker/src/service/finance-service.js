@@ -2342,6 +2342,7 @@ export async function createReimbursement(c, userId, body = {}) {
 	assertAmount(amount);
 	const reason = text(body.reason, 300);
 	if (!reason) throw new BizError('Tell us what the expense was for.', 400);
+	const category = text(body.category, 80);
 	const memberId = intOrNull(body.member_id) ?? userId;
 	const repaymentMode = body.repayment_mode === 'contribution' ? 'contribution' : 'reimburse';
 	const status = repaymentMode === 'contribution' ? 'contributed' : 'submitted';
@@ -2353,16 +2354,16 @@ export async function createReimbursement(c, userId, body = {}) {
 	}
 	const { meta } = await db(c).prepare(`
 		INSERT INTO finance_reimbursement
-			(member_id, amount_cents, currency, reason, incurred_on, repayment_mode, status, notes, document_key, create_time, update_time)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			(member_id, amount_cents, currency, reason, category, incurred_on, repayment_mode, status, notes, document_key, create_time, update_time)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 	`).bind(
 		memberId, amount,
-		text(body.currency, 8).toUpperCase() || 'KES', reason, body.incurred_on || today(), repaymentMode, status, text(body.notes, 1000), text(body.document_key, 300),
+		text(body.currency, 8).toUpperCase() || 'KES', reason, category, body.incurred_on || today(), repaymentMode, status, text(body.notes, 1000), text(body.document_key, 300),
 	).run();
 	const id = meta.last_row_id;
 	await audit(c, {
 		entityType: 'reimbursement', entityId: id, action: 'submitted', actorId: userId,
-		amountCents: amount, recordLabel: reason, after: { amount_cents: amount, repayment_mode: repaymentMode, status },
+		amountCents: amount, recordLabel: reason, after: { amount_cents: amount, category, repayment_mode: repaymentMode, status },
 	});
 	return { id, status };
 }

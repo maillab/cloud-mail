@@ -48,7 +48,6 @@ import TransactionsPanel from './TransactionsPanel.vue'
 import BudgetsPanel from './BudgetsPanel.vue'
 import DebtsPanel from './DebtsPanel.vue'
 import SubscriptionsPanel from './SubscriptionsPanel.vue'
-import PaymentsPanel from './PaymentsPanel.vue'
 import InvoicesPanel from './InvoicesPanel.vue'
 import ReportsPanel from './ReportsPanel.vue'
 import AuditPanel from './AuditPanel.vue'
@@ -59,11 +58,10 @@ import ConfigPanel from './ConfigPanel.vue'
 const CATALOG = [
   { id: 'overview', label: 'Overview', icon: 'solar:widget-2-line-duotone', perm: 'finance:view', component: OverviewPanel },
   { id: 'accounts', label: 'Cash & accounts', icon: 'fluent:wallet-credit-card-20-regular', perm: 'finance.accounts:view', component: AccountsPanel },
-  { id: 'transactions', label: 'Cash flow', icon: 'fluent:arrow-swap-20-regular', perm: 'finance.transactions:view', component: TransactionsPanel },
+  { id: 'transactions', label: 'Transactions', icon: 'fluent:arrow-swap-20-regular', perm: 'finance.transactions:view', component: TransactionsPanel },
   { id: 'budgets', label: 'Budgets', icon: 'fluent:chart-multiple-20-regular', perm: 'finance.budgets:view', component: BudgetsPanel },
   { id: 'debts', label: 'Debts', icon: 'fluent:receipt-20-regular', perm: 'finance.debts:view', component: DebtsPanel },
   { id: 'subscriptions', label: 'Recurring costs', icon: 'fluent:arrow-repeat-all-20-regular', perm: 'finance.subscriptions:view', component: SubscriptionsPanel },
-  { id: 'payments', label: 'Team payments', icon: 'fluent:wallet-20-regular', perm: 'finance.transactions:view', component: PaymentsPanel },
   { id: 'invoices', label: 'Invoices & bills', icon: 'fluent:document-text-20-regular', perm: 'finance.invoices:view', component: InvoicesPanel },
   { id: 'reports', label: 'Reports', icon: 'fluent:data-bar-horizontal-20-regular', perm: 'finance.transactions:view', component: ReportsPanel },
   { id: 'config', label: 'Lists & categories', icon: 'fluent:settings-20-regular', perm: 'finance:view', component: ConfigPanel },
@@ -75,8 +73,9 @@ const router = useRouter()
 
 const sections = computed(() => CATALOG.filter(item => hasPerm(item.perm)))
 
-const section = ref(sections.value.some(item => item.id === route.query.section)
-  ? String(route.query.section)
+const requestedSection = route.query.section === 'payments' ? 'transactions' : route.query.section
+const section = ref(sections.value.some(item => item.id === requestedSection)
+  ? String(requestedSection)
   : sections.value[0]?.id || 'overview')
 
 const current = computed(() => sections.value.find(item => item.id === section.value) || sections.value[0])
@@ -92,6 +91,10 @@ function go(id) {
 }
 
 watch(() => route.query.section, (value) => {
+  if (value === 'payments') {
+    go('transactions')
+    return
+  }
   if (value && sections.value.some(item => item.id === value) && value !== section.value) {
     section.value = String(value)
   }

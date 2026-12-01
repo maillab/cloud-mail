@@ -36,7 +36,7 @@
           <span class="fin-card-note">Available cash is calculated from the account ledger</span>
         </div>
         <p class="fin-start-note">
-          Start Finance from today. Add only money XPass actually has today as an opening balance; record a team member's out-of-pocket spend through <strong>Team payments</strong>, so it is tracked as money XPass may need to repay instead of company cash.
+          Start Finance from today. Add only money XPass actually has today as an opening balance; record a team member's out-of-pocket spend in <strong>Transactions</strong>, so it is tracked as money XPass may need to repay instead of company cash.
         </p>
 
         <el-table v-if="accounts.length" :data="accounts" size="small" style="width: 100%">

@@ -1,9 +1,9 @@
 <template>
   <div class="fin-panel">
-    <header class="fin-head">
+    <header v-if="!embedded" class="fin-head">
       <div>
         <div class="fin-kicker">Personal money used for XPass</div>
-        <h2>Team payments</h2>
+        <h2>Personal &amp; historic payments</h2>
       </div>
       <div class="fin-head-actions">
         <el-button v-perm="'finance.transactions:create'" size="small" @click="openAdvance">Issue advance</el-button>
@@ -15,6 +15,16 @@
     </header>
 
     <div v-loading="loading" class="fin-body">
+      <div v-if="embedded" class="fin-subhead">
+        <div>
+          <h3>Personal &amp; historic payments</h3>
+          <p>Use this for money paid personally or before XPass had a company account.</p>
+        </div>
+        <div class="fin-subhead-actions">
+          <el-button v-perm="'finance.transactions:create'" size="small" @click="openAdvance">Issue advance</el-button>
+          <el-button v-perm="'finance.transactions:create'" size="small" type="primary" icon="plus" @click="openClaim">Record personal payment</el-button>
+        </div>
+      </div>
       <div class="fin-stats">
         <StatCard
           label="Awaiting review"
@@ -46,7 +56,7 @@
         </div>
 
         <el-table v-if="claims.length" :data="claims" size="small" style="width: 100%">
-          <el-table-column label="Claim" min-width="220">
+          <el-table-column label="Personal payment" min-width="220">
             <template #default="scope">
               <div class="fin-cell-main">
                 <span class="fin-table-title">{{ scope.row.reason }}</span>
@@ -62,6 +72,9 @@
           </el-table-column>
           <el-table-column label="Treatment" min-width="130">
             <template #default="scope">{{ scope.row.repayment_mode === 'contribution' ? 'Founder/team contribution' : 'XPass owes this back' }}</template>
+          </el-table-column>
+          <el-table-column label="Category" min-width="140">
+            <template #default="scope">{{ scope.row.category || '—' }}</template>
           </el-table-column>
           <el-table-column label="Status" min-width="110">
             <template #default="scope">
@@ -163,6 +176,11 @@
         </el-form-item>
         <el-form-item label="What was it for" required>
           <el-input v-model="claimForm.reason" maxlength="300" placeholder="e.g. Client lunch in Nakuru" />
+        </el-form-item>
+        <el-form-item label="Category">
+          <el-select v-model="claimForm.category" clearable filterable placeholder="Choose a category" style="width: 100%">
+            <el-option v-for="category in categories" :key="category.id" :label="category.name" :value="category.name" />
+          </el-select>
         </el-form-item>
         <el-form-item label="Amount" required>
           <el-input-number v-model="claimForm.amount" :precision="2" :min="0" :step="100" controls-position="right" style="width: 100%" />
@@ -295,9 +313,14 @@ import StatCard from './StatCard.vue'
 import {
   financeAccounts, financeAdvanceCreate, financeAdvances, financeAdvanceSettle, financeReimbursementCreate,
   financeReimbursementPay, financeReimbursementReview, financeReimbursements, financeMembers,
+  financeCategories,
 } from '@/request/finance.js'
 import { formatCents, toCents } from '@/utils/money.js'
 import { statusLabel } from '@/utils/finance-labels.js'
+
+defineProps({
+  embedded: { type: Boolean, default: false },
+})
 
 const CLAIM_STATUSES = ['submitted', 'reviewed', 'approved', 'paid', 'contributed', 'declined']
 
@@ -306,6 +329,7 @@ const claims = ref([])
 const advances = ref([])
 const accounts = ref([])
 const members = ref([])
+const categories = ref([])
 const claimStatus = ref('')
 
 const claimDialog = ref(false)
@@ -319,7 +343,7 @@ const settleDialog = ref(false)
 const savingSettle = ref(false)
 const settleAdvance = ref(null)
 
-const claimForm = reactive({ member_id: null, reason: '', amount: 0, incurred_on: '', repayment_mode: 'reimburse', notes: '' })
+const claimForm = reactive({ member_id: null, reason: '', category: '', amount: 0, incurred_on: '', repayment_mode: 'reimburse', notes: '' })
 const payClaimForm = reactive({ account_id: null, method: '', reference: '' })
 const advanceForm = reactive({ purpose: '', amount: 0, account_id: null, issued_on: '', notes: '' })
 const settleForm = reactive({ spent: 0, returned: 0, account_id: null, method: '', reference: '' })
@@ -356,16 +380,18 @@ async function loadClaims() {
 async function load() {
   loading.value = true
   try {
-    const [claimList, advanceList, accountList, memberList] = await Promise.all([
+    const [claimList, advanceList, accountList, memberList, categoryList] = await Promise.all([
       financeReimbursements(claimStatus.value ? { status: claimStatus.value } : {}),
       financeAdvances(),
       financeAccounts(),
       financeMembers().catch(() => ({ list: [] })),
+      financeCategories('expense').catch(() => []),
     ])
     claims.value = claimList.list || []
     advances.value = advanceList.list || []
     accounts.value = (accountList.list || []).filter(row => row.status === 'active')
     members.value = memberList.list || []
+    categories.value = categoryList || []
   } catch (error) {
     ElMessage({ message: error.message || 'Could not load payments.', type: 'error', plain: true })
   } finally {
@@ -376,7 +402,7 @@ async function load() {
 function openClaim() {
   Object.assign(claimForm, {
     member_id: members.value[0]?.user_id ?? null,
-    reason: '', amount: 0, incurred_on: new Date().toISOString().slice(0, 10), repayment_mode: 'reimburse', notes: '',
+    reason: '', category: '', amount: 0, incurred_on: new Date().toISOString().slice(0, 10), repayment_mode: 'reimburse', notes: '',
   })
   claimDialog.value = true
 }
@@ -399,6 +425,7 @@ async function saveClaim() {
     await financeReimbursementCreate({
       member_id: claimForm.member_id,
       reason: claimForm.reason,
+      category: claimForm.category,
       amount_cents: toCents(claimForm.amount),
       incurred_on: claimForm.incurred_on,
       repayment_mode: claimForm.repayment_mode,
@@ -539,6 +566,8 @@ async function saveSettle() {
 }
 
 onMounted(load)
+
+defineExpose({ openPersonalPayment: openClaim })
 </script>
 
 <style scoped>
@@ -582,6 +611,21 @@ onMounted(load)
   gap: 14px;
   min-height: 200px;
 }
+
+.fin-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--hq-border, rgba(148, 163, 184, .2));
+  border-radius: 11px;
+  background: var(--hq-surface, transparent);
+}
+
+.fin-subhead h3 { margin: 0; font-size: 14px; }
+.fin-subhead p { margin: 3px 0 0; color: var(--hq-muted); font-size: 12px; }
+.fin-subhead-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 
 .fin-stats {
   display: grid;

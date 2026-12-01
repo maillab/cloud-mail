@@ -86,7 +86,8 @@ const dbInit = {
 			['v3_50', () => this.v3_50DB(c)],
 			['v3_51', () => this.v3_51DB(c)],
 			['v3_52', () => this.v3_52DB(c)],
-			['v3_53', () => this.v3_53DB(c)]
+			['v3_53', () => this.v3_53DB(c)],
+			['v3_54', () => this.v3_54DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3543,6 +3544,23 @@ async v3_19DB(c) {
 			await c.env.db.prepare(`ALTER TABLE finance_reimbursement ADD COLUMN repayment_mode TEXT NOT NULL DEFAULT 'reimburse'`).run();
 		} catch (error) {
 			if (!String(error?.message || '').toLowerCase().includes('duplicate column')) throw error;
+		}
+	},
+
+	async v3_54DB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE finance_reimbursement ADD COLUMN category TEXT NOT NULL DEFAULT ''`).run();
+		} catch (error) {
+			if (!String(error?.message || '').toLowerCase().includes('duplicate column')) throw error;
+		}
+		const expenseCategories = [
+			'Event delivery', 'Venue & production', 'Talent & crew', 'Customer support',
+			'Growth & partnerships', 'Product & engineering', 'Cloud & software',
+			'Payment fees', 'Operations & logistics', 'Professional services',
+			'Legal & compliance', 'Team travel & transport', 'Equipment & supplies', 'Other'
+		];
+		for (let index = 0; index < expenseCategories.length; index += 1) {
+			await c.env.db.prepare(`INSERT OR IGNORE INTO finance_category (kind, name, sort) VALUES ('expense', ?, ?)`).bind(expenseCategories[index], index).run();
 		}
 	},
 
