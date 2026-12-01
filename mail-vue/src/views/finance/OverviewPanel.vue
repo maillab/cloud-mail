@@ -51,17 +51,17 @@
             {{ account.name }} · {{ money(account.balance_cents) }}
           </span>
         </div>
-        <ul v-if="view.accounts?.length" class="fin-list fin-list-inline">
-          <li v-for="account in view.accounts" :key="account.id">
-            <div class="fin-list-main">
+        <div v-if="view.accounts?.length" class="fin-account-grid">
+          <article v-for="account in view.accounts" :key="account.id" class="fin-account-card">
+            <div class="fin-account-copy">
               <span class="fin-list-title">{{ account.name }}</span>
               <span class="fin-list-meta">{{ account.currency || 'KES' }} · {{ account.funds_scope === 'held' ? 'held for organizer' : account.status }}</span>
             </div>
-            <span class="fin-amount" :class="{ 'fin-alert-text': account.balance_cents < 0 }">
+            <strong class="fin-account-balance" :class="{ 'fin-alert-text': account.balance_cents < 0 }">
               {{ money(account.balance_cents) }}
-            </span>
-          </li>
-        </ul>
+            </strong>
+          </article>
+        </div>
       </section>
 
       <!-- 2. SPENDING -->
@@ -351,10 +351,36 @@ onMounted(load)
   font-size: 11.5px;
 }
 
-.fin-list-inline {
+.fin-account-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 0 20px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.fin-account-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--hq-border, rgba(148, 163, 184, .14));
+  border-radius: 10px;
+  background: var(--hq-hover, rgba(148, 163, 184, .05));
+}
+
+.fin-account-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.fin-account-balance {
+  flex: 0 0 auto;
+  color: var(--hq-text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .fin-bar {
