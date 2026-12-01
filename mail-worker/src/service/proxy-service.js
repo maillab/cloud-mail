@@ -97,8 +97,7 @@ const proxyService = {
 			}
 
 			if (!res.ok) {
-				await res.body?.cancel();
-				return new Response(null, { status: 502 });
+				return res;
 			}
 
 			let type = res.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
