@@ -1,8 +1,10 @@
 <template>
-  <div class="email-container">
+  <div class="email-container" :data-selecting="selecting">
     <div class="header-actions">
       <el-checkbox
+          v-show="!phoneLayout || selecting"
           v-model="checkAll"
+          :aria-label="$t('selectAllMail')"
           :indeterminate="isIndeterminate"
           :disabled="!emailList.length || loading"
           @change="handleCheckAllChange"
@@ -10,20 +12,34 @@
       </el-checkbox>
       <div class="header-left" :style="'padding-left:' + actionLeft">
 
-        <Icon class="icon reload" icon="ion:reload" width="18" height="18" @click="refresh"/>
+        <button v-show="!selecting" type="button" class="ag-icon-button" :title="$t('refreshMail')" :aria-label="$t('refreshMail')"
+                :disabled="loading" @click="refresh">
+          <Icon icon="lucide:refresh-cw" width="17" height="17"/>
+        </button>
         <slot name="first"></slot>
-        <Icon v-perm="'email:delete'" class="icon delete" icon="uiw:delete" width="16" height="16"
-              v-if="getSelectedMailsIds().length > 0"
-              @click="handleDelete"/>
-        <Icon v-perm="'email:delete'" class="icon delete" icon="fluent:mail-read-20-regular" width="21" height="21"
-              v-if="getSelectedMailsIds().length > 0 && showUnread"
-              @click="handleRead"/>
+        <button v-if="checkedEmailCount && hasPerm('email:delete')" type="button" class="ag-icon-button"
+                :title="$t('delete')" :aria-label="$t('delete')" @click="handleDelete">
+          <Icon icon="lucide:trash-2" width="18" height="18"/>
+        </button>
+        <button v-if="checkedEmailCount && showUnread && hasPerm('email:delete')" type="button" class="ag-icon-button"
+                :title="$t('markAsRead')" :aria-label="$t('markAsRead')" @click="handleRead">
+          <Icon icon="lucide:mail-open" width="18" height="18"/>
+        </button>
       </div>
 
       <div class="header-right">
-        <span class="email-count" v-if="total">{{ $t('emailCount', {total: total}) }}</span>
-        <Icon v-if="showAccountIcon" class="more-icon icon" width="16" height="16" icon="akar-icons:dot-grid-fill"
-              @click="changeAccountShow"/>
+        <span class="email-count" aria-live="polite">
+          {{ selecting || checkedEmailCount ? $t('selectedMail', {count: checkedEmailCount}) : $t('emailCount', {total}) }}
+        </span>
+        <button v-if="phoneLayout" type="button" class="selection-toggle" :disabled="!selecting && !emailList.length"
+                @click="toggleSelection">
+          {{ $t(selecting ? 'finishSelection' : 'editSelection') }}
+        </button>
+        <button v-if="!phoneLayout && showAccountIcon && hasPerm('account:query') && settingStore.settings.manyEmail === 0"
+                class="ag-icon-button" type="button" :title="$t('account')" :aria-label="$t('account')"
+                :aria-expanded="uiStore.accountShow" @click="changeAccountShow">
+          <Icon width="16" height="16" icon="lucide:grip"/>
+        </button>
       </div>
     </div>
 
@@ -40,21 +56,26 @@
           <template #default="{ data: item, index }" >
             <div :class="['email-row', props.type, { 'right-checked': item.rightChecked }]"
                  :data-checked="item.checked"
+                 :data-email-id="item.emailId"
                  @click="jumpDetails(item)"
                  v-if="!item.expand"
                  :key="item.emailId"
                  @contextmenu="handleContextmenu($event, item)"
             >
-              <el-checkbox :class=" props.type === 'all-email' ? 'all-email-checkbox' : 'checkbox'"
+              <el-checkbox v-show="!phoneLayout || selecting"
+                           :class=" props.type === 'all-email' ? 'all-email-checkbox' : 'checkbox'"
                            v-model="item.checked"
+                           :aria-label="$t('selectMail')"
                            :disabled="!item.checked && isSelectMax"
                            @click.stop></el-checkbox>
-              <div @click.stop="starChange(item)" class="pc-star" v-if="showStar">
-                <Icon v-if="item.isStar" icon="fluent-color:star-16" width="20" height="20"/>
-                <Icon v-else icon="solar:star-line-duotone" width="18" height="18"/>
-              </div>
+              <button type="button" @click.stop="starChange(item)" class="pc-star ag-icon-button" v-if="showStar"
+                      :aria-label="$t('star')" :title="$t('star')" :aria-pressed="!!item.isStar">
+                <Icon icon="lucide:star" width="18" height="18"/>
+              </button>
               <div v-if="!showStar"></div>
-              <div class="title" :class="accountShow ? 'title-column' : 'title-column'">
+              <div class="title title-column" tabindex="0" :role="selecting ? 'button' : 'link'"
+                   :aria-pressed="selecting ? item.checked : undefined"
+                   @keydown.enter.self.prevent="jumpDetails(item)" @keydown.space.self="selectRowWithSpace($event, item)">
 
                 <div class="email-sender" :style=" (showStatus ? 'gap: 10px;' : '') + ((item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : '')">
                   <div class="email-status" v-if="showStatus">
@@ -73,8 +94,8 @@
                       <div class="unread" v-if="isMobile && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
                       <slot name="name" :email="item"><span v-html="item.nameHtml"></span></slot>
                     </span>
-                    <span>
-                      <Icon v-if="item.isStar" icon="fluent-color:star-16" width="18" height="18"/>
+                    <span aria-hidden="true">
+                      <Icon v-if="item.isStar" class="mobile-star" icon="lucide:star" width="15" height="15"/>
                     </span>
                   </span>
                   <span class="phone-time">{{ item.formatCreateTime }}</span>
@@ -138,8 +159,12 @@
                        :showStatus="showStatus"
                        :showUserInfo="showUserInfo"
                        :type="type"/>
-      <div class="empty" v-if="noLoading && emailList.length === 0 && !loading">
-        <el-empty :image-size="isMobile ? 120 : null" :description="$t('noMessagesFound')"/>
+      <div class="empty" v-if="(noLoading || listError) && emailList.length === 0 && !loading">
+        <div class="mail-empty" role="status">
+          <Icon icon="hugeicons:mailbox-01" width="32" height="32" aria-hidden="true"/>
+          <p>{{ $t(listError ? 'reqFailErrorMsg' : 'noMessagesFound') }}</p>
+          <el-button v-if="listError" @click="refresh">{{ $t('refreshMail') }}</el-button>
+        </div>
       </div>
     </div>
     <el-dropdown
@@ -247,6 +272,7 @@ import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
 import { UseVirtualList } from '@vueuse/components'
 import { useScroll } from '@vueuse/core'
+import {hasPerm} from "@/perm/perm.js";
 
 const props = defineProps({
   getEmailList: Function,
@@ -318,13 +344,24 @@ const checkAll = ref(false);
 const isIndeterminate = ref(false);
 const scroll = ref(null)
 const firstLoad = ref(true)
+const listError = ref(false)
 let scrollTop = 0
 const latestEmail = ref(null)
 const scrollbarRef = ref(null)
 // iPad can report a Mac platform when requesting desktop websites.
 const isMacOS = /Mac/.test(navigator.platform) && navigator.maxTouchPoints <= 1
 let reqLock = false
-let isMobile = ref(innerWidth < 1367)
+const compactRows = window.matchMedia('(max-width: 1366px)')
+const phoneRows = window.matchMedia('(max-width: 767px)')
+const isMobile = ref(compactRows.matches)
+const phoneLayout = ref(phoneRows.matches)
+const selecting = ref(false)
+const updateRowBreakpoint = () => {
+  isMobile.value = compactRows.matches
+  phoneLayout.value = phoneRows.matches
+  if (!phoneLayout.value && selecting.value) toggleSelection()
+  if (phoneLayout.value && checkedEmailCount.value) selecting.value = true
+}
 let skeletonRows = 0
 const timePaddingRight = ref('');
 const keyCount = ref(0);
@@ -373,6 +410,8 @@ onActivated(() => {
 })
 
 onMounted(() => {
+  compactRows.addEventListener('change', updateRowBreakpoint)
+  phoneRows.addEventListener('change', updateRowBreakpoint)
   timer = setInterval(() => {
     emailList.forEach(email => {
       email.formatCreateTime = fromNow(email.createTime);
@@ -381,14 +420,12 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  compactRows.removeEventListener('change', updateRowBreakpoint)
+  phoneRows.removeEventListener('change', updateRowBreakpoint)
   clearInterval(timer)
 })
 
 getEmailList()
-
-window.onresize = () => {
-  isMobile.value = innerWidth < 1367
-}
 
 function onScroll(e) {
   scrollTop = e.target.scrollTop;
@@ -798,6 +835,17 @@ function toggleRowChecked(email) {
   email.checked = !email.checked
 }
 
+function toggleSelection() {
+  selecting.value = !selecting.value
+  if (!selecting.value) handleCheckAllChange(false)
+}
+
+function selectRowWithSpace(event, email) {
+  if (!selecting.value) return
+  event.preventDefault()
+  toggleRowChecked(email)
+}
+
 function jumpDetails(email) {
 
   if (dropdownShow.value) {
@@ -812,7 +860,7 @@ function jumpDetails(email) {
     }
   }
 
-  if (checkedEmailCount.value > 0) {
+  if (selecting.value || checkedEmailCount.value > 0) {
     toggleRowChecked(email)
     return
   }
@@ -828,6 +876,7 @@ function getEmailList(refresh = false) {
   let emailId = emailList.length > 0 ? emailList.at(-1).emailId : 0;
 
   reqLock = true
+  listError.value = false
 
   if (!refresh) {
 
@@ -879,6 +928,11 @@ function getEmailList(refresh = false) {
 
     total.value = data.total;
     return true;
+  }).catch(() => {
+    firstLoad.value = false
+    followLoading.value = false
+    listError.value = true
+    return false
   }).finally(() => {
     loading.value = false
     reqLock = false
@@ -923,9 +977,7 @@ watch(() => props.highlightText, () => {
 
 function refresh() {
   emit('refresh-before')
-  if (props.skeleton) {
-    scrollbarRef.value.setScrollTop(0)
-  }
+  if (props.skeleton) scrollbarRef.value?.setScrollTop(0)
   checkAll.value = false;
   isIndeterminate.value = false;
   getEmailList(true).then(ok => {
@@ -1353,8 +1405,9 @@ function renderHighlight(value) {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 15px;
-  padding: 3px 15px;
+  gap: 8px;
+  min-height: 48px;
+  padding: 2px 16px;
   box-shadow: var(--header-actions-border);
 
   .header-left {
@@ -1362,22 +1415,20 @@ function renderHighlight(value) {
     flex-wrap: wrap;
     align-items: center;
     position: relative;
-    column-gap: 20px;
-    row-gap: 8px;
+    column-gap: 4px;
+    row-gap: 2px;
     padding-left: 2px;
     color: var(--el-text-color-primary);;
   }
 
   .header-right {
-    display: grid;
-    grid-template-columns: auto auto;
-    align-items: start;
-    height: 100%;
-    color: var(--el-text-color-primary);;
+    display: flex;
+    align-items: center;
+    color: var(--ag-text-muted);
 
     .email-count {
       white-space: nowrap;
-      margin-top: 6px;
+      font-size: 12px;
     }
   }
 
@@ -1394,6 +1445,73 @@ function renderHighlight(value) {
     margin-top: 8px;
     margin-left: 15px;
   }
+}
+
+.mail-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 16px;
+  color: var(--ag-text-muted);
+  text-align: center;
+}
+
+:deep(.email-row) {
+  .title { min-width: 0; }
+  .title .email-text { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
+  &[data-checked="true"], &[data-checked="true"]:hover { background-color: var(--ag-accent-soft); }
+  @media (max-width: 1366px) {
+    .title .email-text { grid-template-columns: minmax(0, 1fr); }
+    .title .email-sender { align-items: center; }
+  }
+}
+
+.pc-star {
+  display: inline-grid;
+  &[aria-pressed="true"]:not(:hover) { background: transparent; color: var(--ag-warning); }
+  &[aria-pressed="true"] :deep(path) { fill: currentColor; }
+}
+.mobile-star { color: var(--ag-warning); }
+.mobile-star :deep(path) { fill: currentColor; }
+@media (max-width: 1366px) {
+  .pc-star { display: none; }
+}
+
+@media (max-width: 767px) {
+  .header-actions {
+    display: flex;
+    gap: 2px;
+    padding: 1px 12px;
+    .header-left { flex: 1; column-gap: 0; padding-left: 0 !important; }
+    .header-right { margin-inline-start: auto; gap: 5px; }
+    :deep(.el-checkbox) { justify-content: center; min-width: 44px; height: 44px; margin: 0; }
+    .ag-icon-button { width: 44px; height: 44px; }
+  }
+  .selection-toggle {
+    min-height: 44px;
+    padding-inline: 7px;
+    color: var(--ag-accent-text);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .selection-toggle:disabled { color: var(--ag-text-muted); cursor: default; }
+  :deep(.email-row) {
+    --unread-offset: 6px;
+    padding-inline-start: 16px;
+    &:active { background: var(--ag-fill); }
+    .checkbox, .all-email-checkbox { min-width: 44px; min-height: 44px; padding-inline: 8px; margin-inline-end: 0; }
+    .title { padding-inline-end: 16px; }
+    .title .email-sender { grid-template-columns: auto minmax(0, 1fr) auto; font-size: 16px; }
+    .title .email-sender > div:empty { display: none; }
+    .title .email-sender .email-status:not(:empty) { margin-inline-end: 7px; }
+    .title .email-sender .unread { position: absolute; inset-inline-start: var(--unread-offset); margin: 8px 0 0; }
+    .title .email-sender > .name { grid-column: 2; grid-template-columns: minmax(0, max-content) auto; }
+    .title .phone-time { max-width: 92px; margin-inline-start: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ag-text-muted); }
+    .title .email-subject { font-size: 14px; }
+    .title .email-content { color: var(--ag-text-muted); }
+  }
+  [data-selecting="true"] :deep(.email-row) { --unread-offset: 42px; padding-inline-start: 6px; }
 }
 
 .del-status {

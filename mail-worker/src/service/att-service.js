@@ -14,30 +14,32 @@ import { ATT_CACHE_CONTROL, isDangerousAttType, isSafeInlineAtt } from '../utils
 
 const attService = {
 
-	async addAtt(c, attachments) {
+	async storeReceivedObjects(c, attachments) {
 
-		for (let attachment of attachments) {
+		for (const attachment of attachments) {
 
-			let metadate = {
+			const metadata = {
 				contentType: isDangerousAttType(attachment.mimeType)
 					? 'application/octet-stream'
 					: attachment.mimeType,
 			}
 
 			if (attachment.contentId) {
-				metadate.cacheControl = ATT_CACHE_CONTROL
-				metadate.contentDisposition = isSafeInlineAtt(attachment.mimeType)
+				metadata.cacheControl = ATT_CACHE_CONTROL
+				metadata.contentDisposition = isSafeInlineAtt(attachment.mimeType)
 					? `inline;filename=${attachment.filename}`
 					: `attachment;filename=${attachment.filename}`
 			} else {
-				metadate.contentDisposition = `attachment;filename=${attachment.filename}`
+				metadata.contentDisposition = `attachment;filename=${attachment.filename}`
 			}
 
-			await r2Service.putObj(c, attachment.key, attachment.content, metadate);
-
+			// Retry the same content-addressed write once, without replaying earlier files.
+			try {
+				await r2Service.putObj(c, attachment.key, attachment.content, metadata);
+			} catch {
+				await r2Service.putObj(c, attachment.key, attachment.content, metadata);
+			}
 		}
-
-		await orm(c).insert(att).values(attachments).run();
 	},
 
 	list(c, params, userId) {

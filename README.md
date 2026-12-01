@@ -38,6 +38,16 @@
 |--------------------------|--------------------------|
 | ![](/doc/demo/demo2.jpg) | ![](/doc/demo/demo3.jpg) |
 
+### 新版界面预览
+
+| 桌面收件箱 | 手机收件箱 | 手机写信 |
+| :--- | :--- | :--- |
+| [![桌面收件箱](doc/demo/app-desktop.jpg)](doc/demo/app-desktop.jpg) | [![手机收件箱](doc/demo/app-mobile.jpg)](doc/demo/app-mobile.jpg) | [![手机写信](doc/demo/app-compose-mobile.jpg)](doc/demo/app-compose-mobile.jpg) |
+
+手机端底栏可直达常用邮件夹和写信，读信独占一屏，返回时保留列表位置。桌面端与手机端均支持浅色、深色和跟随系统。
+
+[登录](doc/demo/app-login.jpg) · [桌面读信](doc/demo/app-reader-desktop.jpg) · [手机读信](doc/demo/app-reader-mobile.jpg) · [手机切换邮箱](doc/demo/app-mailboxes-mobile.jpg)
+
 
 ## 推荐项目
 

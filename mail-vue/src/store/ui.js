@@ -10,7 +10,8 @@ export const useUiStore = defineStore('ui', {
         changePreview: 0,
         previewData: {},
         key: 0,
-        dark: false,
+        themeMode: document.documentElement.dataset.themePreference || 'system',
+        dark: document.documentElement.dataset.theme === 'dark',
         asideCount: {
             email: 0,
             send: 0,
@@ -27,6 +28,6 @@ export const useUiStore = defineStore('ui', {
         }
     },
     persist: {
-        pick: ['accountShow','dark'],
+        pick: ['accountShow', 'themeMode'],
     },
 })

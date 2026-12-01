@@ -1,18 +1,26 @@
 <template>
   <div class="header">
     <div class="header-btn">
-      <hanburger @click="changeAside"></hanburger>
-      <span class="breadcrumb-item">{{ $t(route.meta.title) }}</span>
+      <hamburger class="drawer-trigger" :is-active="uiStore.asideShow" @toggle-click="changeAside"/>
+      <div class="heading">
+        <h1 class="breadcrumb-item">{{ $t(route.meta.title) }}</h1>
+        <button v-if="showMailboxPicker" type="button" class="mailbox-trigger"
+                :aria-label="$t('mailboxes') + ': ' + activeAddress" aria-haspopup="dialog"
+                :aria-expanded="uiStore.accountShow" @click="uiStore.accountShow = true">
+          <span>{{ activeAddress || $t('mailboxes') }}</span>
+          <Icon icon="lucide:chevron-down" width="16" height="16" aria-hidden="true"/>
+        </button>
+      </div>
     </div>
-    <div v-perm="'email:send'" class="writer-box">
+    <div v-perm="'email:send'" class="writer-box" :class="{'sidebar-collapsed': !uiStore.asideShow}">
       <el-button
-        class="writer"
+        class="writer ag-icon-button"
         size="default"
         :aria-label="$t('compose')"
         @click="openSend"
       >
         <el-icon :size="23">
-          <Icon icon="hugeicons:quill-write-01"/>
+          <Icon icon="lucide:square-pen"/>
         </el-icon>
       </el-button>
     </div>
@@ -20,7 +28,6 @@
       v-if="showInboxSearch"
       :store="emailStore"
       :search-options="inboxSearchOptions"
-      :class="{ 'account-show': accountPanelShow }"
       @search="returnToList('email')"
       @reset="returnToList('email')"
     />
@@ -28,13 +35,11 @@
       v-else-if="showSentSearch"
       :store="sendStore"
       :search-options="sentSearchOptions"
-      :class="{ 'account-show': accountPanelShow }"
       @search="returnToList('send')"
       @reset="returnToList('send')"
     />
     <all-email-search
       v-else-if="showAllMailSearch"
-      :class="{ 'account-show': accountPanelShow }"
       @search="returnToList('all-email')"
       @reset="returnToList('all-email')"
     />
@@ -46,12 +51,12 @@
         popper-class="detail-dropdown"
         @visible-change="userCardVisible = $event"
       >
-        <div class="avatar">
+        <button type="button" class="avatar" :aria-label="$t('userDetails')">
           <div class="avatar-text">
             <div>{{ formatName(userStore.user.email) }}</div>
           </div>
-          <Icon class="setting-icon" icon="mingcute:down-small-fill" width="24" height="24"/>
-        </div>
+          <Icon class="setting-icon" icon="lucide:chevron-down" width="16" height="16"/>
+        </button>
         <template #dropdown>
           <div class="user-details">
             <div class="details-avatar">
@@ -100,11 +105,12 @@
 
 <script setup>
 import router from "@/router";
-import hanburger from '@/components/hamburger/index.vue'
+import hamburger from '@/components/hamburger/index.vue'
 import {logout} from "@/request/login.js";
 import {Icon} from "@iconify/vue";
 import {useUiStore} from "@/store/ui.js";
 import {useUserStore} from "@/store/user.js";
+import {useAccountStore} from "@/store/account.js";
 import {useRoute} from "vue-router";
 import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 import {useSettingStore} from "@/store/setting.js";
@@ -120,6 +126,7 @@ const {t} = useI18n();
 const route = useRoute();
 const settingStore = useSettingStore();
 const userStore = useUserStore();
+const accountStore = useAccountStore()
 const uiStore = useUiStore();
 const emailStore = useEmailStore()
 const sendStore = useSendStore()
@@ -139,7 +146,6 @@ const sentSearchOptions = computed(() => [
   {label: t('searchSummaryContent'), type: 'content'},
   {label: t('searchRecipientAddress'), type: 'recipientAddress'},
 ])
-const accountPanelShow = computed(() => uiStore.accountShow && hasPerm('account:query'))
 const showInboxSearch = computed(() =>
   route.meta.name === 'email' || isMailboxDetail('inbox')
 )
@@ -149,6 +155,10 @@ const showSentSearch = computed(() =>
 const showAllMailSearch = computed(() =>
   route.meta.name === 'all-email' || isMailboxDetail('all-mail')
 )
+const showMailboxPicker = computed(() =>
+  ['email', 'send'].includes(route.name) && settingStore.settings.manyEmail === 0 && hasPerm('account:query')
+)
+const activeAddress = computed(() => accountStore.currentAccount?.email || userStore.user.account?.email || '')
 
 function isMailboxDetail(mailbox) {
   return route.meta.name === 'content' && route.params.mailbox === mailbox
@@ -262,7 +272,7 @@ function clickLogout() {
 }
 
 function formatName(email) {
-  return email[0]?.toUpperCase() || ''
+  return email?.[0]?.toUpperCase() || ''
 }
 
 function isInsideUserCard(target) {
@@ -530,7 +540,64 @@ onBeforeUnmount(() => {
 
 }
 
-.el-tooltip__trigger:first-child:focus-visible {
-  outline: unset;
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 12px;
+}
+
+.header-btn { gap: 6px; }
+.heading { min-width: 0; text-align: start; }
+.breadcrumb-item { font-size: 20px; font-weight: 650; }
+.mailbox-trigger { display: none; }
+.writer-box { order: 2; }
+.writer-box.sidebar-collapsed { display: flex; }
+
+.writer-box .writer {
+  border: 0;
+  background: var(--ag-accent-soft);
+  color: var(--ag-accent-text);
+}
+
+.writer-box .writer:hover { background: var(--ag-accent-fill); color: #fff; }
+.toolbar { order: 3; margin-inline-start: auto; flex: none; }
+.toolbar .avatar { justify-content: center; min-width: 44px; min-height: 44px; color: var(--ag-text-muted); }
+.toolbar .avatar .avatar-text { border: 0; border-radius: var(--ag-radius-pill); background: var(--ag-fill); font-weight: 600; }
+.toolbar .avatar:hover .avatar-text { background: var(--ag-accent-soft); color: var(--ag-accent-text); }
+.user-details .details-avatar { border: 0; border-radius: var(--ag-radius-pill); background: var(--ag-accent-soft); color: var(--ag-accent-text); }
+.user-details .logout .el-button { border-radius: var(--ag-radius-pill); height: 34px; }
+
+@media (max-width: 1024px) { .writer-box { display: flex; } }
+@media (max-width: 767px) {
+  .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 8px;
+    padding: 12px 16px 10px;
+  }
+  .header-btn { grid-area: 1 / 1; height: auto; min-height: 42px; }
+  .heading { width: 100%; }
+  .breadcrumb-item { font-size: 28px; line-height: 1.2; }
+  .drawer-trigger, .writer-box, .writer-box.sidebar-collapsed { display: none; }
+  .mailbox-trigger {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    max-width: 100%;
+    min-height: 44px;
+    margin-block: -5px -5px;
+    gap: 6px;
+    color: var(--ag-accent-text);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .mailbox-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mailbox-trigger svg { flex: none; }
+  .toolbar { grid-area: 1 / 2; align-self: start; padding: 0; }
+  .toolbar .avatar .avatar-text { width: 38px; height: 38px; }
+  .toolbar .setting-icon { display: none; }
+  :deep(.email-search), :deep(.all-email-search) { grid-area: 2 / 1 / auto / -1; }
 }
 </style>

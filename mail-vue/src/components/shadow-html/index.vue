@@ -17,8 +17,8 @@ const HOST_CSS = `
     height: 100%;
     font-family: Inter, 'Helvetica Neue', Helvetica, 'PingFang SC',
                 'Hiragino Sans GB', 'Microsoft YaHei', '微软雅黑', Arial, sans-serif;
-    font-size: 14px;
-    line-height: 1.5;
+    font-size: var(--mail-reader-font-size, 14px);
+    line-height: var(--mail-reader-line-height, 1.5);
     color: #13181D;
     word-break: break-word;
   }

@@ -4,9 +4,9 @@
       v-for="option in themeOptions"
       :key="option.label"
       class="theme-card"
-      :class="{ 'is-selected': uiStore.dark === option.dark }"
+      :class="{ 'is-selected': uiStore.themeMode === option.mode }"
     >
-      <span class="theme-preview" :class="{ 'preview-dark': option.dark }" aria-hidden="true">
+      <span class="theme-preview" :class="{ 'preview-dark': option.mode === 'dark', 'preview-system': option.mode === 'system' }" aria-hidden="true">
         <span class="preview-sidebar"><i/><i/><i/></span>
         <span class="preview-main"><i/><i/><i/></span>
       </span>
@@ -15,9 +15,8 @@
         <input
           type="radio"
           :name="groupName"
-          :value="option.dark"
-          :checked="uiStore.dark === option.dark"
-          @change="changeDark(option.dark)"
+          :value="option.mode"
+          v-model="uiStore.themeMode"
         >
       </span>
     </label>
@@ -33,38 +32,26 @@ const {t} = useI18n()
 const uiStore = useUiStore()
 const groupName = useId()
 const themeOptions = [
-  {label: 'lightTheme', dark: false},
-  {label: 'darkTheme', dark: true},
+  {label: 'lightTheme', mode: 'light'},
+  {label: 'darkTheme', mode: 'dark'},
+  {label: 'systemTheme', mode: 'system'},
 ]
-
-function changeDark(nextIsDark) {
-  if (nextIsDark === uiStore.dark) return
-
-  const root = document.documentElement
-  root.classList.toggle('dark', nextIsDark)
-  const isMobile = !window.matchMedia("(pointer: fine) and (hover: hover)").matches
-  document.getElementById('theme-color-meta')?.setAttribute(
-    'content',
-    nextIsDark ? (isMobile ? '#141414' : '#000000') : (isMobile ? '#191A23' : '#F1F1F1')
-  )
-  uiStore.dark = nextIsDark
-}
 </script>
 
 <style scoped lang="scss">
 .theme-options {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 180px));
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
   width: 100%;
-  max-width: 376px;
+  max-width: 440px;
 }
 
 .theme-card {
   min-width: 0;
   padding: 8px;
   border: 1px solid var(--el-border-color);
-  border-radius: 8px;
+  border-radius: var(--ag-radius-input);
   cursor: pointer;
 
   &:hover,
@@ -73,7 +60,7 @@ function changeDark(nextIsDark) {
   }
 
   &.is-selected {
-    box-shadow: 0 0 0 1px var(--el-color-primary);
+    background: var(--ag-accent-soft);
   }
 
   &:has(input:focus-visible) {
@@ -138,6 +125,11 @@ function changeDark(nextIsDark) {
       }
     }
   }
+
+  &.preview-system .preview-main {
+    background: #202124;
+    i { background: #505359; }
+  }
 }
 
 .theme-caption {
@@ -145,7 +137,7 @@ function changeDark(nextIsDark) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 32px;
+  min-height: 36px;
   padding-top: 4px;
   font-size: 14px;
   color: var(--el-text-color-primary);
@@ -156,5 +148,12 @@ function changeDark(nextIsDark) {
     accent-color: var(--el-color-primary);
     cursor: pointer;
   }
+}
+
+@media (max-width: 440px) {
+  .theme-card { padding: 5px; }
+  .theme-caption { gap: 3px; font-size: 12px; }
+  .theme-preview .preview-main { padding: 7px; gap: 5px; }
+  .theme-preview .preview-sidebar { padding: 7px 3px; gap: 5px; }
 }
 </style>

@@ -151,15 +151,10 @@ export async function email(message, env, ctx) {
 			attachment.accountId = emailRow.accountId;
 		});
 
-		try {
-			if (attachments.length > 0) {
-				await attService.addAtt({ env }, attachments);
-			}
-		} catch (e) {
-			console.error(e);
-		}
-
-		emailRow = await emailService.completeReceive({ env }, account ? emailConst.status.RECEIVE : emailConst.status.NOONE, emailRow.emailId);
+		await attService.storeReceivedObjects({ env }, attachments);
+		emailRow = await emailService.completeReceive(
+			{ env }, account ? emailConst.status.RECEIVE : emailConst.status.NOONE, emailRow.emailId, attachments
+		);
 
 		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。
 		notifyMailWs(env, ctx, emailRow);
