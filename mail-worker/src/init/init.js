@@ -87,7 +87,8 @@ const dbInit = {
 			['v3_51', () => this.v3_51DB(c)],
 			['v3_52', () => this.v3_52DB(c)],
 			['v3_53', () => this.v3_53DB(c)],
-			['v3_54', () => this.v3_54DB(c)]
+			['v3_54', () => this.v3_54DB(c)],
+			['v3_55', () => this.v3_55DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3561,6 +3562,16 @@ async v3_19DB(c) {
 		];
 		for (let index = 0; index < expenseCategories.length; index += 1) {
 			await c.env.db.prepare(`INSERT OR IGNORE INTO finance_category (kind, name, sort) VALUES ('expense', ?, ?)`).bind(expenseCategories[index], index).run();
+		}
+	},
+
+	// v3_55: a personal payment and an older pre-bank record are both outside
+	// company cash, but Finance still needs to know which story applies.
+	async v3_55DB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE finance_reimbursement ADD COLUMN payment_source TEXT NOT NULL DEFAULT 'personal'`).run();
+		} catch (error) {
+			if (!String(error?.message || '').toLowerCase().includes('duplicate column')) throw error;
 		}
 	},
 

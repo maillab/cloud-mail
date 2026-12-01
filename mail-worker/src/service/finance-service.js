@@ -622,44 +622,78 @@ export async function listTransactions(c, userId, params = {}) {
 	const pageSize = Math.min(200, Math.max(1, Number(params.pageSize) || 50));
 	const offset = (page - 1) * pageSize;
 
-	const where = ['t.is_del = 0'];
-	const args = [];
-	if (params.account_id) { where.push('t.account_id = ?'); args.push(Number(params.account_id)); }
+	const ledgerWhere = ['t.is_del = 0'];
+	const ledgerArgs = [];
+	if (params.account_id) { ledgerWhere.push('t.account_id = ?'); ledgerArgs.push(Number(params.account_id)); }
 	if (visible !== null) {
-		if (!visible.length) return { list: [], total: 0, totals: {} };
-		where.push(`t.account_id IN (${visible.map(() => '?').join(',')})`);
-		args.push(...visible);
+		if (!visible.length) ledgerWhere.push('0 = 1');
+		else {
+			ledgerWhere.push(`t.account_id IN (${visible.map(() => '?').join(',')})`);
+			ledgerArgs.push(...visible);
+		}
 	}
-	if (params.status) { where.push('t.status = ?'); args.push(params.status); }
-	if (params.type) { where.push('t.type = ?'); args.push(params.type); }
-	if (params.direction) { where.push('t.direction = ?'); args.push(params.direction); }
-	if (params.category) { where.push('t.category = ?'); args.push(params.category); }
-	if (params.budget_id) { where.push('t.budget_id = ?'); args.push(Number(params.budget_id)); }
-	if (params.debt_id) { where.push('t.debt_id = ?'); args.push(Number(params.debt_id)); }
-	if (params.subscription_id) { where.push('t.subscription_id = ?'); args.push(Number(params.subscription_id)); }
-	if (params.invoice_id) { where.push('t.invoice_id = ?'); args.push(Number(params.invoice_id)); }
-	if (params.method) { where.push('t.method = ?'); args.push(params.method); }
-	if (params.from) { where.push('COALESCE(t.txn_date, substr(t.create_time,1,10)) >= ?'); args.push(params.from); }
-	if (params.to) { where.push('COALESCE(t.txn_date, substr(t.create_time,1,10)) <= ?'); args.push(params.to); }
+	if (params.status) { ledgerWhere.push('t.status = ?'); ledgerArgs.push(params.status); }
+	if (params.type) { ledgerWhere.push('t.type = ?'); ledgerArgs.push(params.type); }
+	if (params.direction) { ledgerWhere.push('t.direction = ?'); ledgerArgs.push(params.direction); }
+	if (params.category) { ledgerWhere.push('t.category = ?'); ledgerArgs.push(params.category); }
+	if (params.budget_id) { ledgerWhere.push('t.budget_id = ?'); ledgerArgs.push(Number(params.budget_id)); }
+	if (params.debt_id) { ledgerWhere.push('t.debt_id = ?'); ledgerArgs.push(Number(params.debt_id)); }
+	if (params.subscription_id) { ledgerWhere.push('t.subscription_id = ?'); ledgerArgs.push(Number(params.subscription_id)); }
+	if (params.invoice_id) { ledgerWhere.push('t.invoice_id = ?'); ledgerArgs.push(Number(params.invoice_id)); }
+	if (params.method) { ledgerWhere.push('t.method = ?'); ledgerArgs.push(params.method); }
+	if (params.from) { ledgerWhere.push('COALESCE(t.txn_date, substr(t.create_time,1,10)) >= ?'); ledgerArgs.push(params.from); }
+	if (params.to) { ledgerWhere.push('COALESCE(t.txn_date, substr(t.create_time,1,10)) <= ?'); ledgerArgs.push(params.to); }
 	if (params.search) {
 		const like = `%${text(params.search, 120)}%`;
-		where.push('(t.description LIKE ? OR t.reference LIKE ? OR t.counterparty LIKE ? OR t.notes LIKE ?)');
-		args.push(like, like, like, like);
+		ledgerWhere.push('(t.description LIKE ? OR t.reference LIKE ? OR t.counterparty LIKE ? OR t.notes LIKE ?)');
+		ledgerArgs.push(like, like, like, like);
 	}
-	const whereSql = where.join(' AND ');
+	const ledgerSql = ledgerWhere.join(' AND ');
+
+	const personalWhere = ['1 = 1'];
+	const personalArgs = [];
+	if (params.account_id) personalWhere.push('0 = 1');
+	if (params.status) { personalWhere.push('r.status = ?'); personalArgs.push(params.status); }
+	if (params.type && params.type !== 'personal') personalWhere.push('0 = 1');
+	if (params.direction && params.direction !== 'out') personalWhere.push('0 = 1');
+	if (params.category) { personalWhere.push('r.category = ?'); personalArgs.push(params.category); }
+	if (params.from) { personalWhere.push('COALESCE(r.incurred_on, substr(r.create_time,1,10)) >= ?'); personalArgs.push(params.from); }
+	if (params.to) { personalWhere.push('COALESCE(r.incurred_on, substr(r.create_time,1,10)) <= ?'); personalArgs.push(params.to); }
+	if (params.search) {
+		const like = `%${text(params.search, 120)}%`;
+		personalWhere.push('(r.reason LIKE ? OR r.notes LIKE ? OR u.email LIKE ? OR u.display_name LIKE ?)');
+		personalArgs.push(like, like, like, like);
+	}
+	if (!isCompanyScope(keys) && !hasPerm(keys, 'finance:approve')) {
+		personalWhere.push('r.member_id = ?');
+		personalArgs.push(userId);
+	}
+	const personalSql = personalWhere.join(' AND ');
+	const ledgerSelect = `
+		SELECT t.id, t.id AS source_id, 'ledger' AS row_kind, t.type, t.direction,
+		       t.amount_cents, t.fee_cents, t.currency, t.description, t.category,
+		       t.counterparty, t.status, COALESCE(t.txn_date, substr(t.create_time,1,10)) AS txn_date,
+		       t.create_time, a.name AS account_name, '' AS payment_source, '' AS repayment_mode
+		FROM finance_transactions t LEFT JOIN finance_accounts a ON a.id = t.account_id
+		WHERE ${ledgerSql}`;
+	const personalSelect = `
+		SELECT r.id, r.id AS source_id, 'personal' AS row_kind, 'personal' AS type, 'out' AS direction,
+		       r.amount_cents, 0 AS fee_cents, r.currency, r.reason AS description, r.category,
+		       CASE WHEN r.payment_source = 'historic' THEN 'Historic personal spend' ELSE 'Personal funds' END AS counterparty,
+		       r.status, COALESCE(r.incurred_on, substr(r.create_time,1,10)) AS txn_date,
+		       r.create_time, '' AS account_name, r.payment_source, r.repayment_mode
+		FROM finance_reimbursement r LEFT JOIN user u ON u.user_id = r.member_id
+		WHERE ${personalSql}`;
 
 	const { results } = await db(c).prepare(`
-		SELECT t.*, a.name AS account_name
-		FROM finance_transactions t
-		LEFT JOIN finance_accounts a ON a.id = t.account_id
-		WHERE ${whereSql}
-		ORDER BY COALESCE(t.txn_date, substr(t.create_time,1,10)) DESC, t.id DESC
+		${ledgerSelect} UNION ALL ${personalSelect}
+		ORDER BY txn_date DESC, source_id DESC
 		LIMIT ? OFFSET ?
-	`).bind(...args, pageSize, offset).all();
+	`).bind(...ledgerArgs, ...personalArgs, pageSize, offset).all();
 
 	const countRow = await db(c).prepare(
-		`SELECT COUNT(*) AS total FROM finance_transactions t WHERE ${whereSql}`
-	).bind(...args).first();
+		`SELECT COUNT(*) AS total FROM (${ledgerSelect} UNION ALL ${personalSelect})`
+	).bind(...ledgerArgs, ...personalArgs).first();
 
 	const totalsRow = await db(c).prepare(`
 		SELECT
@@ -669,8 +703,8 @@ export async function listTransactions(c, userId, params = {}) {
 			COALESCE(SUM(CASE WHEN t.type = 'transfer' AND t.direction = 'out' THEN t.amount_cents ELSE 0 END), 0) AS transfers_cents,
 			COALESCE(SUM(CASE WHEN t.type = 'advance' AND t.direction = 'out' THEN t.amount_cents ELSE 0 END), 0)
 			  - COALESCE(SUM(CASE WHEN t.type = 'advance_return' THEN t.amount_cents ELSE 0 END), 0) AS advances_cents
-		FROM finance_transactions t WHERE ${whereSql} AND t.status = 'posted'
-	`).bind(...args).first();
+		FROM finance_transactions t WHERE ${ledgerSql} AND t.status = 'posted'
+	`).bind(...ledgerArgs).first();
 
 	// Money moved between our own accounts is not income and not an expense.
 	// It is reported on its own line so the two columns stay honest.
@@ -2344,6 +2378,7 @@ export async function createReimbursement(c, userId, body = {}) {
 	if (!reason) throw new BizError('Tell us what the expense was for.', 400);
 	const category = text(body.category, 80);
 	const memberId = intOrNull(body.member_id) ?? userId;
+	const paymentSource = body.payment_source === 'historic' ? 'historic' : 'personal';
 	const repaymentMode = body.repayment_mode === 'contribution' ? 'contribution' : 'reimburse';
 	const status = repaymentMode === 'contribution' ? 'contributed' : 'submitted';
 	// A person normally records their own out-of-pocket payment. Company-wide
@@ -2354,16 +2389,16 @@ export async function createReimbursement(c, userId, body = {}) {
 	}
 	const { meta } = await db(c).prepare(`
 		INSERT INTO finance_reimbursement
-			(member_id, amount_cents, currency, reason, category, incurred_on, repayment_mode, status, notes, document_key, create_time, update_time)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			(member_id, amount_cents, currency, reason, category, incurred_on, payment_source, repayment_mode, status, notes, document_key, create_time, update_time)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 	`).bind(
 		memberId, amount,
-		text(body.currency, 8).toUpperCase() || 'KES', reason, category, body.incurred_on || today(), repaymentMode, status, text(body.notes, 1000), text(body.document_key, 300),
+		text(body.currency, 8).toUpperCase() || 'KES', reason, category, body.incurred_on || today(), paymentSource, repaymentMode, status, text(body.notes, 1000), text(body.document_key, 300),
 	).run();
 	const id = meta.last_row_id;
 	await audit(c, {
 		entityType: 'reimbursement', entityId: id, action: 'submitted', actorId: userId,
-		amountCents: amount, recordLabel: reason, after: { amount_cents: amount, category, repayment_mode: repaymentMode, status },
+		amountCents: amount, recordLabel: reason, after: { amount_cents: amount, category, payment_source: paymentSource, repayment_mode: repaymentMode, status },
 	});
 	return { id, status };
 }
@@ -2925,7 +2960,7 @@ export async function listAudit(c, userId, params = {}) {
 	const whereSql = where.join(' AND ');
 
 	const { results } = await db(c).prepare(`
-		SELECT a.*, u.display_name AS actor_name, u.username AS actor_username
+		SELECT a.*, u.display_name AS actor_name, u.username AS actor_username, u.email AS actor_email
 		FROM finance_audit a
 		LEFT JOIN user u ON u.user_id = a.actor_id
 		WHERE ${whereSql}
@@ -2938,9 +2973,7 @@ export async function listAudit(c, userId, params = {}) {
 
 	const list = (results || []).map(row => ({
 		...row,
-		actor_label: row.actor_name
-			? (row.actor_username ? `${row.actor_name} (@${row.actor_username})` : row.actor_name)
-			: 'System',
+		actor_label: auditActorLabel(row),
 		amount_label: row.amount_cents ? formatCents(row.amount_cents) : '',
 		summary: auditSummary(row),
 	}));
@@ -2948,9 +2981,18 @@ export async function listAudit(c, userId, params = {}) {
 	return { list, total: countRow?.total ?? 0, page, pageSize };
 }
 
+function auditActorLabel(row) {
+	if (row.actor_name) return row.actor_username ? `${row.actor_name} (@${row.actor_username})` : row.actor_name;
+	if (row.actor_username) return `@${row.actor_username}`;
+	if (row.actor_email) {
+		const local = String(row.actor_email).split('@')[0].replace(/[._-]+/g, ' ').trim();
+		return local ? local.replace(/\b\w/g, char => char.toUpperCase()) : row.actor_email;
+	}
+	return 'System';
+}
+
 function auditSummary(row) {
 	const amount = row.amount_cents ? formatCents(row.amount_cents) : '';
-	const who = row.actor_label || 'System';
 	const what = row.record_label || `${row.entity_type} #${row.entity_id ?? '?'}`;
 	const verb = {
 		created: 'created', updated: 'updated', voided: 'voided', payment: 'recorded a payment against',
@@ -2958,7 +3000,8 @@ function auditSummary(row) {
 		granted: 'granted access to', archived: 'archived', submitted: 'submitted',
 		reviewed: 'reviewed', approved: 'approved', declined: 'declined', issued: 'issued',
 	}[row.action] || row.action;
-	return amount ? `${who} ${verb} ${amount} on ${what}` : `${who} ${verb} ${what}`;
+	const activity = `${verb.charAt(0).toUpperCase()}${verb.slice(1)}`;
+	return amount ? `${activity} ${amount} on ${what}` : `${activity} ${what}`;
 }
 
 // ---- categories ----------------------------------------------------------

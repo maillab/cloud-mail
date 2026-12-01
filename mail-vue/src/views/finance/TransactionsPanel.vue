@@ -7,7 +7,6 @@
       </div>
       <div class="fin-head-actions">
         <el-button v-perm="'finance.transactions:create'" size="small" @click="openTransfer">Transfer</el-button>
-        <el-button v-perm="'finance.transactions:create'" size="small" @click="openPersonalPayment">Personal / historic</el-button>
         <el-button v-perm="'finance.transactions:create'" size="small" icon="upload" @click="openImport">Import</el-button>
         <el-button v-perm="'finance.transactions:create'" size="small" type="primary" icon="plus" @click="openEntry()">
           Record
@@ -87,7 +86,7 @@
         size="small"
         style="width: 100%"
         class="fin-clickable"
-        @row-click="openDetail"
+        @row-click="openRow"
       >
         <el-table-column label="Date" min-width="110">
           <template #default="scope">{{ scope.row.txn_date || '—' }}</template>
@@ -101,13 +100,13 @@
           </template>
         </el-table-column>
         <el-table-column label="Type" min-width="120">
-          <template #default="scope">{{ typeLabel(scope.row.type) }}</template>
+          <template #default="scope">{{ typeLabel(scope.row.type, scope.row.payment_source) }}</template>
         </el-table-column>
         <el-table-column label="Category" min-width="120">
           <template #default="scope">{{ scope.row.category || '—' }}</template>
         </el-table-column>
         <el-table-column prop="account_name" label="Account" min-width="140">
-          <template #default="scope">{{ scope.row.account_name || '—' }}</template>
+          <template #default="scope">{{ scope.row.account_name || (scope.row.payment_source === 'historic' ? 'Pre-bank record' : 'Personal funds') }}</template>
         </el-table-column>
         <el-table-column label="Amount" min-width="140" align="right">
           <template #default="scope">
@@ -126,7 +125,7 @@
           <template #default="scope">
             <el-button
               v-perm="'finance:void'"
-              v-if="scope.row.status === 'posted'"
+              v-if="scope.row.row_kind === 'ledger' && scope.row.status === 'posted'"
               text
               size="small"
               type="danger"
@@ -145,19 +144,45 @@
       </div>
     </section>
 
-    <PaymentsPanel ref="personalPayments" embedded />
-
     <el-dialog v-model="entryDialog" title="Record a transaction" width="560px">
       <el-form :model="form" label-width="120px">
         <el-form-item label="Money source">
           <el-select v-model="form.source" style="width: 100%">
             <el-option label="Company account — update its balance" value="company" />
-            <el-option label="Personal money or historic pre-bank spend" value="personal" />
+            <el-option label="Personal money paid for XPass" value="personal" />
+            <el-option label="Historic pre-bank spending" value="historic" />
           </el-select>
         </el-form-item>
-        <template v-if="form.source === 'personal'">
-          <p class="fin-dialog-note">Personal and pre-bank spending must not reduce a company account that did not exist yet. Record it as a dated personal payment instead.</p>
-          <el-button type="primary" @click="switchToPersonal">Continue to personal payment</el-button>
+        <template v-if="form.source !== 'company'">
+          <p class="fin-dialog-note">{{ form.source === 'historic' ? 'Record the original date and who paid. This preserves history without changing today’s company cash.' : 'This is paid from someone’s own money, so it stays outside company cash until XPass pays it back.' }}</p>
+          <el-form-item label="Paid by" required>
+            <el-select v-model="form.member_id" filterable style="width: 100%" placeholder="Choose the person who paid">
+              <el-option v-for="member in members" :key="member.user_id" :label="member.display_name || member.email" :value="member.user_id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="What was paid for" required>
+            <el-input v-model="form.description" maxlength="300" placeholder="e.g. Domain renewal, venue deposit, client lunch" />
+          </el-form-item>
+          <el-form-item label="Category">
+            <el-select v-model="form.category" clearable filterable placeholder="Choose a category" style="width: 100%">
+              <el-option v-for="category in categories" :key="category.id" :label="category.name" :value="category.name" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="Amount" required>
+            <el-input-number v-model="form.amount" :precision="2" :min="0" :step="100" controls-position="right" style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="Paid on" required>
+            <el-date-picker v-model="form.txn_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="How to treat it">
+            <el-select v-model="form.repayment_mode" style="width: 100%">
+              <el-option label="XPass owes this back — reimbursement" value="reimburse" />
+              <el-option label="Founder/team contribution — do not repay" value="contribution" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="Notes">
+            <el-input v-model="form.notes" type="textarea" :rows="2" maxlength="1000" />
+          </el-form-item>
         </template>
         <template v-else>
         <el-form-item label="Type">
@@ -214,7 +239,7 @@
       </el-form>
       <template #footer>
         <el-button @click="entryDialog = false">Cancel</el-button>
-        <el-button v-if="form.source === 'company'" type="primary" :loading="saving" @click="saveEntry">Record</el-button>
+        <el-button type="primary" :loading="saving" @click="saveEntry">Record</el-button>
       </template>
     </el-dialog>
 
@@ -360,11 +385,10 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import StatCard from './StatCard.vue'
 import ImportDialog from './ImportDialog.vue'
-import PaymentsPanel from './PaymentsPanel.vue'
 import LinkedRecords from '@/components/finance/LinkedRecords.vue'
 import { hasPerm } from '@/perm/perm.js'
 import {
-  financeAccounts, financeBudgets, financeCategories, financeTransaction,
+  financeAccounts, financeBudgets, financeCategories, financeMembers, financeReimbursementCreate, financeTransaction,
   financeTransactionCreate, financeTransactionExport, financeTransactionVoid,
   financeTransactions, financeTransferCreate,
 } from '@/request/finance.js'
@@ -373,7 +397,7 @@ import { statusLabel } from '@/utils/finance-labels.js'
 
 const TYPES = [
   'income', 'expense', 'funding', 'payment', 'refund', 'fee',
-  'debt_payment', 'subscription_payment', 'invoice_payment', 'reimbursement', 'advance',
+  'debt_payment', 'subscription_payment', 'invoice_payment', 'reimbursement', 'advance', 'personal',
 ]
 const ENTRY_TYPES = ['expense', 'income', 'payment', 'refund', 'fee']
 
@@ -416,7 +440,7 @@ const detailOpen = ref(false)
 const detailLoading = ref(false)
 const detail = ref(null)
 const exporting = ref(false)
-const personalPayments = ref(null)
+const members = ref([])
 
 const filters = reactive({ search: '', direction: '', type: '', account_id: null, from: '', to: '' })
 
@@ -433,7 +457,7 @@ const transferForm = reactive({ from_account_id: null, to_account_id: null, amou
 function blankForm() {
   return {
     source: 'company', type: 'expense', amount: 0, fee: 0, account_id: null, category: '', counterparty: '',
-    description: '', txn_date: '', method: '', reference: '', budget_id: null, notes: '',
+    description: '', txn_date: '', method: '', reference: '', budget_id: null, notes: '', member_id: null, repayment_mode: 'reimburse',
   }
 }
 
@@ -457,7 +481,7 @@ const signed = (cents, direction, currency = 'KES') => {
   return `${prefix}${formatCents(value, currency)}`
 }
 const toneOf = (cents) => (Number(cents) > 0 ? 'positive' : Number(cents) < 0 ? 'negative' : 'default')
-const typeLabel = (type) => TYPE_LABELS[type] || type
+const typeLabel = (type, source = '') => type === 'personal' ? (source === 'historic' ? 'Historic spend' : 'Personal payment') : (TYPE_LABELS[type] || type)
 
 async function load() {
   loading.value = true
@@ -485,16 +509,18 @@ async function load() {
 
 async function loadLookups() {
   try {
-    const [accountList, budgetList, categoryList, methodList] = await Promise.all([
+    const [accountList, budgetList, categoryList, methodList, memberList] = await Promise.all([
       financeAccounts(),
       financeBudgets(),
       financeCategories(filters.direction === 'in' ? 'income' : 'expense'),
       financeCategories('payment_method').catch(() => []),
+      financeMembers().catch(() => ({ list: [] })),
     ])
     accounts.value = (accountList.list || []).filter(row => row.status === 'active')
     budgets.value = budgetList.list || []
     categories.value = categoryList || []
     paymentMethods.value = (methodList || []).map(row => row.name)
+    members.value = memberList.list || []
   } catch (error) {
     ElMessage({ message: error.message || 'Could not load finance options.', type: 'error', plain: true })
   }
@@ -573,16 +599,12 @@ function openEntry() {
   Object.assign(form, blankForm())
   form.txn_date = new Date().toISOString().slice(0, 10)
   form.account_id = accounts.value[0]?.id ?? null
+  form.member_id = members.value[0]?.user_id ?? null
   entryDialog.value = true
 }
 
-function openPersonalPayment() {
-  personalPayments.value?.openPersonalPayment()
-}
-
-function switchToPersonal() {
-  entryDialog.value = false
-  openPersonalPayment()
+function openRow(row) {
+  if (row.row_kind === 'ledger') openDetail(row)
 }
 
 async function saveEntry() {
@@ -590,12 +612,30 @@ async function saveEntry() {
     ElMessage({ message: 'Enter an amount greater than zero.', type: 'warning', plain: true })
     return
   }
-  if (!form.account_id) {
+  if (form.source === 'company' && !form.account_id) {
     ElMessage({ message: 'Choose the account this belongs to.', type: 'warning', plain: true })
     return
   }
   saving.value = true
   try {
+    if (form.source !== 'company') {
+      if (!form.member_id) throw new Error('Choose the person who paid.')
+      if (!form.description.trim()) throw new Error('Say what this payment was for.')
+      await financeReimbursementCreate({
+        member_id: form.member_id,
+        reason: form.description,
+        category: form.category,
+        amount_cents: toCents(form.amount),
+        incurred_on: form.txn_date || undefined,
+        payment_source: form.source,
+        repayment_mode: form.repayment_mode,
+        notes: form.notes,
+      })
+      entryDialog.value = false
+      await load()
+      ElMessage({ message: 'Personal or historic payment recorded.', type: 'success', plain: true })
+      return
+    }
     await financeTransactionCreate({
       type: form.type,
       amount_cents: toCents(form.amount),

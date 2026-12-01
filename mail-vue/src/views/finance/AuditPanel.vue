@@ -44,15 +44,15 @@
       </div>
 
       <el-table v-if="rows.length" :data="rows" size="small" style="width: 100%">
-        <el-table-column label="When" min-width="160">
+        <el-table-column label="When" min-width="170">
           <template #default="scope">
-            <span class="fin-mono">{{ scope.row.create_time }}</span>
+            <span class="fin-mono">{{ formatWhen(scope.row.create_time) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="Who" min-width="150">
+        <el-table-column label="Person" min-width="150">
           <template #default="scope">{{ scope.row.actor_label }}</template>
         </el-table-column>
-        <el-table-column label="What happened" min-width="300">
+        <el-table-column label="Activity" min-width="300">
           <template #default="scope">{{ scope.row.summary }}</template>
         </el-table-column>
         <el-table-column label="Type" min-width="110">
@@ -129,6 +129,15 @@ function resetFilters() {
 function changePage(next) {
   page.value = next
   load()
+}
+
+function formatWhen(value) {
+  if (!value) return '—'
+  const date = new Date(String(value).replace(' ', 'T') + 'Z')
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('en-KE', {
+    day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(date)
 }
 
 onMounted(load)
