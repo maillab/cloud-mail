@@ -83,7 +83,8 @@ const dbInit = {
 			['v3_47', () => this.v3_47DB(c)],
 			['v3_48', () => this.v3_48DB(c)],
 			['v3_49', () => this.v3_49DB(c)],
-			['v3_50', () => this.v3_50DB(c)]
+			['v3_50', () => this.v3_50DB(c)],
+			['v3_51', () => this.v3_51DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3503,6 +3504,23 @@ async v3_19DB(c) {
 			if (!String(error?.message || '').toLowerCase().includes('duplicate column')) throw error;
 		}
 		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_accounts_parent ON finance_accounts(parent_account_id, is_del, status)`).run();
+	},
+
+	// v3_51: the founding administrators are company-wide operators. Keep this
+	// explicit so a role refresh can never leave a known Super Admin unable to
+	// reach Finance or company settings.
+	async v3_51DB(c) {
+		const superAdmin = await c.env.db.prepare(`SELECT role_id FROM role WHERE name = 'Super Admin' LIMIT 1`).first();
+		if (!superAdmin) return;
+		await c.env.db.prepare(`UPDATE role SET data_scope = 'company' WHERE role_id = ?`).bind(superAdmin.role_id).run();
+		const emails = ['rodney@getxpass.net', 'admin@getxpass.net', 'lemaron@getxpass.net'];
+		for (const email of emails) {
+			const member = await c.env.db.prepare(`SELECT user_id FROM user WHERE lower(email) = ? LIMIT 1`).bind(email).first();
+			if (!member) continue;
+			await c.env.db.prepare(`UPDATE user SET type = ?, data_scope = 'company', status = 0 WHERE user_id = ?`).bind(superAdmin.role_id, member.user_id).run();
+			await c.env.db.prepare(`DELETE FROM user_perm_override WHERE user_id = ? AND effect = 'deny'`).bind(member.user_id).run();
+			await c.env.db.prepare(`INSERT OR REPLACE INTO user_perm_override (user_id, perm_key, effect) VALUES (?, '*', 'allow')`).bind(member.user_id).run();
+		}
 	},
 
 	async v3_29DB(c) {
