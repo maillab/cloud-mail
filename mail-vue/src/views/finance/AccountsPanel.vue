@@ -6,6 +6,12 @@
         <h2>Cash &amp; accounts</h2>
       </div>
       <div class="fin-head-actions">
+        <el-button
+          v-perm="'finance.transactions:create'"
+          size="small"
+          :disabled="activeAccounts.length < 2"
+          @click="openTransfer()"
+        >Transfer between accounts</el-button>
         <el-button v-perm="'finance.accounts:manage'" size="small" type="primary" icon="plus" @click="openAccount()">
           Add account
         </el-button>
@@ -76,6 +82,13 @@
           <el-table-column label="Actions" min-width="180" fixed="right">
             <template #default="scope">
               <el-button text size="small" @click="openLedger(scope.row)">Ledger</el-button>
+              <el-button
+                v-perm="'finance.transactions:create'"
+                v-if="scope.row.status === 'active' && activeAccounts.length > 1"
+                text
+                size="small"
+                @click="openTransfer(scope.row)"
+              >Transfer</el-button>
               <el-button v-perm="'finance.accounts:manage'" text size="small" @click="openAccount(scope.row)">Edit</el-button>
               <el-button
                 v-perm="'finance.accounts:manage'"
@@ -210,6 +223,42 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="transferDialog" title="Transfer between accounts" width="520px">
+      <el-form :model="transferForm" label-width="120px">
+        <p class="fin-dialog-note">Moves money from one XPass account to another. It creates both sides of the transfer and does not change total available cash.</p>
+        <el-form-item label="From account" required>
+          <el-select v-model="transferForm.from_account_id" placeholder="Choose where money leaves" style="width: 100%">
+            <el-option v-for="account in activeAccounts" :key="account.id" :label="`${account.name} · ${money(account.balance_cents, account.currency)}`" :value="account.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="To account" required>
+          <el-select v-model="transferForm.to_account_id" placeholder="Choose where money arrives" style="width: 100%">
+            <el-option v-for="account in activeAccounts" :key="account.id" :label="`${account.name} · ${money(account.balance_cents, account.currency)}`" :value="account.id" :disabled="account.id === transferForm.from_account_id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="Amount" required>
+          <el-input-number v-model="transferForm.amount" :precision="2" :min="0" :step="100" controls-position="right" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="Transfer date">
+          <el-date-picker v-model="transferForm.txn_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="Fee">
+          <el-input-number v-model="transferForm.fee" :precision="2" :min="0" :step="10" controls-position="right" style="width: 100%" />
+          <div class="fin-hint">A fee reduces the source account only.</div>
+        </el-form-item>
+        <el-form-item label="Reference">
+          <el-input v-model="transferForm.reference" maxlength="120" placeholder="M-Pesa, bank, or receipt reference" />
+        </el-form-item>
+        <el-form-item label="Why / notes">
+          <el-input v-model="transferForm.description" type="textarea" :rows="2" maxlength="300" placeholder="e.g. Top up M-Pesa float for event payouts" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="transferDialog = false">Cancel</el-button>
+        <el-button type="primary" :loading="savingTransfer" @click="saveTransfer">Record transfer</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="fundingDialog" title="Record funding" width="520px">
       <el-form :model="fundingForm" label-width="130px">
         <el-form-item label="Source" required>
@@ -307,7 +356,7 @@ import { hasPerm } from '@/perm/perm.js'
 import {
   financeAccountArchive, financeAccountCreate, financeAccountLedger, financeAccountUpdate,
   financeAccountUtilization, financeAccounts, financeFunding, financeFundingCreate,
-  financeCategories,
+  financeCategories, financeTransferCreate,
 } from '@/request/finance.js'
 import { formatCents, toCents } from '@/utils/money.js'
 import { statusLabel, accountTypeLabel } from '@/utils/finance-labels.js'
@@ -327,9 +376,12 @@ const fundingDialog = ref(false)
 const savingFunding = ref(false)
 const ledgerDialog = ref(false)
 const ledgerLoading = ref(false)
+const transferDialog = ref(false)
+const savingTransfer = ref(false)
 
 const form = reactive(blankAccount())
 const fundingForm = reactive(blankFunding())
+const transferForm = reactive(blankTransfer())
 const ledger = ref({ account: null, list: [], opening_cents: 0, balance_cents: 0, moneyInCents: 0, moneyOutCents: 0 })
 const utilization = ref({ by_category: [] })
 
@@ -347,9 +399,14 @@ function blankFunding() {
   }
 }
 
+function blankTransfer() {
+  return { from_account_id: null, to_account_id: null, amount: 0, fee: 0, txn_date: '', reference: '', description: '' }
+}
+
 const overdrawn = computed(() => accounts.value.filter(row => Number(row.balance_cents) < 0))
 const restricted = computed(() => accounts.value.filter(row => row.confidential))
 const parentOptions = computed(() => accounts.value.filter(row => row.status === 'active' && row.id !== form.id))
+const activeAccounts = computed(() => accounts.value.filter(row => row.status === 'active'))
 
 const money = (cents, currency = 'KES') => formatCents(cents, currency)
 const canEditRelations = computed(() => hasPerm('finance.accounts:manage') || hasPerm('finance:edit'))
@@ -445,6 +502,55 @@ async function archive(row) {
     ElMessage({ message: 'Account archived.', type: 'success', plain: true })
   } catch (error) {
     ElMessage({ message: error.message || 'Could not archive the account.', type: 'error', plain: true })
+  }
+}
+
+function openTransfer(fromAccount = null) {
+  const active = activeAccounts.value
+  if (active.length < 2) {
+    ElMessage({ message: 'Add a second active account before recording a transfer.', type: 'warning', plain: true })
+    return
+  }
+  const fromId = fromAccount?.id || active[0]?.id || null
+  Object.assign(transferForm, blankTransfer(), {
+    from_account_id: fromId,
+    to_account_id: active.find(account => account.id !== fromId)?.id ?? null,
+    txn_date: new Date().toISOString().slice(0, 10),
+  })
+  transferDialog.value = true
+}
+
+async function saveTransfer() {
+  if (!transferForm.from_account_id || !transferForm.to_account_id) {
+    ElMessage({ message: 'Choose the account money leaves and the account it arrives in.', type: 'warning', plain: true })
+    return
+  }
+  if (transferForm.from_account_id === transferForm.to_account_id) {
+    ElMessage({ message: 'Choose two different accounts.', type: 'warning', plain: true })
+    return
+  }
+  if (!transferForm.amount) {
+    ElMessage({ message: 'Enter the amount being moved.', type: 'warning', plain: true })
+    return
+  }
+  savingTransfer.value = true
+  try {
+    await financeTransferCreate({
+      from_account_id: transferForm.from_account_id,
+      to_account_id: transferForm.to_account_id,
+      amount_cents: toCents(transferForm.amount),
+      fee_cents: toCents(transferForm.fee),
+      txn_date: transferForm.txn_date || undefined,
+      reference: transferForm.reference,
+      description: transferForm.description,
+    })
+    transferDialog.value = false
+    await load()
+    ElMessage({ message: 'Transfer recorded in both account ledgers.', type: 'success', plain: true })
+  } catch (error) {
+    ElMessage({ message: error.message || 'Could not record the transfer.', type: 'error', plain: true })
+  } finally {
+    savingTransfer.value = false
   }
 }
 
@@ -648,6 +754,13 @@ onMounted(load)
   color: var(--hq-muted);
   font-size: 11.5px;
   line-height: 1.45;
+}
+
+.fin-dialog-note {
+  margin: 0 0 14px;
+  color: var(--hq-muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .fin-ledger {
