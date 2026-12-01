@@ -60,6 +60,8 @@ const DIRECTION_LABELS = {
 
 const ACCOUNT_TYPE_LABELS = {
   bank: 'Bank account',
+  main: 'Main XPass account',
+  operating: 'Operating account',
   cash: 'Cash',
   mobile_money: 'Mobile money',
   card: 'Card',

@@ -82,7 +82,8 @@ const dbInit = {
 			['v3_46', () => this.v3_46DB(c)],
 			['v3_47', () => this.v3_47DB(c)],
 			['v3_48', () => this.v3_48DB(c)],
-			['v3_49', () => this.v3_49DB(c)]
+			['v3_49', () => this.v3_49DB(c)],
+			['v3_50', () => this.v3_50DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3490,6 +3491,18 @@ async v3_19DB(c) {
 			if (!String(error?.message || '').toLowerCase().includes('duplicate column')) throw error;
 		}
 		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_accounts_funds_scope ON finance_accounts(is_del, status, funds_scope)`).run();
+	},
+
+	// v3_50: accounts can be shown as a simple XPass account structure. This
+	// is presentation and navigation only; it never moves money or changes a
+	// balance. The account creator remains an access fallback for older roles.
+	async v3_50DB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE finance_accounts ADD COLUMN parent_account_id INTEGER`).run();
+		} catch (error) {
+			if (!String(error?.message || '').toLowerCase().includes('duplicate column')) throw error;
+		}
+		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_finance_accounts_parent ON finance_accounts(parent_account_id, is_del, status)`).run();
 	},
 
 	async v3_29DB(c) {

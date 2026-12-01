@@ -35,6 +35,9 @@
           <h3>Accounts</h3>
           <span class="fin-card-note">Available cash is calculated from the account ledger</span>
         </div>
+        <p class="fin-start-note">
+          Start Finance from today. Add only money XPass actually has today as an opening balance; record a team member's out-of-pocket spend through <strong>Team payments</strong>, so it is tracked as money XPass may need to repay instead of company cash.
+        </p>
 
         <el-table v-if="accounts.length" :data="accounts" size="small" style="width: 100%">
           <el-table-column label="Account" min-width="200">
@@ -44,6 +47,9 @@
             </template>
           </el-table-column>
           <el-table-column prop="account_type" label="Account type" min-width="130" />
+          <el-table-column label="Part of" min-width="150">
+            <template #default="scope">{{ scope.row.parent_account_name || 'Main account' }}</template>
+          </el-table-column>
           <el-table-column label="Funds" min-width="150">
             <template #default="scope">
               {{ scope.row.funds_scope === 'held' ? 'Held for organizer' : 'XPass funds' }}
@@ -126,12 +132,24 @@
     <el-dialog v-model="accountDialog" :title="form.id ? 'Edit account' : 'Add account'" width="520px">
       <el-form :model="form" label-width="130px">
         <el-form-item label="Name" required>
-          <el-input v-model="form.name" maxlength="120" placeholder="e.g. Equity Bank KES" />
+          <el-input v-model="form.name" maxlength="120" placeholder="e.g. XPass Operating Account" />
         </el-form-item>
         <el-form-item label="Type">
           <el-select v-model="form.account_type" style="width: 100%" filterable allow-create>
             <el-option v-for="type in accountTypes" :key="type" :label="accountTypeLabel(type)" :value="type" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="Account level">
+          <el-select v-model="form.parent_account_id" clearable placeholder="Main XPass account" style="width: 100%">
+            <el-option label="Main XPass account" :value="null" />
+            <el-option
+              v-for="account in parentOptions"
+              :key="account.id"
+              :label="account.name"
+              :value="account.id"
+            />
+          </el-select>
+          <div class="fin-hint">Use this only for a sub-account, such as M-Pesa float, petty cash, or a reserve under the main XPass account.</div>
         </el-form-item>
         <el-form-item label="Currency">
           <el-input v-model="form.currency" maxlength="8" placeholder="KES" />
@@ -145,9 +163,7 @@
             controls-position="right"
             style="width: 100%"
           />
-          <div class="fin-hint">
-            This is the balance when the account was first added. Later changes belong in the ledger.
-          </div>
+          <div class="fin-hint">Use the money physically available on the day you start tracking. Do not recreate past spending here.</div>
         </el-form-item>
         <el-form-item v-if="form.id" label="Change reason">
           <el-input
@@ -171,22 +187,6 @@
         </el-form-item>
         <el-collapse class="fin-form-optional">
           <el-collapse-item title="Optional controls" name="controls">
-        <el-form-item label="Account owner">
-          <el-select
-            v-model="form.owner_id"
-            clearable
-            filterable
-            placeholder="Who is responsible for this account"
-            style="width: 100%"
-          >
-            <el-option
-              v-for="member in members"
-              :key="member.user_id"
-              :label="member.display_name || member.email || member.username"
-              :value="member.user_id"
-            />
-          </el-select>
-        </el-form-item>
         <el-form-item label="Use of funds">
           <el-input v-model="form.restrictions" type="textarea" :rows="2" maxlength="500" placeholder="What this money is reserved for, if anything" />
         </el-form-item>
@@ -306,7 +306,7 @@ import LinkedRecords from '@/components/finance/LinkedRecords.vue'
 import { hasPerm } from '@/perm/perm.js'
 import {
   financeAccountArchive, financeAccountCreate, financeAccountLedger, financeAccountUpdate,
-  financeAccountUtilization, financeAccounts, financeFunding, financeFundingCreate, financeMembers,
+  financeAccountUtilization, financeAccounts, financeFunding, financeFundingCreate,
   financeCategories,
 } from '@/request/finance.js'
 import { formatCents, toCents } from '@/utils/money.js'
@@ -319,7 +319,6 @@ const loading = ref(false)
 const accounts = ref([])
 const totalBalance = ref(0)
 const funding = ref([])
-const members = ref([])
 const accountTypes = ref([])
 
 const accountDialog = ref(false)
@@ -337,7 +336,7 @@ const utilization = ref({ by_category: [] })
 function blankAccount() {
   return {
     id: null, name: '', account_type: 'Bank', currency: 'KES', opening: 0, opening_reason: '', opened_on: '',
-    funds_scope: 'company', restrictions: '', description: '', confidential: false, owner_id: null,
+    funds_scope: 'company', restrictions: '', description: '', confidential: false, parent_account_id: null,
   }
 }
 
@@ -350,6 +349,7 @@ function blankFunding() {
 
 const overdrawn = computed(() => accounts.value.filter(row => Number(row.balance_cents) < 0))
 const restricted = computed(() => accounts.value.filter(row => row.confidential))
+const parentOptions = computed(() => accounts.value.filter(row => row.status === 'active' && row.id !== form.id))
 
 const money = (cents, currency = 'KES') => formatCents(cents, currency)
 const canEditRelations = computed(() => hasPerm('finance.accounts:manage') || hasPerm('finance:edit'))
@@ -358,17 +358,16 @@ const signed = (cents, currency = 'KES') => (Number(cents) > 0 ? `+${formatCents
 async function load() {
   loading.value = true
   try {
-    const [list, funds, memberList, accountTypeList] = await Promise.all([
-      financeAccounts(), financeFunding(), financeMembers().catch(() => ({ list: [] })),
+    const [list, funds, accountTypeList] = await Promise.all([
+      financeAccounts(), financeFunding(),
       financeCategories('account_type').catch(() => []),
     ])
     accounts.value = list.list || []
     totalBalance.value = list.totalBalanceCents ?? 0
     funding.value = funds.list || []
-    members.value = memberList.list || []
     // Config-driven types; fall back to the built-in codes if config is empty.
     const configured = (accountTypeList || []).map(row => row.name)
-    accountTypes.value = configured.length ? configured : ['bank', 'cash', 'mobile', 'petty', 'other']
+    accountTypes.value = configured.length ? configured : ['bank', 'mobile_money', 'cash', 'petty_cash', 'savings']
   } catch (error) {
     ElMessage({ message: error.message || 'Could not load accounts.', type: 'error', plain: true })
   } finally {
@@ -391,7 +390,7 @@ function openAccount(row = null) {
       restrictions: row.restrictions || '',
       description: row.description || '',
       confidential: Boolean(row.confidential),
-      owner_id: row.owner_id || null,
+      parent_account_id: row.parent_account_id || null,
     })
   }
   accountDialog.value = true
@@ -416,7 +415,7 @@ async function saveAccount() {
       restrictions: form.restrictions,
       description: form.description,
       confidential: form.confidential,
-      owner_id: form.owner_id || undefined,
+      parent_account_id: form.parent_account_id || null,
     }
     const currentOpening = Number((accounts.value.find(row => row.id === form.id)?.opening_cents || 0) / 100)
     if (form.id && Number(form.opening) !== currentOpening && !payload.opening_reason) {
@@ -577,6 +576,14 @@ onMounted(load)
 .fin-card-note {
   color: var(--hq-muted);
   font-size: 11.5px;
+}
+
+.fin-start-note {
+  margin: 0 0 14px;
+  max-width: 860px;
+  color: var(--hq-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 
 .fin-card-tools {

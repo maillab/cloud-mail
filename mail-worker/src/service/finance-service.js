@@ -151,6 +151,7 @@ export async function audit(c, entry) {
 
 const ACCOUNT_SELECT = `
 	SELECT a.*,
+	       parent.name AS parent_account_name,
 	       a.opening_cents + COALESCE((
 	           SELECT SUM(CASE WHEN t.direction = 'in'
 	                        THEN t.amount_cents
@@ -159,6 +160,7 @@ const ACCOUNT_SELECT = `
 	           WHERE t.account_id = a.id AND t.status = 'posted' AND t.is_del = 0
 	       ), 0) AS computed_balance_cents
 	FROM finance_accounts a
+	LEFT JOIN finance_accounts parent ON parent.id = a.parent_account_id AND parent.is_del = 0
 `;
 
 function withBalance(row) {
@@ -231,15 +233,17 @@ export async function createAccount(c, userId, body = {}) {
 	if (!name) throw new BizError('Account name is required.', 400);
 	const currency = text(body.currency, 8).toUpperCase() || 'KES';
 	const opening = cents(body.opening_cents ?? body.opening_balance ?? 0);
+	const parentAccountId = intOrNull(body.parent_account_id);
+	if (parentAccountId) await assertAccountUsable(c, userId, keys, parentAccountId);
 	const { meta } = await db(c).prepare(`
 		INSERT INTO finance_accounts
 			(user_id, name, account_type, currency, opening_cents, balance_cents, status, funds_scope,
-			 owner_id, description, source, restrictions, opened_on, sort, confidential, create_time, update_time)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			 owner_id, parent_account_id, description, source, restrictions, opened_on, sort, confidential, create_time, update_time)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 	`).bind(
 		userId, name, text(body.account_type, 40) || 'bank', currency, opening, opening,
 		body.status === 'archived' ? 'archived' : 'active', fundsScope(body.funds_scope),
-		intOrNull(body.owner_id) ?? userId,
+		intOrNull(body.owner_id) ?? userId, parentAccountId,
 		text(body.description, 500), text(body.source, 120), text(body.restrictions, 500),
 		body.opened_on || today(), Number(body.sort) || 0,
 		body.confidential ? 1 : 0,
@@ -264,6 +268,12 @@ export async function updateAccount(c, userId, accountId, body = {}) {
 	assign('status', body.status !== undefined ? text(body.status, 20) : undefined);
 	assign('funds_scope', body.funds_scope !== undefined ? fundsScope(body.funds_scope) : undefined);
 	assign('owner_id', body.owner_id !== undefined ? intOrNull(body.owner_id) : undefined);
+	if (body.parent_account_id !== undefined) {
+		const parentAccountId = intOrNull(body.parent_account_id);
+		if (parentAccountId === Number(accountId)) throw new BizError('An account cannot sit under itself.', 400);
+		if (parentAccountId) await assertAccountUsable(c, userId, keys, parentAccountId);
+		assign('parent_account_id', parentAccountId);
+	}
 	assign('description', body.description !== undefined ? text(body.description, 500) : undefined);
 	assign('source', body.source !== undefined ? text(body.source, 120) : undefined);
 	assign('restrictions', body.restrictions !== undefined ? text(body.restrictions, 500) : undefined);
