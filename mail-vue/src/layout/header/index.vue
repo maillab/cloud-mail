@@ -40,6 +40,43 @@
     />
     <div class="toolbar">
       <el-dropdown
+        trigger="click"
+        :teleported="false"
+        popper-class="detail-dropdown"
+        @command="uiStore.setMode($event)"
+      >
+        <button class="theme-toggle" type="button" :aria-label="$t('themeStyle')">
+          <svg v-if="uiStore.dark" viewBox="0 0 24 24" width="18" height="18" fill="none"
+               stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"/>
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+          </svg>
+          <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="none"
+               stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="light">
+              <span class="theme-option" :class="{ 'is-active': uiStore.mode === 'light' }">
+                <span class="theme-option-dot"/>{{ $t('lightTheme') }}
+              </span>
+            </el-dropdown-item>
+            <el-dropdown-item command="dark">
+              <span class="theme-option" :class="{ 'is-active': uiStore.mode === 'dark' }">
+                <span class="theme-option-dot"/>{{ $t('darkTheme') }}
+              </span>
+            </el-dropdown-item>
+            <el-dropdown-item command="system">
+              <span class="theme-option" :class="{ 'is-active': uiStore.mode === 'system' }">
+                <span class="theme-option-dot"/>{{ $t('followSystem') }}
+              </span>
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <el-dropdown
         ref="userDropdownRef"
         trigger="click"
         :teleported="false"
@@ -528,6 +565,44 @@ onBeforeUnmount(() => {
     }
   }
 
+}
+
+.theme-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--el-text-color-primary);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--base-fill);
+  }
+}
+
+.theme-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+
+  .theme-option-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--el-color-primary);
+    opacity: 0;
+    transform: scale(0.5);
+    transition: opacity 150ms, transform 150ms;
+  }
+
+  &.is-active .theme-option-dot {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .el-tooltip__trigger:first-child:focus-visible {
