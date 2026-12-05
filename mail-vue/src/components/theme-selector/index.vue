@@ -1,26 +1,63 @@
 <template>
-  <div class="theme-options" role="radiogroup" :aria-label="t('themeStyle')">
-    <label
-      v-for="option in themeOptions"
-      :key="option.label"
-      class="theme-card"
-      :class="{ 'is-selected': uiStore.dark === option.dark }"
-    >
-      <span class="theme-preview" :class="{ 'preview-dark': option.dark }" aria-hidden="true">
-        <span class="preview-sidebar"><i/><i/><i/></span>
-        <span class="preview-main"><i/><i/><i/></span>
-      </span>
-      <span class="theme-caption">
-        <span>{{ t(option.label) }}</span>
-        <input
-          type="radio"
-          :name="groupName"
-          :value="option.dark"
-          :checked="uiStore.dark === option.dark"
-          @change="changeDark(option.dark)"
+  <div class="theme-settings">
+    <div class="mode-options" role="radiogroup" :aria-label="t('themeMode')">
+      <label
+        v-for="option in modeOptions"
+        :key="option.value"
+        class="mode-card"
+        :class="{ 'is-selected': uiStore.mode === option.value }"
+      >
+        <span class="mode-preview" :class="'preview-' + option.value" aria-hidden="true">
+          <span class="preview-sidebar"><i/><i/><i/></span>
+          <span class="preview-main"><i/><i/><i/></span>
+        </span>
+        <span class="mode-caption">
+          <span>{{ t(option.label) }}</span>
+          <input
+            type="radio"
+            :name="modeGroup"
+            :value="option.value"
+            :checked="uiStore.mode === option.value"
+            @change="uiStore.setMode(option.value)"
+          >
+        </span>
+      </label>
+    </div>
+
+    <div v-for="group in colorGroups" :key="group.mode" class="color-group">
+      <div class="color-title">{{ t(group.label) }}</div>
+      <div class="swatches" role="radiogroup" :aria-label="t(group.label)">
+        <button
+          v-for="preset in themePresets"
+          :key="preset.id"
+          type="button"
+          role="radio"
+          class="swatch-item"
+          :class="{ 'is-selected': currentTheme(group.mode) === preset.id }"
+          :aria-checked="currentTheme(group.mode) === preset.id"
+          :aria-label="t(preset.label)"
+          @click="uiStore.setTheme(group.mode, preset.id)"
         >
-      </span>
-    </label>
+          <span
+            class="swatch-dot"
+            :style="{ background: group.mode === 'dark' ? preset.dark : preset.light }"
+          />
+          <span class="swatch-label">{{ t(preset.label) }}</span>
+        </button>
+        <span
+          class="swatch-item swatch-custom"
+          :class="{ 'is-selected': currentTheme(group.mode) === CUSTOM_THEME_ID }"
+        >
+          <el-color-picker
+            :model-value="currentCustom(group.mode)"
+            :predefine="predefineColors"
+            size="small"
+            @change="color => uiStore.setCustomColor(group.mode, color)"
+          />
+          <span class="swatch-label">{{ t('customTheme') }}</span>
+        </span>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -28,39 +65,50 @@
 import {useId} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {useUiStore} from '@/store/ui.js'
+import {CUSTOM_THEME_ID, themePresets} from '@/utils/theme.js'
 
 const {t} = useI18n()
 const uiStore = useUiStore()
-const groupName = useId()
-const themeOptions = [
-  {label: 'lightTheme', dark: false},
-  {label: 'darkTheme', dark: true},
+const modeGroup = useId()
+
+const modeOptions = [
+  {label: 'lightTheme', value: 'light'},
+  {label: 'darkTheme', value: 'dark'},
+  {label: 'followSystem', value: 'system'},
 ]
 
-function changeDark(nextIsDark) {
-  if (nextIsDark === uiStore.dark) return
+const colorGroups = [
+  {mode: 'light', label: 'lightModeTheme'},
+  {mode: 'dark', label: 'darkModeTheme'},
+]
 
-  const root = document.documentElement
-  root.classList.toggle('dark', nextIsDark)
-  const isMobile = !window.matchMedia("(pointer: fine) and (hover: hover)").matches
-  document.getElementById('theme-color-meta')?.setAttribute(
-    'content',
-    nextIsDark ? (isMobile ? '#141414' : '#000000') : (isMobile ? '#191A23' : '#F1F1F1')
-  )
-  uiStore.dark = nextIsDark
+const predefineColors = themePresets.flatMap(preset => [preset.light, preset.dark])
+
+function currentTheme(themeMode) {
+  return themeMode === 'dark' ? uiStore.darkTheme : uiStore.lightTheme
+}
+
+function currentCustom(themeMode) {
+  return themeMode === 'dark' ? uiStore.customDarkColor : uiStore.customLightColor
 }
 </script>
 
 <style scoped lang="scss">
-.theme-options {
+.theme-settings {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 180px));
-  gap: 16px;
+  gap: 28px;
   width: 100%;
-  max-width: 376px;
 }
 
-.theme-card {
+.mode-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+  max-width: 480px;
+}
+
+.mode-card {
   min-width: 0;
   padding: 8px;
   border: 1px solid var(--el-border-color);
@@ -82,7 +130,7 @@ function changeDark(nextIsDark) {
   }
 }
 
-.theme-preview {
+.mode-preview {
   display: flex;
   aspect-ratio: 1.6;
   overflow: hidden;
@@ -138,23 +186,106 @@ function changeDark(nextIsDark) {
       }
     }
   }
+
+  &.preview-system {
+    background: linear-gradient(135deg, #ffffff 0 50%, #202124 50% 100%);
+    border-color: #aeb1b8;
+
+    .preview-sidebar {
+      background: linear-gradient(135deg, #f0f1f3 0 50%, #303236 50% 100%);
+    }
+  }
 }
 
-.theme-caption {
+.mode-caption {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  min-height: 32px;
+  gap: 6px;
+  min-height: 30px;
   padding-top: 4px;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--el-text-color-primary);
+
+  span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 
   input {
     flex-shrink: 0;
     margin: 0;
     accent-color: var(--el-color-primary);
     cursor: pointer;
+  }
+}
+
+.color-group {
+  display: grid;
+  gap: 12px;
+}
+
+.color-title {
+  font-size: 14px;
+  font-weight: bold;
+  color: var(--el-text-color-primary);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.swatch-item {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  &.is-selected {
+    .swatch-dot,
+    :deep(.el-color-picker__trigger) {
+      box-shadow: 0 0 0 2px var(--el-bg-color), 0 0 0 4px var(--el-color-primary);
+    }
+
+    .swatch-label {
+      color: var(--el-color-primary);
+      font-weight: bold;
+    }
+  }
+}
+
+.swatch-dot {
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 50%;
+}
+
+.swatch-custom {
+  :deep(.el-color-picker__trigger) {
+    width: 28px;
+    height: 28px;
+    padding: 2px;
+    border-radius: 50%;
+  }
+
+  :deep(.el-color-picker__color) {
+    border-radius: 50%;
   }
 }
 </style>

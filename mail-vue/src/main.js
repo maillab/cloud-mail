@@ -8,8 +8,22 @@ import piniaPersistedState from 'pinia-plugin-persistedstate';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 import 'nprogress/nprogress.css';
 import perm from "@/perm/perm.js";
-const pinia = createPinia().use(piniaPersistedState)
 import i18n from "@/i18n/index.js";
+const pinia = createPinia().use(piniaPersistedState)
+
+const legacyUi = localStorage.getItem('ui')
+if (legacyUi) {
+  try {
+    const uiState = JSON.parse(legacyUi)
+    if (uiState.mode === undefined && 'dark' in uiState) {
+      uiState.mode = uiState.dark ? 'dark' : 'light'
+      delete uiState.dark
+      localStorage.setItem('ui', JSON.stringify(uiState))
+    }
+  } catch (e) {
+    localStorage.removeItem('ui')
+  }
+}
 const app = createApp(App).use(pinia)
 await init()
 app.use(router).use(i18n).directive('perm',perm)
