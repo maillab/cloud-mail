@@ -2,6 +2,7 @@ import BizError from '../error/biz-error';
 import accountService from './account-service';
 import orm from '../entity/orm';
 import user from '../entity/user';
+import account from '../entity/account';
 import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { emailConst, isDel, roleConst, settingConst, userConst } from '../const/entity-const';
 import kvConst from '../const/kv-const';
@@ -350,18 +351,37 @@ const userService = {
 
 		const role = await roleService.selectDefaultRole(c);
 		const { salt, hash } = await cryptoUtils.hashPassword(password);
-		const userId = await userService.insert(c, {
-			email,
-			password: hash,
-			salt,
-			type: role?.roleId || 1
-		});
-		await userService.updateUserInfo(c, userId, true);
-		await accountService.insert(c, {
-			userId,
-			email,
-			name: emailUtils.getName(email)
-		});
+		const ip = c.req ? reqUtils.getIp(c) : 'Unknown';
+		const { os, browser, device } = c.req ? reqUtils.getUserAgent(c) : { os: '', browser: '', device: 'Desktop' };
+		const db = orm(c);
+
+		// 并发初始化时，只有实际创建管理员的请求会同时创建邮箱。
+		await db.batch([
+			db.insert(user).values({
+				email,
+				type: role?.roleId || 1,
+				password: hash,
+				salt,
+				activeTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
+				createIp: ip,
+				activeIp: ip,
+				os,
+				browser,
+				device
+			}).onConflictDoNothing(),
+			db.insert(account).select(db.select({
+				accountId: sql`NULL`,
+				email: sql`${email}`,
+				name: sql`${emailUtils.getName(email)}`,
+				status: sql`${account.status.default}`,
+				latestEmailTime: sql`NULL`,
+				createTime: account.createTime.default,
+				userId: sql`last_insert_rowid()`,
+				allReceive: sql`${account.allReceive.default}`,
+				sort: sql`${account.sort.default}`,
+				isDel: sql`${account.isDel.default}`
+			}).from(sql`(SELECT 1)`).where(sql`changes() = 1`))
+		]);
 	},
 
 	async add(c, params) {
