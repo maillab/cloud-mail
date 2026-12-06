@@ -15,6 +15,7 @@ import attService from './att-service';
 import userService from './user-service';
 import proxyService from './proxy-service';
 import publicTokenUtils from '../utils/public-token';
+import KvConst from '../const/kv-const';
 
 function createPublicToken() {
 	const bytes = new Uint8Array(32);
@@ -98,7 +99,7 @@ const publicService = {
 		}
 
 		const rows = await query.limit(size).offset(num);
-		// 公开邮件列表也把外链图改成 /proxy?url=。
+		// 公开邮件列表没有前端改写，正文外链图仍由服务端改成带签名的 /proxy 地址。
 		await proxyService.rewriteList(c, rows);
 		await attService.addEmailDownloadUrls(c, rows);
 		return rows;
