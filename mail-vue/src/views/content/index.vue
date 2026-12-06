@@ -93,7 +93,9 @@ import {useAccountStore} from "@/store/account.js";
 import {formatDetailDate} from "@/utils/day.js";
 import {starAdd, starCancel} from "@/request/star.js";
 import {getExtName, formatBytes} from "@/utils/file-utils.js";
+import {toOssDomain} from "@/utils/convert.js";
 import {getIconByName} from "@/utils/icon-utils.js";
+import {useSettingStore} from "@/store/setting.js";
 import {allEmailDelete} from "@/request/all-email.js";
 import {useUiStore} from "@/store/ui.js";
 import {useI18n} from "vue-i18n";
@@ -101,6 +103,7 @@ import {EmailUnreadEnum} from "@/enums/email-enum.js";
 const { t } = useI18n()
 
 const uiStore = useUiStore();
+const settingStore = useSettingStore();
 const accountStore = useAccountStore();
 const emailStore = useEmailStore();
 const router = useRouter()
@@ -238,7 +241,8 @@ function toMessage(message) {
 
 function formatImage(content) {
   content = content || '';
-  return content.replace(/{{domain}}/g, '/oss/');
+  const domain = settingStore.settings.r2Domain;
+  return content.replace(/{{domain}}/g, toOssDomain(domain) + '/');
 }
 
 function showImage(att) {

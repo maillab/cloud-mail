@@ -180,7 +180,7 @@ const emailService = {
 	},
 
 	toListText(item) {
-		const raw = emailUtils.formatText(item.text) || emailUtils.htmlToText(item.content);
+		const raw = emailUtils.formatText(item.text) || emailUtils.htmlToListText(item.content);
 		return raw.replace(/\s+/g, ' ').trim().slice(0, EMAIL_LIST_TEXT_LEN);
 	},
 
@@ -1375,9 +1375,17 @@ const emailService = {
 	},
 
 	async emailAddAtt(c, list) {
-		// 完整邮件查询：给附件后，把正文外链图改成 /proxy?url=。
-		await proxyService.rewriteList(c, list);
-		await attService.addEmailDownloadUrls(c, list);
+		// 上游优化：一次查询取回全部附件，避免逐封查库。
+		const emailIds = list.map(item => item.emailId);
+
+		let attList = [];
+		if (emailIds.length > 0) {
+			attList = await attService.selectByEmailIds(c, emailIds);
+		}
+
+		// 复用已查到的附件，不再二次查库：生成附件下载地址、过滤出可下载附件、改写正文里的内联附件地址。
+		// 正文外链图不再服务端解析 HTML，改由前端 proxyEmailImages 改写。
+		await attService.addEmailDownloadUrls(c, list, attList);
 	},
 
 	async restoreByUserId(c, userId) {

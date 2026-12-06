@@ -8,7 +8,6 @@ import { emailListColumns, emailBriefColumns } from '../lib/email-list-columns';
 import { isDel } from '../const/entity-const';
 import attService from "./att-service";
 import { t } from '../i18n/i18n'
-import proxyService from './proxy-service';
 const starService = {
 
 	async add(c, params, userId) {
@@ -67,16 +66,15 @@ const starService = {
 			if (full) {
 				const emailIds = list.map(item => item.emailId);
 				const attsList = await attService.selectByEmailIds(c, emailIds);
-				// 星标完整查询同样走图片代理改写。
-				await proxyService.rewriteList(c, list);
+				// 附件下载地址与内联附件地址改写；正文外链图由前端 proxyEmailImages 改写，不再服务端解析 HTML。
 				await attService.addEmailDownloadUrls(c, list, attsList);
 			} else {
-			list.forEach(emailRow => {
-				emailRow.listText = emailService.toListText(emailRow);
-				delete emailRow.text;
-				delete emailRow.content;
-			});
-		}
+				list.forEach(emailRow => {
+					emailRow.listText = emailService.toListText(emailRow);
+					delete emailRow.text;
+					delete emailRow.content;
+				});
+			}
 
 		return { list };
 	},
