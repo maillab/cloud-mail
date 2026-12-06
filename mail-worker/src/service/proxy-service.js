@@ -25,6 +25,7 @@ const PROXY_IP_PLACEHOLDER = '192.0.2.1';
 const PROXY_LINK_TTL = 3600;
 const PROXY_MAX_REDIRECTS = 20;
 const PROXY_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const encoder = new TextEncoder();
 
 const proxyService = {
 
@@ -226,16 +227,14 @@ const proxyService = {
 
 	// ---------- 私有方法 ----------
 
-		svg = svg.replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g, '');
-		svg = svg.replace(/<(script|iframe|object|embed|foreignObject|audio|video|image|use|style|link|meta|animate|animateMotion|animateTransform|set|feImage)\b[^>]*>[\s\S]*?<\/\1\s*>|<(?:script|iframe|object|embed|foreignObject|audio|video|image|use|style|link|meta|animate|animateMotion|animateTransform|set|feImage)\b[^>]*\/?>/gi, '');
-		svg = svg.replace(/\s+(?:on[a-z0-9_:-]*|style|srcdoc|xml:base)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-		svg = svg.replace(/\s+((?:xlink:)?href)\s*=\s*("([^"]*)"|'([^']*)'|[^\s>]+)/gi, (attribute, name, quotedValue, doubleQuotedValue, singleQuotedValue) => {
-			const value = doubleQuotedValue ?? singleQuotedValue ?? quotedValue;
-			return value.startsWith('#') ? attribute : '';
-		});
-		svg = svg.replace(/\s+([^\s=/>]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (attribute, name) => {
-			return /url\s*\(/i.test(attribute) ? '' : attribute;
-		});
+	decodeSignature(sig) {
+		// 32 字节的 Base64URL 签名末字符只有高 4 位有效。
+		if (!sig || !/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(sig)) {
+			return null;
+		}
+		const base64 = sig.replaceAll('-', '+').replaceAll('_', '/') + '=';
+		return Uint8Array.from(atob(base64), ch => ch.charCodeAt(0));
+	},
 
 	async signingKey(env) {
 		if (typeof env.jwt_secret !== 'string' || encoder.encode(env.jwt_secret).byteLength < 32) {
@@ -248,7 +247,9 @@ const proxyService = {
 		return crypto.subtle.importKey('raw', key, algorithm, false, ['sign', 'verify']);
 	},
 
-	// ---------- 私有方法 ----------
+	signatureInput(url, exp) {
+		return encoder.encode(JSON.stringify([url, exp]));
+	},
 
 	// 生成的代理链接同时带 emailId 和签名：fetchImage 先验签，再按邮件正文校验 URL。
 	rewriter(key, emailId, r2Domain) {
