@@ -35,24 +35,6 @@
 |-----------------------------|-----------------------------|
 | ![](/doc/demo/en/demo2.jpg) | ![](/doc/demo/en/demo3.jpg) |
 
-## おすすめのプロジェクト
-
-<table>
-  <tr>
-    <td valign="middle">
-      <a href="https://github.com/pixtalelab/pixtale">
-        <img width="30" src="https://img.022335.xyz/logo.png" alt="Pixtale" align="middle">
-      </a>
-    </td>
-    <td valign="middle">
-      <a href="https://github.com/pixtalelab/pixtale">Pixtale</a>
-    </td>
-    <td valign="middle">
-      セルフホスト型のクラウドストレージ写真アルバムアプリ
-    </td>
-  </tr>
-</table>
-
 ## 機能
 
 - **💰 低コスト**: サーバー不要で、Cloudflare Workers にデプロイしてコストを抑えられます。
@@ -148,7 +130,3 @@ cloud-mail
 ## ライセンス
 
 このプロジェクトは [MIT](LICENSE) ライセンスの下で公開されています。
-
-## コミュニティ
-
-[Telegram](https://t.me/cloud_mail_tg)
