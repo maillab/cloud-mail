@@ -32,7 +32,7 @@ const telegramService = {
 
 			if (emailRow.content) {
 				// Telegram 网页预览：外链图改成 /proxy?url=，避免暴露打开者 IP。
-				const html = await proxyService.rewriteHtml(c, emailRow.content);
+				const html = await proxyService.rewriteHtml(c, emailRow.content, emailRow.emailId);
 				return emailHtmlTemplate(html || '')
 			} else {
 				return emailTextTemplate(emailRow.text || '')
