@@ -20,7 +20,7 @@
         </div>
         <div class="content">
           <div class="email-info">
-            <div>
+            <div class="address-meta">
               <div class="send">
                 <span class="mail-avatar" :class="'tone-' + senderTone">{{ senderInitial }}</span>
                 <div class="send-name" ref="sendNameRef" :class="{ 'is-wrapped': senderWrapped }">
@@ -36,6 +36,7 @@
                 </div>
               </div>
               <div class="receive"><span class="source">{{$t('recipient')}}</span><span class="receive-email">{{  formateReceive(email.recipient) }}</span></div>
+              <div class="receive" v-if="ccText"><span class="source">{{$t('cc')}}</span><span class="receive-email">{{ ccText }}</span></div>
               <div class="date">
                 <div>{{ formatDetailDate(email.createTime) }}</div>
               </div>
@@ -139,6 +140,8 @@ const sentViaEmail = computed(() => {
   if (!address || address.toLowerCase() === String(email.value.sendEmail || '').trim().toLowerCase()) return ''
   return address
 })
+
+const ccText = computed(() => formateReceive(email.value.cc))
 
 watch(() => accountStore.currentAccountId, () => {
   handleBack()

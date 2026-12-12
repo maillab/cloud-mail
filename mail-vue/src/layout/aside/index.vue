@@ -11,7 +11,7 @@
 
         <el-tooltip v-if="canSend" :disabled="!collapsed" :content="$t('compose')" placement="right">
           <button type="button" class="compose-btn" @click="openWrite">
-            <Icon icon="material-symbols:edit-outline-sharp" width="20" height="20"/>
+            <Icon icon="hugeicons:quill-write-01" width="20" height="20"/>
             <span class="compose-text">{{ $t('compose') }}</span>
           </button>
         </el-tooltip>

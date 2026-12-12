@@ -6,7 +6,7 @@
     </div>
     <div v-perm="'email:send'" class="writer-box" @click="openSend">
       <div class="writer">
-        <Icon icon="material-symbols:edit-outline-sharp" width="22" height="22"/>
+        <Icon icon="hugeicons:quill-write-01" width="22" height="22"/>
       </div>
     </div>
     <email-search
@@ -24,6 +24,12 @@
       class="header-search"
       @search="returnToList('send')"
       @reset="returnToList('send')"
+    />
+    <all-email-search
+      v-else-if="showAllMailSearch"
+      class="header-search"
+      @search="returnToList('all-email')"
+      @reset="returnToList('all-email')"
     />
     <div class="toolbar">
       <el-dropdown v-if="canManage" :teleported="false" trigger="click" placement="bottom-end"
@@ -129,6 +135,7 @@ import {useI18n} from "vue-i18n";
 import {setExtend} from "@/utils/day.js"
 import {useWriterStore} from "@/store/writer.js"
 import emailSearch from '@/components/email-search/index.vue'
+import allEmailSearch from '@/components/all-email-search/index.vue'
 import {useEmailStore} from '@/store/email.js'
 import {useSendStore} from '@/store/send.js'
 
@@ -146,13 +153,13 @@ const userCardVisible = ref(false)
 const outsidePointerEvents = ['mousedown', 'pointerup', 'mouseup', 'click', 'pointercancel']
 let blockOutsideClick = false
 const inboxSearchOptions = computed(() => [
-  {label: t('titleDesc'), type: 'subject'},
+  {label: t('subject'), type: 'subject'},
   {label: t('searchSummaryContent'), type: 'content'},
   {label: t('sender'), type: 'sender'},
   {label: t('searchSenderAddress'), type: 'senderAddress'},
 ])
 const sentSearchOptions = computed(() => [
-  {label: t('titleDesc'), type: 'subject'},
+  {label: t('subject'), type: 'subject'},
   {label: t('searchSummaryContent'), type: 'content'},
   {label: t('searchRecipientAddress'), type: 'recipientAddress'},
 ])
@@ -162,6 +169,9 @@ const showInboxSearch = computed(() =>
 )
 const showSentSearch = computed(() =>
   route.meta.name === 'send' || isMailboxDetail('sent')
+)
+const showAllMailSearch = computed(() =>
+  route.meta.name === 'all-email' || isMailboxDetail('all-mail')
 )
 
 function isMailboxDetail(mailbox) {
@@ -278,37 +288,8 @@ function openNotice() {
   uiStore.showNotice()
 }
 
-function openDark(e) {
-
-  const nextIsDark = !uiStore.dark
-  const root = document.documentElement
-
-  if (!document.startViewTransition) {
-    switchDark(nextIsDark, root);
-    return
-  }
-
-  const x = e.clientX
-  const y = e.clientY
-
-  const maxX = Math.max(x, window.innerWidth - x)
-  const maxY = Math.max(y, window.innerHeight - y)
-  const endRadius = Math.hypot(maxX, maxY)
-
-  // 标记切换目标，供 CSS 选择器使用
-  root.setAttribute('data-theme-to', nextIsDark ? 'dark' : 'light')
-  root.style.setProperty('--vt-x', `${x}px`)
-  root.style.setProperty('--vt-y', `${y}px`)
-  root.style.setProperty('--vt-end-radius', `${endRadius + 10}px`)
-
-  const transition = document.startViewTransition(() => {
-    switchDark(nextIsDark, root);
-  })
-
-  transition.finished.finally(() => {
-    // 清理标记
-    root.removeAttribute('data-theme-to')
-  })
+function openDark() {
+  switchDark(!uiStore.dark, document.documentElement)
 }
 
 function switchDark(nextIsDark, root) {
