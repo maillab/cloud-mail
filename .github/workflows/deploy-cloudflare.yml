@@ -162,7 +162,15 @@ jobs:
             echo "❌ KV_NAMESPACE_ID must identify an existing, human-verified namespace."
             exit 1
           fi
-          sed -i "s|\${KV_NAMESPACE_ID}|${KV_NAMESPACE_ID}|g" "$CONFIG_FILE"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+
+          config = Path("wrangler-action.toml")
+          content = config.read_text()
+          content = content.replace("${KV_NAMESPACE_ID}", os.environ["KV_NAMESPACE_ID"])
+          config.write_text(content)
+          PY
           echo "✅ Using the pre-verified KV namespace."
 
       - name: 🐬 Set up D1 database
@@ -173,7 +181,15 @@ jobs:
             echo "❌ D1_DATABASE_ID must identify an existing, human-verified database."
             exit 1
           fi
-          sed -i "s|\${D1_DATABASE_ID}|${D1_DATABASE_ID}|g" "$CONFIG_FILE"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+
+          config = Path("wrangler-action.toml")
+          content = config.read_text()
+          content = content.replace("${D1_DATABASE_ID}", os.environ["D1_DATABASE_ID"])
+          config.write_text(content)
+          PY
           echo "✅ Using the pre-verified D1 database."
 
       - name: 🚀 Start deployment
