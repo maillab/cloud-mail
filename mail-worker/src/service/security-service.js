@@ -43,21 +43,29 @@ const securityService = {
 		return c.env.jwt_secret;
 	},
 
+	// Keep the previous deployment key available during a deliberate JWT key
+	// rotation. Authenticator seeds already encrypted in D1 must remain
+	// readable while sessions and newly enrolled secrets use the current key.
+	secretKeys(c) {
+		return [...new Set([c.env.jwt_secret, c.env.jwt_secret_previous].filter(Boolean))];
+	},
+
 	async encrypt(c, plaintext) {
 		return encryptSecret(plaintext, this.secretKey(c));
 	},
 
 	async decrypt(c, payload) {
 		if (!payload) return null;
-		try {
-			return await decryptSecret(payload, this.secretKey(c));
-		} catch (error) {
-			// A value that cannot be decrypted was written under a different
-			// deployment key. Treat it as absent so the member is asked to
-			// enrol again rather than being locked out silently.
-			console.error('Failed to decrypt stored secret', error);
-			return null;
+		for (const key of this.secretKeys(c)) {
+			try {
+				return await decryptSecret(payload, key);
+			} catch {
+				// Try the previous key during rotation before declaring the
+				// authenticator unreadable.
+			}
 		}
+		console.error('Failed to decrypt stored secret');
+		return null;
 	},
 
 	// ---------------------------------------------------------------------
