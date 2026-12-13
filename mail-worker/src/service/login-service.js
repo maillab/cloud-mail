@@ -497,7 +497,19 @@ const loginService = {
 
 		const secret = await securityService.mfaSecret(c, userId);
 		if (!secret) {
-			throw new BizError('Your authenticator could not be read. Ask an administrator to reset it.');
+			// The password stage already verified the member before issuing this
+			// challenge. Recover the account into restricted onboarding instead of
+			// leaving it permanently locked behind an unreadable encrypted seed.
+			await securityService.resetUnreadableMfa(c, userId);
+			await this.clearMfaAttempts(c, userId);
+			await securityService.recordEvent(c, {
+				userId,
+				email: userRow.email,
+				kind: 'mfa',
+				outcome: 'recovery',
+				detail: 'Unreadable authenticator reset after password verification'
+			});
+			return this.issueSession(c, {...userRow, mfaEnabled: 0}, false);
 		}
 
 		let usedRecovery = false;
