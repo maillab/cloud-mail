@@ -44,7 +44,7 @@ let pullTimer = null
 
 onMounted(() => {
   emailStore.emailScroll = scroll;
-  // 收件箱实时：推送或重连后再拉 emailLatest，不按间隔轮询
+  // 收件匣實時：推送或重連後再拉 emailLatest，不按間隔輪詢
   inboxWs.start({
     isEnabled: () => isAutoRefreshEnabled(settingStore.settings.autoRefresh),
     onMessage: onWsMessage,
@@ -89,7 +89,7 @@ function jumpContent(email) {
   router.push({name: 'content', params: {mailbox: 'inbox'}})
 }
 
-// 推送到达：非「全部收取」时忽略其它账号的信。
+// 推送到達：非「全部收取」時忽略其它帳號的信。
 function onWsMessage(event) {
   const allReceive = accountStore.currentAccount.allReceive
   if (!allReceive && event?.accountId != null && Number(event.accountId) !== Number(accountStore.currentAccountId)) {
@@ -98,7 +98,7 @@ function onWsMessage(event) {
   schedulePullLatest()
 }
 
-// 短时间多条推送合并成一次补拉。
+// 短時間多條推送合併成一次補拉。
 function schedulePullLatest() {
   if (pullTimer) {
     window.clearTimeout(pullTimer)
@@ -109,7 +109,7 @@ function schedulePullLatest() {
   }, 150)
 }
 
-// 按当前列表最新 id 拉取之后的新邮件并插入。
+// 按當前清單最新 id 拉取之後的新郵件並插入。
 async function pullLatest() {
   const searchParams = emailStore.searchParams
   if (searchParams.text || searchParams.startDate || searchParams.endDate) {

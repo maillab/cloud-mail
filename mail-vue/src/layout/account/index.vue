@@ -231,7 +231,7 @@ window.onTurnstileError = (e) => {
     return
   }
   verifyErrorCount++
-  console.warn('人机验加载失败', e)
+  console.warn('人機驗載入失敗', e)
   setTimeout(() => {
     nextTick(() => {
       if (!turnstileId) {
@@ -487,7 +487,7 @@ function submit() {
             turnstileId = window.turnstile.render('.add-email-turnstile')
           } catch (e) {
             botJsError.value = true
-            console.log('人机验证js加载失败')
+            console.log('人機驗證js載入失敗')
             recoverTurnstile()
           }
         } else {

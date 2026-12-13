@@ -16,7 +16,7 @@ const HOST_CSS = `
     width: 100%;
     height: 100%;
     font-family: Inter, 'Helvetica Neue', Helvetica, 'PingFang SC',
-                'Hiragino Sans GB', 'Microsoft YaHei', '微软雅黑', Arial, sans-serif;
+                'Hiragino Sans GB', 'Microsoft YaHei', '微軟雅黑', Arial, sans-serif;
     font-size: 14px;
     line-height: 1.5;
     color: #13181D;
@@ -71,7 +71,7 @@ function updateContent() {
   content.className = 'shadow-content'
 
   const doc = new DOMParser().parseFromString(sanitizeEmailHtml(props.html) || '', 'text/html')
-  // 只取 CSSOM 解析后的声明。属性值里的标签不会再被当成 HTML。
+  // 只取 CSSOM 解析後的聲明。屬性值裡的標籤不會再被當成 HTML。
   if (doc.body?.style?.cssText) {
     content.style.cssText = doc.body.style.cssText
   }
@@ -124,7 +124,7 @@ watch(() => props.html, () => {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  font-family: Inter, "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑", Arial, sans-serif;
+  font-family: Inter, "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微軟雅黑", Arial, sans-serif;
 }
 
 .content-html {

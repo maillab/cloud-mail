@@ -419,7 +419,7 @@ watch(scrollbarRef, () => {
   updateHasScrollbar();
 })
 
-// 强制刷新 (itemHeight 更改后虚拟滚动列表不会自己更新)
+// 強制重新整理 (itemHeight 更改後虛擬滾動清單不會自己更新)
 watch(itemHeight, () => {
   keyCount.value ++
 })
@@ -449,7 +449,7 @@ watch(noLoading, (isNoLoading) => {
 })
 
 
-// 监听是否到达底部
+// 監聽是否到達底部
 watch(() => arrivedState.bottom, (isBottom) => {
   if (isBottom && !loading.value) {
     loadData();
@@ -774,7 +774,7 @@ function handleCheckAllChange(val) {
   isIndeterminate.value = false;
 }
 
-// 获取选中的邮件列表id
+// 獲取選中的郵件清單id
 function getSelectedMailsIds() {
   return emailList.filter(item => item.checked).map(item => item.emailId);
 }
@@ -1062,7 +1062,7 @@ function renderHighlight(value) {
   }
 
   @media (pointer: coarse) {
-    /* 触屏 */
+    /* 觸屏 */
     user-select: none;
   }
   &.all-email {

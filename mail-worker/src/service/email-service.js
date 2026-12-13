@@ -193,7 +193,7 @@ const emailService = {
 		return list;
 	},
 
-	// 时间范围先通过窄索引筛出 ID，避免逐行读取大字段之后的 create_time。
+	// 時間範圍先通過窄索引篩出 ID，避免逐行讀取大字段之後的 create_time。
 	createTimeCondition({ startDate, endDate, userId }) {
 		if (!startDate && !endDate) return null;
 		const parts = [];
@@ -203,8 +203,8 @@ const emailService = {
 		return sql`${email.emailId} IN (SELECT e.email_id FROM email AS e WHERE ${sql.join(parts, sql` AND `)})`;
 	},
 
-	// 两个地址分别扫描各自的索引；UNION 去重，避免同时命中时重复计数。
-	// 显式指定索引，避免 D1 为 UNION 合并排序而改用表扫描。
+	// 兩個地址分別掃描各自的索引；UNION 去重，避免同時命中時重複計數。
+	// 顯式指定索引，避免 D1 為 UNION 合併排序而改用表掃描。
 	emailAddressCondition(pattern) {
 		return sql`${email.emailId} IN (
 			SELECT e.email_id FROM email AS e INDEXED BY idx_email_to_email_nocase WHERE e.to_email COLLATE NOCASE LIKE ${pattern}
@@ -398,19 +398,19 @@ const emailService = {
 		return result;
 	},
 
-	// 发送入口：公共校验、参数准备、渠道选择和结果汇总。
+	// 寄出入口：公共校驗、參數準備、渠道選擇和結果彙總。
 	async send(c, params, userId) {
 		let {
-			accountId, //发送账号id
-			name, //发件人名字
-			sendType, //发件类型
-			emailId, //邮件id，如果是回复邮件会带
-			receiveEmail, //收件人邮箱
+			accountId, //寄出帳號id
+			name, //寄件人名字
+			sendType, //寄件類型
+			emailId, //郵件id，如果是回覆郵件會帶
+			receiveEmail, //收件人信箱
 			ccEmail, //抄送
 			bccEmail, //密送
-			text, //邮件纯文本
-			content, //邮件内容
-			subject, //邮件标题
+			text, //郵件純文字
+			content, //郵件內容
+			subject, //郵件標題
 			attachments = [] //附件
 		} = params;
 
@@ -423,11 +423,11 @@ const emailService = {
 
 		const { resendTokens, r2Domain, send, domainList } = await settingService.query(c);
 
-		// 引用正文里的 /proxy?url= 还原成原始外链再发。
+		// 引用內文裡的 /proxy?url= 還原成原始外鏈再發。
 		content = proxyService.restoreHtml(content);
 		let { imageDataList, html } = await attService.toImageUrlHtml(c, content);
 
-		//判断是否关闭发件功能
+		//判斷是否關閉寄件功能
 		if (send === settingConst.send.CLOSE) {
 			throw new BizError(t('disabledSend'), 403);
 		}
@@ -435,7 +435,7 @@ const emailService = {
 		const userRow = await userService.selectById(c, userId);
 		const roleRow = await roleService.selectById(c, userRow.type);
 
-		// 分开发送不带抄送和密送。
+		// 分開寄出不帶抄送和密送。
 		const separate = params.manyType === 'divide';
 		if (separate) {
 			ccEmail = [];
@@ -444,7 +444,7 @@ const emailService = {
 		const copyCount = ccEmail.length + bccEmail.length;
 		const quotaCount = receiveEmail.length + copyCount;
 
-		//判断接收方是不是全部为站内邮箱
+		//判斷接收方是不是全部為站內信箱
 		const allInternal = [...receiveEmail, ...ccEmail, ...bccEmail].every(email => {
 			const domain = '@' + emailUtils.getDomain(email);
 			return domainList.includes(domain);
@@ -452,19 +452,19 @@ const emailService = {
 
 		if (c.env.admin !== userRow.email) {
 
-			//发件被禁用
+			//寄件被禁用
 			if (roleRow.sendType === 'ban') {
 				throw new BizError(t('bannedSend'), 403);
 			}
 
-			//发件被禁用
+			//寄件被禁用
 			if (roleRow.sendType === 'internal' && !allInternal) {
 				throw new BizError(t('onlyInternalSend'), 403);
 			}
 
 		}
 
-		//如果不是管理员，权限设置了发送次数
+		//如果不是管理員，權限設定了寄出次數
 		if (c.env.admin !== userRow.email && roleRow.sendCount) {
 
 			if (userRow.sendCount >= roleRow.sendCount) {
@@ -490,7 +490,7 @@ const emailService = {
 		}
 
 		if (c.env.admin !== userRow.email) {
-			//用户没有这个域名的使用权限
+			//使用者沒有這個網域的使用權限
 			if(!roleService.hasAvailDomainPerm(roleRow.availDomain, accountRow.email)) {
 				throw new BizError(t('noDomainPermSend'),403)
 			}
@@ -501,12 +501,12 @@ const emailService = {
 		const resendToken = resendTokens[domain];
 		const useCloudflareEmail = !!c.env.email;
 
-		//如果接收方存在站外邮箱，又没有发信服务
+		//如果接收方存在站外信箱，又沒有發信服務
 		if (!useCloudflareEmail && !resendToken && !allInternal) {
 			throw new BizError(t('noSendProvider'));
 		}
 
-		//没有发件人名字自动截取
+		//沒有寄件人名字自動截取
 		if (!name) {
 			name = emailUtils.getName(accountRow.email);
 		}
@@ -515,7 +515,7 @@ const emailService = {
 			messageId: null
 		};
 
-		//如果是回复邮件
+		//如果是回覆郵件
 		if (sendType === 'reply') {
 
 			emailRow = await this.selectById(c, emailId);
@@ -554,7 +554,7 @@ const emailService = {
 			}
 		}
 
-		// sendParams 用于渠道请求，saveParams 保留保存记录所需的账号、权限和附件数据。
+		// sendParams 用於渠道請求，saveParams 保留儲存記錄所需的帳號、權限和附件資料。
 		const context = {
 			separate, allInternal, useCloudflareEmail, resendToken, sendParams,
 			saveParams: {
@@ -567,7 +567,7 @@ const emailService = {
 			}
 		};
 
-		// 全部站内收件人走本地投递；存在站外收件人时优先 CF，其次 Resend。
+		// 全部站內收件人走本地投遞；存在站外收件人時優先 CF，其次 Resend。
 		let deliveries;
 		if (allInternal) {
 			deliveries = this.sendInternal(c, context);
@@ -580,7 +580,7 @@ const emailService = {
 		const emailResults = [];
 		let sendError = '';
 
-		// 渠道每完成一组发送并保存记录后返回结果，后续发送失败仍保留已完成部分。
+		// 渠道每完成一組寄出並儲存記錄後返回結果，後續寄出失敗仍保留已完成部分。
 		for await (const delivery of deliveries) {
 			if (delivery.error) {
 				sendError = delivery.error.message;
@@ -595,7 +595,7 @@ const emailService = {
 			return emailResults;
 		}
 
-		// 分开发送只返回尚未完成的收件人，供前端保留并重试。
+		// 分開寄出只返回尚未完成的收件人，供前端保留並重試。
 		const sentRecipients = emailResults.flatMap(item =>
 			JSON.parse(item.recipient).map(recipient => recipient.address)
 		);
@@ -606,7 +606,7 @@ const emailService = {
 		};
 	},
 
-	// 站内发送：普通发送共用一条发件记录，分开发送则每人一条，再写入站内收件箱。
+	// 站內寄出：一般寄出共用一條寄件記錄，分開寄出則每人一條，再寫入站內收件匣。
 	async *sendInternal(c, { separate, sendParams, saveParams }) {
 		const recipientGroups = separate
 			? sendParams.receiveEmail.map(address => [address])
@@ -620,7 +620,7 @@ const emailService = {
 		}
 	},
 
-	// CF 发送：普通发送一次提交所有收件人，分开发送逐人调用并保存结果。
+	// CF 寄出：一般寄出一次送出所有收件人，分開寄出逐人調用並儲存結果。
 	async *sendCloudflare(c, { separate, sendParams, saveParams }) {
 		const recipientGroups = separate
 			? sendParams.receiveEmail.map(address => [address])
@@ -631,7 +631,7 @@ const emailService = {
 				result = await this.sendByCloudflareEmail(c, { ...sendParams, receiveEmail });
 			} catch (error) {
 				if (!separate) throw error;
-				// 分开发送遇到渠道错误即停止，已成功的记录由入口汇总。
+				// 分開寄出遇到渠道錯誤即停止，已成功的記錄由入口彙總。
 				yield { error: { message: error.message } };
 				return;
 			}
@@ -642,12 +642,12 @@ const emailService = {
 		}
 	},
 
-	// Resend 分开发送一次最多提交 100 封独立邮件，普通发送仍调用单封接口。
+	// Resend 分開寄出一次最多送出 100 封獨立郵件，一般寄出仍調用單封介面。
 	async *sendResend(c, { separate, resendToken, sendParams, saveParams }) {
 		if (separate && sendParams.receiveEmail.length > 100) {
 			throw new BizError(t('resendRecipientLimit'));
 		}
-		// 批量接口不支持附件，包含正文转换得到的内嵌附件。
+		// 批量介面不支援附件，包含內文轉換得到的內嵌附件。
 		if (separate && sendParams.attachments.length > 0) {
 			throw new BizError(t('resendSeparateAttachments'));
 		}
@@ -665,7 +665,7 @@ const emailService = {
 			yield { error: result.error };
 			return;
 		}
-		// 严格校验模式下，批量返回的邮件 ID 按提交顺序对应各收件人。
+		// 嚴格校驗模式下，批量返回的郵件 ID 按送出順序對應各收件人。
 		const items = separate
 			? sendParams.receiveEmail.map((address, index) => ({
 				receiveEmail: [address], id: result.data.data[index].id
@@ -680,7 +680,7 @@ const emailService = {
 		yield { emails };
 	},
 
-	// 三个渠道共用的发件记录保存：恢复正文图片 URL、保存附件并更新发送计数。
+	// 三個渠道共用的寄件記錄儲存：還原內文圖片 URL、儲存附件並更新寄出計數。
 	async saveSentEmail(c, params) {
 		const {
 			accountId, userId, name, subject, text, html, sendEmail, receiveEmail,
@@ -726,7 +726,7 @@ const emailService = {
 		const dateStr = dayjs().format('YYYY-MM-DD');
 		let daySendTotal = await c.env.kv.get(kvConst.SEND_DAY_COUNT + dateStr);
 
-		//记录每天发件次数统计
+		//記錄每天寄件次數統計
 		if (!daySendTotal) {
 			await c.env.kv.put(kvConst.SEND_DAY_COUNT + dateStr, JSON.stringify(deliveredCount), { expirationTtl: 60 * 60 * 24 });
 		} else  {
@@ -737,7 +737,7 @@ const emailService = {
 		return emailResult;
 	},
 
-	// 附件已在 Resend 处理器中校验，批量接口为每位收件人构造独立邮件。
+	// 附件已在 Resend 處理器中校驗，批量介面為每位收件人構造獨立郵件。
 	async sendBatchByResend(resendToken, params) {
 		const resend = new Resend(resendToken);
 		const sendForm = {
@@ -941,15 +941,15 @@ const emailService = {
 		return content;
 	},
 
-	//处理站内邮件发送
+	//處理站內郵件寄出
 	async HandleOnSiteEmail(c, receiveEmail, sendEmailData, attList) {
 
 		const { noRecipient  } = await settingService.query(c);
 
-		//查询所有收件人账号信息
+		//查詢所有收件人帳號訊息
 		let accountList = await orm(c).select().from(account).where(inArray(sql`${account.email} COLLATE NOCASE`, receiveEmail)).all();
 
-		// 对于含+未精确匹配的收件人，获取基础地址账号
+		// 對於含+未精確匹配的收件人，獲取基礎地址帳號
 		const plusEmails = receiveEmail.filter(
 			e => e.includes('+') && !accountList.some(a => a.email.toLowerCase() === e.toLowerCase())
 		);
@@ -967,19 +967,19 @@ const emailService = {
 			}
 		}
 
-		// 合并精确匹配和基础地址匹配的账号用于权限查询
+		// 合併精確匹配和基礎地址匹配的帳號用於權限查詢
 		const allAccounts = [...accountList, ...baseAccounts];
 
-		//查询所有收件人权限身份
+		//查詢所有收件人權限角色
 		const userIds = allAccounts.map(accountRow => accountRow.userId);
 		let roleList = await roleService.selectByUserIds(c, userIds);
 
-		//封装数据库准备保存到数据库
+		//封裝資料庫準備儲存到資料庫
 		const emailDataList = [];
 
 		for (const email of receiveEmail) {
 
-			//把发件人邮件改成收件
+			//把寄件人郵件改成收件
 			const emailValues = {...sendEmailData}
 			emailValues.bcc = '[]';
 			emailValues.status = emailConst.status.RECEIVE;
@@ -990,16 +990,16 @@ const emailService = {
 
 			let accountRow = allAccounts.find(accountRow => accountRow.email.toLowerCase() === email.toLowerCase());
 
-			// 精确匹配不到时回退到主地址（去掉 +tag）
+			// 精確匹配不到時回退到主地址（去掉 +tag）
 			if (!accountRow && email.includes('+')) {
 				const baseEmail = emailUtils.getBaseEmail(email);
 				accountRow = allAccounts.find(accountRow => accountRow.email.toLowerCase() === baseEmail.toLowerCase());
 			}
 
-			//如果收件人存在就把邮件信息改成收件人的
+			//如果收件人存在就把郵件訊息改成收件人的
 			if (accountRow) {
 
-				//设置给收件人保存
+				//設定給收件人儲存
 				emailValues.userId = accountRow.userId;
 				emailValues.accountId = accountRow.accountId;
 				emailValues.type = emailConst.type.RECEIVE;
@@ -1009,7 +1009,7 @@ const emailService = {
 
 				let { banEmail, availDomain } = roleRow;
 
-				//如果收件人没有这个域名的使用权限和有邮件拦截，就把邮件改为拒收状态
+				//如果收件人沒有這個網域的使用權限和有郵件攔截，就把郵件改為拒收狀態
 				if (email !== c.env.admin) {
 
 					if (!roleService.hasAvailDomainPerm(availDomain, email)) {
@@ -1026,13 +1026,13 @@ const emailService = {
 
 			} else {
 
-				//设置无收件人邮件信息
+				//設定無收件人郵件訊息
 				emailValues.userId = 0;
 				emailValues.accountId = 0;
 				emailValues.type = emailConst.type.RECEIVE;
 				emailValues.status = emailConst.status.NOONE;
 
-				//如果无人收件关闭改为拒收
+				//如果無人收件關閉改為拒收
 				if (noRecipient === settingConst.noRecipient.CLOSE) {
 					emailValues.status = emailConst.status.BOUNCED;
 					emailValues.message = `Recipient not found: <${email}>`;
@@ -1044,7 +1044,7 @@ const emailService = {
 
 		}
 
-		//保存邮件
+		//儲存郵件
 		const receiveEmailList = emailDataList.filter(emailRow => emailRow.status === emailConst.status.RECEIVE || emailRow.status === emailConst.status.NOONE);
 		const emailRowList = [];
 
@@ -1052,10 +1052,10 @@ const emailService = {
 
 			const emailRow = await orm(c).insert(email).values(emailData).returning().get();
 			emailRowList.push(emailRow);
-			// 站内信同样：有 userId 推收件箱，无人收件只推全部邮件。
+			// 站內信同樣：有 userId 推收件匣，無人收件只推全部郵件。
 			notifyMailWsFromContext(c, emailRow);
 
-			//设置附件保存
+			//設定附件儲存
 			for (const attRow of attList) {
 				const attValues = {...attRow};
 				attValues.emailId = emailRow.emailId;
@@ -1072,7 +1072,7 @@ const emailService = {
 
 		let status = emailConst.status.DELIVERED;
 		let message = ''
-		//如果有拒收邮件，就把发件人的邮件改成拒收
+		//如果有拒收郵件，就把寄件人的郵件改成拒收
 		if (bouncedEmail) {
 			const messageJson = { message: bouncedEmail.message };
 			message = JSON.stringify(messageJson);
@@ -1084,13 +1084,13 @@ const emailService = {
 		return emailRowList;
 	},
 
-	// 规则转发：只按所属用户登录邮箱匹配，名单仍存在 rule_email。
+	// 規則轉寄：只按所屬使用者登入信箱匹配，名單仍存在 rule_email。
 	matchForwardRule({ ruleEmail, userEmail }) {
 		const users = String(ruleEmail || '').split(',').map(item => item.trim().toLowerCase()).filter(Boolean);
 		return !!(userEmail && users.includes(String(userEmail).toLowerCase()));
 	},
 
-	//站内邮件不经过 email 事件，在这里按转发规则推送
+	//站內郵件不經過 email 事件，在這裡按轉寄規則推送
 	async forwardOnSiteEmail(c, emailRowList, { sendParams }) {
 
 		const { tgBotStatus, tgChatId, forwardStatus, forwardEmail, webhookStatus, webhookUrl, webhookRetry, webhookSecret, ruleEmail, ruleType } = await settingService.query(c);
@@ -1109,19 +1109,19 @@ const emailService = {
 
 		for (const emailRow of emailRowList) {
 
-			//转发到TG
+			//轉寄到TG
 			if (tgBotStatus === settingConst.tgBotStatus.OPEN && tgChatId) {
 				await telegramService.sendEmailToBot(c, emailRow);
 			}
 
-			//转发到 Webhook
+			//轉寄到 Webhook
 			if (webhookStatus === settingConst.webhookStatus.OPEN && webhookUrl) {
 				await webhookService.sendEmail(c, emailRow, webhookUrl, webhookRetry, webhookSecret);
 			}
 
 		}
 
-		//转发到其他邮箱。发件人用站内实际发件人，信头收件人保留原收件人，信封送到已验证地址。
+		//轉寄到其他信箱。寄件人用站內實際寄件人，信頭收件人保留原收件人，信封送到已驗證地址。
 		if (forwardStatus === settingConst.forwardStatus.OPEN && forwardEmail && emailRowList.length > 0) {
 
 			const addresses = forwardEmail.split(',').map(address => address.trim()).filter(Boolean);
@@ -1136,10 +1136,10 @@ const emailService = {
 				try {
 					const result = await forwardMime.send(c.env.forward, params, address);
 					if (result?.error) {
-						console.error(`转发邮箱 ${address} 失败：`, result.error);
+						console.error(`轉寄信箱 ${address} 失敗：`, result.error);
 					}
 				} catch (e) {
-					console.error(`转发邮箱 ${address} 失败：`, e);
+					console.error(`轉寄信箱 ${address} 失敗：`, e);
 				}
 
 			}));
@@ -1308,7 +1308,7 @@ const emailService = {
 			.leftJoin(user, eq(email.userId, user.userId));
 		if (listWhere) query.where(listWhere);
 
-		// count 不搜用户时无需 join user
+		// count 不搜使用者時無需 join user
 		const queryCount = userEmail || searchUser
 			? orm(c).select({ total: count() })
 				.from(email)
@@ -1402,7 +1402,7 @@ const emailService = {
 	},
 
 	async completeReceiveAll(c) {
-		// 用 EXISTS 走 status=6 部分索引 + account 主键；避免 IN (SELECT account_id FROM account) 触发全盘扫描
+		// 用 EXISTS 走 status=6 部分索引 + account 主鍵；避免 IN (SELECT account_id FROM account) 觸發全盤掃描
 		await c.env.db.prepare(
 			`UPDATE email
 			 SET status = ${emailConst.status.RECEIVE}

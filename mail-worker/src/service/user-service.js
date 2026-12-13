@@ -68,7 +68,7 @@ const userService = {
 		const { salt, hash } = await cryptoUtils.hashPassword(password);
 		await orm(c).update(user).set({ password: hash, salt: salt }).where(eq(user.userId, userId)).run();
 
-		// 个人设置改密：会话列表只留当前 uuid，其它设备下线。管理员改别人密码不走这里。
+		// 個人設定改密：會話清單只留當前 uuid，其它設備下線。管理員改別人密碼不走這裡。
 		if (userContext.getUserId(c) !== userId) {
 			return;
 		}
@@ -355,7 +355,7 @@ const userService = {
 		const { os, browser, device } = c.req ? reqUtils.getUserAgent(c) : { os: '', browser: '', device: 'Desktop' };
 		const db = orm(c);
 
-		// 并发初始化时，只有实际创建管理员的请求会同时创建邮箱。
+		// 併發初始化時，只有實際創建管理員的請求會同時創建信箱。
 		await db.batch([
 			db.insert(user).values({
 				email,
@@ -428,7 +428,7 @@ const userService = {
 	},
 
 	async resetDaySendCount(c) {
-		// 仅 UTC 0 点执行，便于配合每小时 cron
+		// 僅 UTC 0 點執行，便於配合每小時 cron
 		if (new Date().getUTCHours() !== 0) {
 			return;
 		}

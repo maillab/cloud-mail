@@ -21,7 +21,7 @@ const dbInit = {
 
 	async v3_6DB(c) {
 		try {
-			// 保留当前的 1（关闭）和 2（开启），只转换旧版的关闭值和刷新间隔。
+			// 保留當前的 1（關閉）和 2（開啟），只轉換舊版的關閉值和重新整理間隔。
 			await c.env.db.prepare(`
 				UPDATE setting SET auto_refresh = CASE WHEN auto_refresh = 0 THEN 1 ELSE 2 END
 				WHERE auto_refresh NOT IN (1, 2)
@@ -116,7 +116,7 @@ const dbInit = {
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_oauth_user_id ON oauth(user_id)`)
 			]);
 		} catch (e) {
-			console.warn(`跳过索引：${e.message}`);
+			console.warn(`跳過索引：${e.message}`);
 		}
 	},
 
@@ -248,11 +248,11 @@ const dbInit = {
 
 	},
 
-	// 2.0 及之前：最终表结构一次 batch 建好，不再逐步 ALTER
+	// 2.0 及之前：最終表結構一次 batch 建好，不再逐步 ALTER
 	async intDB(c) {
 		const noticeContent = 'This project is for learning and communication only. Illegal use is prohibited.<br>Please comply with local laws. The author assumes no legal liability.' +
 			'<br><br>' +
-			'本项目仅供学习交流，禁止用于违法业务。<br>请遵守当地法规，作者不承担任何法律责任。';
+			'本項目僅供學習交流，禁止用於違法業務。<br>請遵守當地法規，作者不承擔任何法律責任。';
 
 		try {
 			await c.env.db.batch([
@@ -464,42 +464,42 @@ const dbInit = {
 				`).bind(noticeContent),
 				c.env.db.prepare(`
 					INSERT OR IGNORE INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES
-					(1, '邮件', NULL, 0, 0, 0),
-					(2, '邮件删除', 'email:delete', 1, 2, 1),
-					(3, '邮件发送', 'email:send', 1, 2, 0),
-					(4, '个人设置', '', 0, 1, 2),
-					(5, '用户注销', 'my:delete', 4, 2, 0),
-					(6, '用户信息', NULL, 0, 1, 3),
-					(7, '用户查看', 'user:query', 6, 2, 0),
-					(8, '密码修改', 'user:set-pwd', 6, 2, 2),
-					(9, '状态修改', 'user:set-status', 6, 2, 3),
-					(10, '权限修改', 'user:set-type', 6, 2, 4),
-					(11, '用户删除', 'user:delete', 6, 2, 7),
-					(13, '权限控制', '', 0, 1, 5),
-					(14, '身份查看', 'role:query', 13, 2, 0),
-					(15, '身份修改', 'role:set', 13, 2, 1),
-					(16, '身份删除', 'role:delete', 13, 2, 2),
-					(17, '系统设置', '', 0, 1, 6),
-					(18, '设置查看', 'setting:query', 17, 2, 0),
-					(19, '设置修改', 'setting:set', 17, 2, 1),
-					(21, '邮箱侧栏', '', 0, 0, 1),
-					(22, '邮箱查看', 'account:query', 21, 2, 0),
-					(23, '邮箱添加', 'account:add', 21, 2, 1),
-					(24, '邮箱删除', 'account:delete', 21, 2, 2),
-					(25, '用户添加', 'user:add', 6, 2, 1),
-					(26, '发件重置', 'user:reset-send', 6, 2, 6),
-					(27, '邮件列表', '', 0, 1, 4),
-					(28, '邮件查看', 'all-email:query', 27, 2, 0),
-					(29, '邮件删除', 'all-email:delete', 27, 2, 0),
-					(30, '身份添加', 'role:add', 13, 2, -1),
-					(31, '分析页', NULL, 0, 1, 2.1),
-					(32, '数据查看', 'analysis:query', 31, 2, 1),
-					(33, '注册密钥', NULL, 0, 1, 5.1),
-					(34, '密钥查看', 'reg-key:query', 33, 2, 0),
-					(35, '密钥添加', 'reg-key:add', 33, 2, 1),
-					(36, '密钥删除', 'reg-key:delete', 33, 2, 2)
+					(1, '郵件', NULL, 0, 0, 0),
+					(2, '郵件刪除', 'email:delete', 1, 2, 1),
+					(3, '郵件寄出', 'email:send', 1, 2, 0),
+					(4, '個人設定', '', 0, 1, 2),
+					(5, '使用者註銷', 'my:delete', 4, 2, 0),
+					(6, '使用者訊息', NULL, 0, 1, 3),
+					(7, '使用者查看', 'user:query', 6, 2, 0),
+					(8, '密碼修改', 'user:set-pwd', 6, 2, 2),
+					(9, '狀態修改', 'user:set-status', 6, 2, 3),
+					(10, '權限修改', 'user:set-type', 6, 2, 4),
+					(11, '使用者刪除', 'user:delete', 6, 2, 7),
+					(13, '權限控制', '', 0, 1, 5),
+					(14, '角色查看', 'role:query', 13, 2, 0),
+					(15, '角色修改', 'role:set', 13, 2, 1),
+					(16, '角色刪除', 'role:delete', 13, 2, 2),
+					(17, '系統設定', '', 0, 1, 6),
+					(18, '設定查看', 'setting:query', 17, 2, 0),
+					(19, '設定修改', 'setting:set', 17, 2, 1),
+					(21, '信箱側欄', '', 0, 0, 1),
+					(22, '信箱查看', 'account:query', 21, 2, 0),
+					(23, '信箱添加', 'account:add', 21, 2, 1),
+					(24, '信箱刪除', 'account:delete', 21, 2, 2),
+					(25, '使用者添加', 'user:add', 6, 2, 1),
+					(26, '寄件重置', 'user:reset-send', 6, 2, 6),
+					(27, '郵件清單', '', 0, 1, 4),
+					(28, '郵件查看', 'all-email:query', 27, 2, 0),
+					(29, '郵件刪除', 'all-email:delete', 27, 2, 0),
+					(30, '角色添加', 'role:add', 13, 2, -1),
+					(31, '分析頁', NULL, 0, 1, 2.1),
+					(32, '資料查看', 'analysis:query', 31, 2, 1),
+					(33, '註冊金鑰', NULL, 0, 1, 5.1),
+					(34, '金鑰查看', 'reg-key:query', 33, 2, 0),
+					(35, '金鑰添加', 'reg-key:add', 33, 2, 1),
+					(36, '金鑰刪除', 'reg-key:delete', 33, 2, 2)
 				`),
-				// 先写入默认权限，再创建首个角色。两条语句共用同一个批次。
+				// 先寫入預設權限，再創建首個角色。兩條語句共用同一個批次。
 				c.env.db.prepare(`
 					WITH default_permissions(id, perm_id) AS (
 						VALUES (100, 2), (101, 21), (102, 22), (103, 23), (104, 24),
@@ -514,7 +514,7 @@ const dbInit = {
 					INSERT INTO role (
 						role_id, name, key, create_time, sort, description, user_id, is_default, send_count, send_type, account_count, avail_domain, ban_email, ban_email_type
 					)
-					SELECT 1, '普通用户', NULL, '0000-00-00 00:00:00', 0, '只有普通使用权限', 0, 1, NULL, 'ban', 10, '', '', 0
+					SELECT 1, '一般使用者', NULL, '0000-00-00 00:00:00', 0, '只有一般使用權限', 0, 1, NULL, 'ban', 10, '', '', 0
 					WHERE NOT EXISTS (SELECT 1 FROM role)
 				`)
 			]);

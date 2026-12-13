@@ -1177,7 +1177,7 @@ function getUpdate() {
     setTimeout(() => {
       getUpdate()
     }, 2000)
-    console.error('检查更新失败：', e)
+    console.error('檢查更新失敗：', e)
   })
 }
 
