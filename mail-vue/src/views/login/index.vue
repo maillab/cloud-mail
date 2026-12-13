@@ -88,7 +88,6 @@
                 class="mfa-recovery-input"
                 placeholder="XXXXX-XXXXX"
                 autocomplete="off"
-                @keyup.enter="submitMfa"
               />
               <el-input
                 v-else
@@ -100,7 +99,6 @@
                 placeholder="000000"
                 autocomplete="one-time-code"
                 inputmode="numeric"
-                @keyup.enter="submitMfa"
               />
               <p v-if="mfaMode === 'totp'" class="mfa-help">
                 Open your authenticator app and enter the six-digit code for XPass HQ.
@@ -487,6 +485,12 @@ function switchMfaMode(mode) {
 }
 
 async function submitMfa() {
+  // The form already handles Enter. Guard against the browser firing a
+  // second submit while the one-time pre-auth challenge is being consumed.
+  // Without this, the duplicate request consumes the replacement challenge
+  // and makes a valid authenticator code appear invalid.
+  if (loginLoading.value) return
+
   // Mode-aware: authenticator OR recovery code, never both.
   const payload = mfaMode.value === 'recovery'
     ? {preAuthToken: preAuthToken.value, recoveryCode: mfaRecovery.value}
