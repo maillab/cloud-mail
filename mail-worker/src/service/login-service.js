@@ -273,7 +273,7 @@ const loginService = {
 		// pre-auth challenge instead of a session. The MFA verify endpoint
 		// consumes that challenge and the member's code, so the client never
 		// has to re-send the email or password.
-		const mfaEnabled = userRow.mfaEnabled === 1;
+		let mfaEnabled = userRow.mfaEnabled === 1;
 		let usedRecovery = false;
 
 		if (mfaEnabled && !noVerifyPwd) {
@@ -298,13 +298,23 @@ const loginService = {
 			const secret = await securityService.mfaSecret(c, userRow.userId);
 
 			if (!secret) {
-				await this.recordFailure(c, email, 'Authenticator secret unreadable');
-				throw new BizError('Your authenticator could not be read. Ask an administrator to reset it.');
+				// The password has already been verified. Clear only the unusable
+				// encrypted factor and issue a restricted onboarding session so the
+				// member can enrol a fresh authenticator. Never issue full access.
+				await securityService.resetUnreadableMfa(c, userRow.userId);
+				await securityService.recordEvent(c, {
+					userId: userRow.userId,
+					email: userRow.email,
+					kind: 'mfa',
+					outcome: 'recovery',
+					detail: 'Unreadable authenticator reset after password verification'
+				});
+				mfaEnabled = false;
 			}
 
-			let passed = false;
+			let passed = !secret;
 
-			if (code && await totpUtils.verifyTotp(secret, code)) {
+			if (secret && code && await totpUtils.verifyTotp(secret, code)) {
 				passed = true;
 			} else if (recoveryCode && await securityService.consumeRecoveryCode(c, userRow.userId, recoveryCode)) {
 				passed = true;

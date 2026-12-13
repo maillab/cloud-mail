@@ -129,6 +129,19 @@ const securityService = {
 		return Boolean(await this.mfaSecret(c, userId));
 	},
 
+	// Recover an account whose encrypted authenticator cannot be opened after a
+	// key rotation. The caller must already have verified the account password;
+	// this only removes the unusable factor and forces restricted onboarding.
+	async resetUnreadableMfa(c, userId) {
+		await orm(c).update(user).set({
+			mfaEnabled: 0,
+			mfaSecretEnc: null,
+			mfaEnrolledAt: null,
+			mfaRecoveryGeneratedAt: null
+		}).where(eq(user.userId, userId)).run();
+		await c.env.db.prepare(`DELETE FROM user_recovery_code WHERE user_id = ?`).bind(userId).run();
+	},
+
 	// ---------------------------------------------------------------------
 	// Enrolment (self service, during onboarding or from Security settings)
 	// ---------------------------------------------------------------------
