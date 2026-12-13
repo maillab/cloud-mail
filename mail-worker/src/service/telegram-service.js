@@ -31,7 +31,7 @@ const telegramService = {
 		if (emailRow) {
 
 			if (emailRow.content) {
-				// Telegram 网页预览：外链图改成 /proxy?url=，避免暴露打开者 IP。
+				// Telegram 網頁預覽：外鏈圖改成 /proxy?url=，避免暴露開啟者 IP。
 				const html = await proxyService.rewriteHtml(c, emailRow.content, emailRow.emailId);
 				return emailHtmlTemplate(html || '')
 			} else {
@@ -88,10 +88,10 @@ const telegramService = {
 					})
 				});
 				if (!res.ok) {
-					console.error(`转发 Telegram 失败 status: ${res.status} response: ${await res.text()}`);
+					console.error(`轉寄 Telegram 失敗 status: ${res.status} response: ${await res.text()}`);
 				}
 			} catch (e) {
-				console.error(`转发 Telegram 失败:`, e.message);
+				console.error(`轉寄 Telegram 失敗:`, e.message);
 			}
 		}));
 

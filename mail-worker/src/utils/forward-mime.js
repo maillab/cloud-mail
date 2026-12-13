@@ -65,7 +65,7 @@ function filenameParam(filename = 'file') {
 
 const forwardMime = {
 
-	// 信头 To 用 params.receiveEmail，调用方把已验证地址作为信封收件人传入。
+	// 信頭 To 用 params.receiveEmail，調用方把已驗證地址作為信封收件人傳入。
 	build(params) {
 		const recipients = formatAddressList(params.receiveEmail);
 		const cc = formatAddressList(params.ccEmail);

@@ -82,8 +82,8 @@ const router = createRouter({
 })
 
 NProgress.configure({
-    showSpinner: false,   // 不显示旋转图标
-    trickleSpeed: 50,    // 自动递增速度
+    showSpinner: false,   // 不顯示旋轉圖示
+    trickleSpeed: 50,    // 自動遞增速度
     minimum: 0.1          // 最小百分比
 });
 
@@ -137,12 +137,12 @@ function loadBackground(next) {
         };
 
         img.onerror = () => {
-            console.warn("背景图片加载失败:", img.src);
+            console.warn("背景圖片載入失敗:", img.src);
             next()
         };
 
         setTimeout(() => {
-            console.warn("背景加载超时，已放行");
+            console.warn("背景載入超時，已放行");
             next()
         }, 3000)
 

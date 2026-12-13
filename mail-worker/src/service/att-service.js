@@ -65,7 +65,7 @@ const attService = {
 
 		for (const img of images) {
 
-			//邮件正文base64图片转cid附件
+			//郵件內文base64圖片轉cid附件
 			const src = img.getAttribute('src');
 			if (src && src.startsWith('data:image')) {
 				const file = fileUtils.base64ToFile(src);
@@ -87,7 +87,7 @@ const attService = {
 				imageDataList.push(attData);
 			}
 
-			// TinyMCE 可能把路径收成 ../attachments 或 /attachments
+			// TinyMCE 可能把路徑收成 ../attachments 或 /attachments
 			const proxyUrl = proxyService.fromProxyPath(src);
 			if (proxyUrl) {
 				img.setAttribute('src', proxyUrl);
@@ -97,7 +97,7 @@ const attService = {
 			const ossDomain = domainUtils.toOssDomain(r2Domain);
 			const fromOss = ossDomain && src && src.startsWith(ossDomain);
 
-			//邮件正文站内图片转cid附件
+			//郵件內文站內圖片轉cid附件
 			if (fromOss || attKey) {
 
 				const cid = uuidv4().replace(/-/g, '')
@@ -129,11 +129,11 @@ const attService = {
 			}
 		}
 
-		//查询已有内嵌url图片信息
+		//查詢已有內嵌url圖片訊息
 		const keys = [...new Set(imageDataList.filter(item => !item.content).map(item => item.key))];
 		const dbImageList  = await this.selectOneByKeys(c, keys);
 
-		//设置给当前附件
+		//設定給當前附件
 		await Promise.all(imageDataList.map(async image => {
 			if (image.content) {
 				return;
@@ -264,7 +264,7 @@ const attService = {
 			try {
 				await this.batchDelete(c, delKeyList);
 			} catch (e) {
-				console.error('删除附件文件失败：', e);
+				console.error('刪除附件文件失敗：', e);
 			}
 		}
 
@@ -293,7 +293,7 @@ const attService = {
 		return orm(c).select().from(att).where(inArray(att.key, keys)).orderBy(desc(att.attId)).groupBy(att.key).all();
 	},
 
-	// attachments/、/attachments/、../attachments/ 都收成存储 key。
+	// attachments/、/attachments/、../attachments/ 都收成儲存 key。
 	fromAttSrc(src) {
 		if (!src) {
 			return null;

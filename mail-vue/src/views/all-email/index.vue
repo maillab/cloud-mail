@@ -86,7 +86,7 @@ const clearLoading = ref(false)
 let pullTimer = null
 
 onMounted(() => {
-  // 全部邮件实时：连共享 hub，含无人收件；重连后补拉
+  // 全部郵件實時：連共享 hub，含無人收件；重連後補拉
   allEmailWs.start({
     isEnabled: () => isAutoRefreshEnabled(settingStore.settings.autoRefresh),
     onMessage: () => schedulePullLatest(),
@@ -224,7 +224,7 @@ function getEmailList(emailId, size) {
   }))
 }
 
-// 短时间多条推送合并成一次补拉。
+// 短時間多條推送合併成一次補拉。
 function schedulePullLatest() {
   if (pullTimer) {
     window.clearTimeout(pullTimer)
@@ -235,7 +235,7 @@ function schedulePullLatest() {
   }, 150)
 }
 
-// 按当前列表最新 id 拉取之后的新邮件并插入。
+// 按當前清單最新 id 拉取之後的新郵件並插入。
 async function pullLatest() {
   const latestId = sysEmailScroll.value.latestEmail?.emailId
 
@@ -291,7 +291,7 @@ async function pullLatest() {
 
   .my-date-picker::after {
     content: "";
-    position: absolute; /* 脱离文档流，不会撑开 */
+    position: absolute; /* 脫離文檔流，不會撐開 */
     left: 0;
     right: 0;
     height: 20px;

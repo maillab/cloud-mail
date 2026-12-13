@@ -72,7 +72,7 @@ const settingService = {
 		setting.loginVerifyCount ??= 1;
 
 		setting.emailPrefixFilter = setting.emailPrefixFilter.split(",").filter(Boolean);
-		setting.autoRefresh = Number(setting.autoRefresh) === 1 ? 1 : 2; // 1 关闭，2 开启
+		setting.autoRefresh = Number(setting.autoRefresh) === 1 ? 1 : 2; // 1 關閉，2 開啟
 
 		c.set?.('setting', setting);
 		return setting;

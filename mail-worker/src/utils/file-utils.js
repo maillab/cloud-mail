@@ -29,10 +29,10 @@ const fileUtils = {
 	},
 
 	/**
-	 * 将 Base64 数据转换为 File 对象（自动识别 MIME 类型和文件扩展名）
-	 * @param {string} base64Data 带有 data: 前缀的 base64 数据
-	 * @param {string} [customFilename] 可选，传入自定义文件名（不含扩展名）
-	 * @returns {File} File 对象
+	 * 將 Base64 資料轉換為 File 對象（自動識別 MIME 類型和文件擴展名）
+	 * @param {string} base64Data 帶有 data: 前綴的 base64 資料
+	 * @param {string} [customFilename] 可選，傳入自訂檔名（不含擴展名）
+	 * @returns {File} File 對象
 	 */
 	base64ToFile(base64Data, customFilename) {
 		const match = base64Data.match(/^data:(image|jpeg|video)\/([a-zA-Z0-9.+-]+);base64,/);

@@ -3,7 +3,7 @@ import email from '../entity/email';
 
 export const EMAIL_LIST_TEXT_LEN = 300;
 
-/** 去掉换行/回车/制表符，并压缩连续空格、标签间空白 */
+/** 去掉換行/回車/製表符，並壓縮連續空格、標籤間空白 */
 function sqlStripWhitespace(column) {
 	return sql`trim(replace(replace(replace(replace(replace(replace(
 		coalesce(${column}, ''),
@@ -15,10 +15,10 @@ function sqlStripWhitespace(column) {
 		'> <', '><'))`;
 }
 
-/** 完整查询：全部字段 */
+/** 完整查詢：全部字段 */
 export const emailListColumns = getTableColumns(email);
 
-/** 摘要查询：列表 + 详情头部；有 text 则不读 content，没有才查 content（去空白），响应里不返回 content */
+/** 摘要查詢：清單 + 詳情頭部；有 text 則不讀 content，沒有才查 content（去空白），響應裡不返回 content */
 export const emailBriefColumns = {
 	emailId: email.emailId,
 	sendEmail: email.sendEmail,

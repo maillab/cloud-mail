@@ -4,7 +4,7 @@ export default function emailHtmlTemplate(html) {
 
 	const { document } = parseHTML(html);
 	document.querySelectorAll('script').forEach(script => script.remove());
-	// 去掉内联事件和 javascript: 伪协议，避免 innerHTML 后再执行。
+	// 去掉內聯事件和 javascript: 偽協議，避免 innerHTML 後再執行。
 	document.querySelectorAll('*').forEach(el => {
 		for (const name of el.getAttributeNames()) {
 			const lower = name.toLowerCase();
@@ -42,7 +42,7 @@ export default function emailHtmlTemplate(html) {
         		padding: 15px 10px;
             width: 100%;
             height: 100%;
-            overflow: auto; /* 改为 auto 允许滚动 */
+            overflow: auto; /* 改為 auto 允許滾動 */
             font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         }
 
@@ -63,15 +63,15 @@ export default function emailHtmlTemplate(html) {
             const container = document.getElementById('container');
             const shadowRoot = container.attachShadow({ mode: 'open' });
 
-            // 提取 <body> 的 style 属性
+            // 提取 <body> 的 style 屬性
             const bodyStyleRegex = /<body[^>]*style="([^"]*)"[^>]*>/i;
             const bodyStyleMatch = html.match(bodyStyleRegex);
             const bodyStyle = bodyStyleMatch ? bodyStyleMatch[1] : '';
 
-            // 移除 <body> 标签
+            // 移除 <body> 標籤
             const cleanedHtml = html.replace(/<\\/?body[^>]*>/gi, '');
 
-            // 渲染内容
+            // 渲染內容
             shadowRoot.innerHTML = \`
                 <style>
                     :host {
@@ -84,7 +84,7 @@ export default function emailHtmlTemplate(html) {
                         line-height: 1.5;
                         color: #13181D;
                         word-break: break-word;
-                        overflow: auto; /* 添加滚动 */
+                        overflow: auto; /* 添加滾動 */
                     }
 
                     h1, h2, h3, h4 {
@@ -119,7 +119,7 @@ export default function emailHtmlTemplate(html) {
                 </div>
             \`;
 
-            // 自动缩放
+            // 自動縮放
             autoScale(shadowRoot, container);
         }
 

@@ -51,7 +51,7 @@ const emailUtils = {
 		}
 	},
 
-	// 邮件列表只需纯文本摘要，避免为整封正文构造 DOM。
+	// 郵件清單只需純文字摘要，避免為整封內文構造 DOM。
 	htmlToListText(content) {
 		if (!content) return '';
 		const text = String(content)

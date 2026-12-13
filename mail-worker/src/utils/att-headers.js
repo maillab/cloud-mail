@@ -1,6 +1,6 @@
-// 公开对象（/oss、/attachments、/static）的响应头。
-// 只允许栅格图 inline；SVG/HTML 等一律当附件，并加 nosniff + CSP sandbox。
-// 内嵌附件保存、读取共用 4 小时。
+// 公開對象（/oss、/attachments、/static）的響應頭。
+// 只允許柵格圖 inline；SVG/HTML 等一律當附件，並加 nosniff + CSP sandbox。
+// 內嵌附件儲存、讀取共用 4 小時。
 export const ATT_CACHE_CONTROL = 'public, max-age=14400';
 
 const SAFE_INLINE_TYPES = new Set([
