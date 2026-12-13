@@ -119,19 +119,38 @@ jobs:
           EOF
           fi
 
-          sed -i "s|\${NAME}|${NAME}|g" "$CONFIG_FILE"
-          sed -i "s|\${CUSTOM_DOMAIN}|${CUSTOM_DOMAIN}|g" "$CONFIG_FILE"
-          sed -i "s|\"\${DOMAIN}\"|${DOMAIN}|g" "$CONFIG_FILE"
-          sed -i "s|\${ADMIN}|${ADMIN}|g" "$CONFIG_FILE"
-          sed -i "s|\${PASSWORD}|${PASSWORD}|g" "$CONFIG_FILE"
-          sed -i "s|\${JWT_SECRET}|${JWT_SECRET}|g" "$CONFIG_FILE"
-          sed -i "s|\${R2_BUCKET_NAME}|${R2_BUCKET_NAME}|g" "$CONFIG_FILE"
-          sed -i "s|\${PROJECT_LINK}|${PROJECT_LINK}|g" "$CONFIG_FILE"
-          sed -i "s|\${ANALYSIS_CACHE}|${ANALYSIS_CACHE}|g" "$CONFIG_FILE"
-          sed -i "s|\${AI_MODEL}|${AI_MODEL}|g" "$CONFIG_FILE"
-          sed -i "s|\${LINUXDO_CLIENT_ID}|${LINUXDO_CLIENT_ID}|g" "$CONFIG_FILE"
-          sed -i "s|\${LINUXDO_CLIENT_SECRET}|${LINUXDO_CLIENT_SECRET}|g" "$CONFIG_FILE"
-          sed -i "s|\${LINUXDO_CALLBACK_URL}|${LINUXDO_CALLBACK_URL}|g" "$CONFIG_FILE"
+          # Use literal replacement instead of sed interpolation. Secret values
+          # may contain sed delimiters or replacement metacharacters.
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+
+          config = Path("wrangler-action.toml")
+          content = config.read_text()
+          replacements = {
+              "NAME": os.environ.get("NAME", ""),
+              "CUSTOM_DOMAIN": os.environ.get("CUSTOM_DOMAIN", ""),
+              "DOMAIN": os.environ.get("DOMAIN", ""),
+              "ADMIN": os.environ.get("ADMIN", ""),
+              "PASSWORD": os.environ.get("PASSWORD", ""),
+              "JWT_SECRET": os.environ.get("JWT_SECRET", ""),
+              "R2_BUCKET_NAME": os.environ.get("R2_BUCKET_NAME", ""),
+              "PROJECT_LINK": os.environ.get("PROJECT_LINK", ""),
+              "ANALYSIS_CACHE": os.environ.get("ANALYSIS_CACHE", ""),
+              "AI_MODEL": os.environ.get("AI_MODEL", ""),
+              "LINUXDO_CLIENT_ID": os.environ.get("LINUXDO_CLIENT_ID", ""),
+              "LINUXDO_CLIENT_SECRET": os.environ.get("LINUXDO_CLIENT_SECRET", ""),
+              "LINUXDO_CALLBACK_URL": os.environ.get("LINUXDO_CALLBACK_URL", ""),
+          }
+          # DOMAIN is a TOML array, so replace the quoted placeholder with the
+          # raw JSON array rather than leaving nested quotes in the config.
+          content = content.replace('"${DOMAIN}"', replacements["DOMAIN"])
+          for key, value in replacements.items():
+              if key == "DOMAIN":
+                  continue
+              content = content.replace("${" + key + "}", value)
+          config.write_text(content)
+          PY
           
           echo "✅ Environment setup completed."
 
