@@ -21,6 +21,9 @@ id = "9be10cd058e04c55b526f8c0c116f50c"					# KV namespace id
 #bucket_name = "test-email"		# R2 bucket name
 
 [[send_email]]
+name = "email"		# Primary outbound Email Service binding
+
+[[send_email]]
 name = "forward"		# Forward in-app mail to other verified addresses; not limited to one address
 
 [ai]

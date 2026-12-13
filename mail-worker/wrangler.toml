@@ -19,8 +19,8 @@ id = "d5769478c96b441bb2100392859a6fbc"
 binding = "r2"
 bucket_name = "cloud-mail-r2"
 
-#[[send_email]]
-#name = "email"			# Cloudflare Email Sending; used first if configured
+[[send_email]]
+name = "email"			# Cloudflare Email Sending
 
 [[send_email]]
 name = "forward"		# Forward in-app mail to other verified addresses; not limited to one address
