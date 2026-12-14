@@ -247,6 +247,9 @@ describe('public attachments', () => {
     expect(url).toMatch(/^\/api\/media\/[A-Za-z0-9_-]{43}$/);
     const image = await request(url.replace('/api', ''));
     expect(image.status).toBe(200);
+    database.exec("UPDATE invite_policy SET mode='invite'");
+    expect((await request(url.replace('/api',''))).status).toBe(403);
+    database.exec("UPDATE invite_policy SET mode='public'");
     database.exec("INSERT INTO account(email) VALUES ('right@example.com')");
     const afterClaim = await request(url.replace('/api', ''));
     expect(afterClaim.status).toBe(404);

@@ -443,7 +443,7 @@ async function attachmentBlob(att) {
   })
   if (response.status === 403) window.dispatchEvent(new Event('mail-access-required'))
   if (response.status === 404 || response.status === 410) throw new AttachmentUnavailableError()
-  if (!response.ok) throw new Error(`Attachment request failed: ${response.status}`)
+  if (!response.ok || response.headers.get('content-type')?.includes('application/json')) throw new Error(`Attachment request failed: ${response.status}`)
   const blob = await response.blob()
   if (SAVE_BINARY_FILES && !archiveUnavailable.value && session === archiveSession) {
     archive.saveBinary(key, 'attachment', att.attId, blob,
@@ -459,6 +459,7 @@ async function attachmentBlob(att) {
 async function downloadAttachment(att) {
   try {
     const blob = await attachmentBlob(att)
+    if (disposed) return
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -573,7 +574,8 @@ async function cacheOneBinary(key, kind, id, source, capturedAt, session, clearR
   let blob
   try {
     const response = await fetch(source, {cache: 'no-store'})
-    if (!response.ok) return
+    if (response.status === 403 && !disposed) window.dispatchEvent(new Event('mail-access-required'))
+    if (!response.ok || response.headers.get('content-type')?.includes('application/json')) return
     const length = Number(response.headers.get('content-length'))
     if (length > MAX_ARCHIVE_FILE_BYTES) {
       if (session === archiveSession) archiveWarning.value = 'temporaryInbox.storageLimit'
@@ -800,6 +802,9 @@ onMounted(async () => {
 
 onUnmounted(() => {
   disposed = true
+  archiveSession += 1
+  viewRequestId += 1
+  viewing.value = null
   addressOperationId += 1
   if (timer) clearInterval(timer)
   if (copyTimer) clearTimeout(copyTimer)

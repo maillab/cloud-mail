@@ -66,7 +66,7 @@ const server=http.createServer((req,res)=>{let n=new URL(req.url,'http://localho
   results.push({width,lang,dark,initial:true,domainChange:true,prefixPreserved:true,newUsername:true,preferenceReload:true,randomMode:true,historyIsolation:true,errorsRecover:true,staleCreateDiscarded:true,staleSwitchDiscarded:true,offline:true,measured,errors})
   if(width===1440){
    await c.clearCookies();await p.evaluate(()=>{localStorage.removeItem('findAddress');localStorage.removeItem('findDomainChoice')});
-   const c2=await browser.newContext();const p2=await c2.newPage();await p2.route('**/api/**',async r=>{const u=new URL(r.request().url());return r.fulfill({status:503,body:'unavailable'})});await p2.goto(origin+'/find');await p2.locator('.tm-domain-retry').waitFor();assert.equal(await p2.locator('.tm-address-copy').count(),0);await c2.close();results.push({domainListFailureVisible:true})
+   const c2=await browser.newContext();const p2=await c2.newPage();await p2.route('**/api/**',async r=>{const u=new URL(r.request().url());if(u.pathname==='/api/open/access')return r.fulfill({json:{code:200,data:{mode:'public',allowed:true}}});return r.fulfill({status:503,body:'unavailable'})});await p2.goto(origin+'/find');await p2.locator('.tm-domain-retry').waitFor();assert.equal(await p2.locator('.tm-address-copy').count(),0);await c2.close();results.push({domainListFailureVisible:true})
   }
   await c.close()
  }
