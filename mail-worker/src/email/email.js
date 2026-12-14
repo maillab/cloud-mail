@@ -14,8 +14,8 @@ import aiService from '../service/ai-service';
 import webhookService from '../service/webhook-service';
 import { notifyMailWs } from '../websocket/notify';
 import orm from '../entity/orm';
-import { account as accountEntity } from '../entity/account';
-import { and, eq, like } from 'drizzle-orm';
+import accountEntity from '../entity/account';
+import { and, eq, sql } from 'drizzle-orm';
 
 export async function email(message, env, ctx) {
 
@@ -179,58 +179,63 @@ export async function email(message, env, ctx) {
 
 		// Tự động phân phối bản sao tới tất cả nhân viên @tdcgroup.vn nếu gửi đến nhóm allstaff@tdcgroup.vn
 		if (message.to.toLowerCase() === groupAddress) {
-			try {
-				const allAccounts = await orm(env)
-					.select()
-					.from(accountEntity)
-					.where(
-						and(
-							eq(accountEntity.isDel, isDel.NORMAL),
-							like(accountEntity.email, '%@tdcgroup.vn')
+			const distributeTask = (async () => {
+				try {
+					const allAccounts = await orm({ env })
+						.select()
+						.from(accountEntity)
+						.where(
+							and(
+								eq(accountEntity.isDel, isDel.NORMAL),
+								sql`lower(${accountEntity.email}) LIKE '%@tdcgroup.vn'`
+							)
 						)
-					)
-					.all();
+						.all();
 
-				for (const memberAcc of allAccounts) {
-					// Bỏ qua chính hộp thư nhóm allstaff và người gửi (nếu không muốn tự nhận lại thư mình gửi)
-					if (
-						memberAcc.email.toLowerCase() === groupAddress ||
-						memberAcc.email.toLowerCase() === fromAddress.toLowerCase()
-					) {
-						continue;
-					}
+					const targetAccounts = allAccounts.filter(memberAcc =>
+						memberAcc.email.toLowerCase() !== groupAddress &&
+						memberAcc.email.toLowerCase() !== fromAddress.toLowerCase()
+					);
 
-					const memberParams = {
-						...params,
-						toEmail: memberAcc.email,
-						toName: emailUtils.getName(memberAcc.email),
-						userId: memberAcc.userId,
-						accountId: memberAcc.accountId,
-						isDel: isDel.DELETE,
-						status: emailConst.status.SAVING
-					};
+					await Promise.all(targetAccounts.map(async (memberAcc) => {
+						const memberParams = {
+							...params,
+							toEmail: memberAcc.email,
+							toName: emailUtils.getName(memberAcc.email),
+							userId: memberAcc.userId,
+							accountId: memberAcc.accountId,
+							isDel: isDel.DELETE,
+							status: emailConst.status.SAVING
+						};
 
-					let memberEmailRow = await emailService.receive({ env }, memberParams, cidAttachments, r2Domain);
+						let memberEmailRow = await emailService.receive({ env }, memberParams, cidAttachments, r2Domain);
 
-					if (attachments.length > 0) {
-						const memberAtts = attachments.map(att => ({
-							...att,
-							emailId: memberEmailRow.emailId,
-							userId: memberEmailRow.userId,
-							accountId: memberEmailRow.accountId
-						}));
-						try {
-							await attService.addAtt({ env }, memberAtts);
-						} catch (e) {
-							console.error(e);
+						if (attachments.length > 0) {
+							const memberAtts = attachments.map(att => ({
+								...att,
+								emailId: memberEmailRow.emailId,
+								userId: memberEmailRow.userId,
+								accountId: memberEmailRow.accountId
+							}));
+							try {
+								await attService.addAtt({ env }, memberAtts);
+							} catch (e) {
+								console.error(e);
+							}
 						}
-					}
 
-					memberEmailRow = await emailService.completeReceive({ env }, emailConst.status.RECEIVE, memberEmailRow.emailId);
-					notifyMailWs(env, ctx, memberEmailRow);
+						memberEmailRow = await emailService.completeReceive({ env }, emailConst.status.RECEIVE, memberEmailRow.emailId);
+						notifyMailWs(env, ctx, memberEmailRow);
+					}));
+				} catch (groupErr) {
+					console.error('Lỗi phân phối thư nhóm allstaff:', groupErr);
 				}
-			} catch (groupErr) {
-				console.error('Lỗi phân phối thư nhóm allstaff:', groupErr);
+			})();
+
+			if (ctx && typeof ctx.waitUntil === 'function') {
+				ctx.waitUntil(distributeTask);
+			} else {
+				await distributeTask;
 			}
 		}
 
