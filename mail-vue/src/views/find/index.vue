@@ -441,6 +441,7 @@ async function attachmentBlob(att) {
   const response = await fetch(attachmentUrlFor(emailId, mailbox, att), {
     cache: 'no-store'
   })
+  if (response.status === 403) window.dispatchEvent(new Event('mail-access-required'))
   if (response.status === 404 || response.status === 410) throw new AttachmentUnavailableError()
   if (!response.ok) throw new Error(`Attachment request failed: ${response.status}`)
   const blob = await response.blob()

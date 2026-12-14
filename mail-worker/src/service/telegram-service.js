@@ -1,3 +1,4 @@
+import {access} from './invite-service';
 import orm from '../entity/orm';
 import email from '../entity/email';
 import settingService from './setting-service';
@@ -38,6 +39,7 @@ const telegramService = {
 		const emailRow = await orm(c).select().from(email).where(eq(email.emailId, grant.emailId)).get();
 
 		if (emailRow && emailRow.isDel === 0) {
+			if (emailRow.userId === 0 && !(await access(c)).allowed) return emailTextTemplate(t(c,'telegramAccessDenied'),language);
 
 			if (emailRow.content) {
 				const inlineMedia = await mediaService.inlineMap(c, emailRow.emailId, { userId: emailRow.userId });

@@ -1,3 +1,4 @@
+import {access} from './invite-service';
 import {t} from '../i18n/i18n.js';
 import BizError from '../error/biz-error';
 import r2Service from './r2-service';
@@ -118,6 +119,9 @@ const mediaService = {
 		).bind(grant.attId, grant.emailId, grant.includeDeleted === true ? 1 : 0).first();
 		if (!row) throw new BizError(t(c, 'resourceExpired'), 404);
 
+		if (grant.address || (grant.userId === 0 && row.userId === 0)) {
+			if (!(await access(c)).allowed) return c.text('Forbidden',403,{'Cache-Control':'no-store'});
+		}
 		if (grant.address) {
 			if (row.toEmail.toLowerCase() !== grant.address || row.userId !== 0 || grant.emailId <= 0) throw new BizError(t(c, 'resourceExpired'), 404);
 			const visible = await c.env.db.prepare(

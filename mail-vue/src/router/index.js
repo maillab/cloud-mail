@@ -72,7 +72,7 @@ const routes = [
     {
         path: '/find',
         name: 'find',
-        component: () => import('@/views/find/index.vue')
+        component: () => import('@/views/find/entry.vue')
     },
     {
         path: '/test',

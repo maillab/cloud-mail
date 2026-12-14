@@ -6,6 +6,7 @@
     <el-scrollbar class="scroll" v-if="!firstLoading">
       <div class="scroll-body">
         <div class="card-grid">
+          <InviteAdmin v-if="userStore.user.permKeys?.includes('*')" />
           <!-- Basic Settings Card -->
           <div class="settings-card">
             <div class="card-title">{{ $t('websiteSetting') }}</div>
@@ -892,6 +893,7 @@ Authorization: &lt;secret&gt;</pre>
 </template>
 
 <script setup>
+import InviteAdmin from './InviteAdmin.vue'
 import {computed, defineOptions, nextTick, reactive, ref} from "vue";
 import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet} from "@/request/setting.js";
 import {useSettingStore} from "@/store/setting.js";

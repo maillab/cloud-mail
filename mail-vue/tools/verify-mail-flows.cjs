@@ -164,6 +164,7 @@ const server = http.createServer((req,res)=>{
     let data={}
     const mailbox=url.searchParams.get('address') || 'a@example.test'
     const mail={...email,emailId:mailbox.startsWith('b@')?13:12,toEmail:mailbox,subject:mailbox.startsWith('b@')?'Mailbox B':'Mailbox A',attList:[],status:0}
+    if(url.pathname==='/api/open/access') data={allowed:true,mode:'public'}
     if(url.pathname==='/api/open/domains') data=['example.test']
     if(url.pathname==='/api/open/inbox') data={address:'a@example.test'}
     if(url.pathname==='/api/open/recentMails') data=[{...mail,content:undefined,inlineMedia:undefined}]

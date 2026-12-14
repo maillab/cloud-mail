@@ -18,6 +18,7 @@ const publicPaths = new Set([
 	'/setting/websiteConfig',
 	'/webhooks',
 	'/init',
+	'/open/access', '/open/redeem', '/telegram/invite',
 	'/open/inbox',
 	'/open/recentMails',
 	'/open/mailContent',

@@ -69,6 +69,10 @@ http.interceptors.response.use((res) => {
     (error) => {
 
         const noMsg = error.config?.noMsg;
+        if (error.response?.status === 403 && error.response.data?.message === 'mail-access-required'
+            && error.config?.url?.startsWith('/open/') && error.config.url !== '/open/redeem') {
+            window.dispatchEvent(new Event('mail-access-required'))
+        }
 
         if (noMsg) {
             return Promise.reject(error)

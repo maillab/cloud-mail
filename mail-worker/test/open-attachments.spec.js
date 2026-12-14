@@ -19,6 +19,10 @@ let values;
 beforeEach(async () => {
   database = new DatabaseSync(':memory:');
   database.exec(`
+    CREATE TABLE invite_policy(id INTEGER PRIMARY KEY,mode TEXT,grace INTEGER);
+    INSERT INTO invite_policy VALUES(1,'public',0);
+    CREATE TABLE invite_device(digest TEXT, owner TEXT);
+    CREATE TABLE invite_member(id TEXT,status TEXT,expires INTEGER);
     CREATE TABLE email (email_id INTEGER PRIMARY KEY, to_email TEXT, send_email TEXT,
       name TEXT, subject TEXT, code TEXT, content TEXT, text TEXT,
       recipient TEXT, status INTEGER, message TEXT,

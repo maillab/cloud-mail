@@ -16,7 +16,8 @@ const server=http.createServer((req,res)=>{let n=new URL(req.url,'http://localho
   p.on('pageerror',e=>errors.push(e.message))
   await p.route('**/api/**',async r=>{
    const u=new URL(r.request().url());requests.push(u.pathname+u.search);let data={}
-   if(u.pathname==='/api/open/domains'){if(failDomains)return r.fulfill({status:503,body:'unavailable'});data=domains}
+   if(u.pathname==='/api/open/access') data={allowed:true,mode:'public'}
+    if(u.pathname==='/api/open/domains'){if(failDomains)return r.fulfill({status:503,body:'unavailable'});data=domains}
    if(u.pathname==='/api/open/inbox'){
     const body=r.request().postDataJSON()||{};const domain=body.domain||domains[serial%3];data={address:`t1234567890abcdef${String(++serial).padStart(4,'0')}@${domain}`}
     if(holdCreate){releaseCreate();await holdCreate;holdCreate=null}

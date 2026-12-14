@@ -42,3 +42,8 @@ admin = "admin@okkmail.cc"
 
 [secrets]
 required = ["jwt_secret"]
+
+[[ratelimits]]
+name = "INVITE_LIMIT"
+namespace_id = "12013"
+simple = { limit = 15, period = 60 }
