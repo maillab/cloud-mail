@@ -27,8 +27,8 @@ const server = http.createServer((req,res)=>{
       const page=await ctx.newPage(), errors=[]
       page.setDefaultTimeout(6000)
       page.on('pageerror',e=>errors.push(e.message))
-      let mode='invite',allowed=false,accessDown=false,reads=0,approved=false
-      const state=()=>({mode,allowed,authorized:allowed,bot:'example_bot',graceUntil:0})
+      let mode='invite',allowed=false,accessDown=false,reads=0,disabled=false
+      const state=()=>({mode,allowed,authorized:allowed,graceUntil:0})
       await page.route('**/api/**',async route=>{
         const req=route.request(), url=new URL(req.url()).pathname
         let data={}
@@ -47,8 +47,8 @@ const server = http.createServer((req,res)=>{
         } else if(url==='/api/my/loginUserInfo')data={userId:1,email:'admin@example.test',name:'Admin',permKeys:['*'],account:{accountId:1,email:'admin@example.test',allReceive:1},role:{sendType:'all'}}
         else if(url.startsWith('/api/setting/'))data={title:'Mail',resendTokens:{},domainList:['example.test'],autoRefresh:0,manyEmail:1,notice:1,loginOpacity:1,register:0}
         else if(url==='/api/access/manage'){
-          if(req.method()==='POST')approved=req.postDataJSON().action==='approve'
-          data={...state(),ready:true,requests: ['Lin','Mia','Chen'].map((name,i)=>({id:String(12457890+i),name,status:i===0&&approved?'approved':'pending',created:Date.now(),limit_count:3,uses:0})),devices:[]}
+          if(req.method()==='POST')disabled=req.postDataJSON().action==='deny'
+          data={...state(),ready:true,requests: ['Lin','Mia','Chen'].map((name,i)=>({id:'tg_1_2_'+i,name,status:i===0&&disabled?'denied':'approved',created:Date.now(),limit_count:3,uses:0})),devices:[]}
         } else if(url.endsWith('/list')) data={list:[],total:0}
         return route.fulfill({json:{code:200,data}})
       })
@@ -57,7 +57,7 @@ const server = http.createServer((req,res)=>{
         const input=page.locator('#invite-code')
         await input.waitFor()
         assert.equal(reads,0)
-        assert.equal(await page.locator('.apply').getAttribute('href'),'https://t.me/example_bot?start=invite')
+        assert.equal(await page.locator('a[href*="t.me/"]').count(),0)
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
         await page.locator('.mark svg').waitFor()
         await page.evaluate(()=>document.fonts.ready)
@@ -81,12 +81,12 @@ const server = http.createServer((req,res)=>{
         if(['zh','ar','de'].includes(lang)){
           await page.goto(origin+'/system-settings')
           await page.locator('.access-heading').click()
-          await page.locator('.entry .primary').first().waitFor()
+          await page.locator('.entry').filter({hasText:'Lin'}).getByRole('button').waitFor()
           await page.screenshot({path:path.join(output,'admin-'+width+'-'+lang+'.png')})
-          await page.locator('.entry .primary').first().click()
+          await page.locator('.entry').filter({hasText:'Lin'}).getByRole('button').click()
           await page.locator('.el-message-box__btns .el-button--primary').click()
           await page.getByText('Lin',{exact:true}).waitFor({state:'hidden'})
-          assert.ok(approved)
+          assert.ok(disabled)
         }
         assert.deepEqual(errors,[])
         console.log('OK',width,lang,dark)

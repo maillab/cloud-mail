@@ -1,3 +1,14 @@
+export const durationSchema = [
+  `CREATE TABLE IF NOT EXISTS invite_duration (
+    owner TEXT PRIMARY KEY REFERENCES invite_member(id),
+    minutes INTEGER NOT NULL CHECK(minutes BETWEEN 1 AND 525600))`,
+  `CREATE TRIGGER IF NOT EXISTS invite_start AFTER INSERT ON invite_device
+    WHEN EXISTS(SELECT 1 FROM invite_duration WHERE owner=NEW.owner)
+    BEGIN UPDATE invite_member SET expires=NEW.created+60000*(
+      SELECT minutes FROM invite_duration WHERE owner=NEW.owner)
+      WHERE id=NEW.owner; END`
+]
+
 export const inviteSchema = [
   `CREATE TABLE IF NOT EXISTS invite_policy (
     id INTEGER PRIMARY KEY CHECK(id=1), mode TEXT NOT NULL CHECK(mode IN ('public','invite','paused')),
@@ -17,7 +28,8 @@ export const inviteSchema = [
   `CREATE TRIGGER IF NOT EXISTS invite_consume AFTER INSERT ON invite_device
     BEGIN UPDATE invite_member SET uses=uses+1,
       code_hash=CASE WHEN substr(id,1,2)='m_' THEN code_hash ELSE NULL END
-      WHERE id=NEW.owner; END`
+      WHERE id=NEW.owner; END`,
+  ...durationSchema
 ]
 
 export function migrateInvites(db) {

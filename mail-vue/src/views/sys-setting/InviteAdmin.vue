@@ -8,7 +8,6 @@
         <button v-for="key in tabs" :key="key" :aria-pressed="tab === key" type="button"
                 :disabled="busy" @click="choose(key)">
           {{ key === 'settings' ? t('tabSetting') : l[key] }}
-          <span v-if="key === 'pending' && data">{{ pending.length }}</span>
         </button>
         <button type="button" :disabled="busy" @click="load">{{ l.refresh }}</button>
       </div>
@@ -32,7 +31,7 @@
         </template>
         <template v-else>
           <div class="section-title">
-            <h3>{{ tab === 'pending' ? l.requests : l[tab] }}</h3>
+            <h3>{{ l[tab] }}</h3>
             <button v-if="tab === 'approved'" type="button" @click="edit(null)">{{ l.create }}</button>
           </div>
           <form v-if="editor" @submit.prevent="submitEdit">
@@ -52,7 +51,7 @@
           </div>
           <div class="entry columns" aria-hidden="true">
             <span>{{ tab === 'devices' ? l.devices : l.applicant }}</span>
-            <span>{{ tab === 'pending' ? l.requested : t('date') }}</span>
+            <span>{{ t('date') }}</span>
             <span>{{ t('action') }}</span>
           </div>
           <p v-if="!items.length">{{ t('noticeTypeNone') }}</p>
@@ -61,23 +60,17 @@
               <strong><bdi>{{ item.label || item.name || item.note || item.id }}</bdi></strong>
               <small><bdi>{{ item.owner || item.id }}</bdi></small>
               <small v-if="item.note">{{ item.note }}</small>
-              <small v-if="tab === 'approved'">{{ l.devices }} {{ item.uses }}/{{ item.limit_count }} · {{ t('validUntil') }} {{ item.expires ? stamp(item.expires) : t('unlimited') }}</small>
+              <small v-if="tab === 'approved'">{{ l.devices }} {{ item.uses }}/{{ item.limit_count }}<span v-if="item.expires || !item.id.startsWith('tg_')"> · {{ t('validUntil') }} {{ item.expires ? stamp(item.expires) : t('unlimited') }}</span></small>
             </div>
             <span>{{ stamp(item.created) }}</span>
             <div class="actions">
-              <template v-if="tab === 'pending'">
-                <button class="primary" type="button" :disabled="!data.ready" @click="act('approve',item,l.approve)">{{ l.approve }}</button>
-                <button type="button" @click="act('deny',item,l.deny)">{{ l.deny }}</button>
-              </template>
-              <button v-else-if="tab === 'devices'" type="button" @click="act('revoke',item,l.revoke)">{{ l.revoke }}</button>
+              <button v-if="tab === 'devices'" type="button" @click="act('revoke',item,l.revoke)">{{ l.revoke }}</button>
               <template v-else>
-                <button type="button" @click="edit(item)">{{ t('tabSetting') }}</button>
-                <button v-if="!item.id.startsWith('m_')" :disabled="!data.ready" type="button" @click="act('resend',item,l.resend)">{{ l.resend }}</button>
+                <button v-if="!item.id.startsWith('tg_')" type="button" @click="edit(item)">{{ t('tabSetting') }}</button>
                 <button type="button" @click="act('deny',item,t('disable'))">{{ t('disable') }}</button>
               </template>
             </div>
           </div>
-          <p v-if="tab === 'pending'">{{ data.ready ? l.hint : l.missing }}</p>
         </template>
       </fieldset>
     </div>
@@ -93,12 +86,11 @@ import messages from './adminLocales.js'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const l = computed(() => messages[locale.value])
-const tabs = ['pending', 'approved', 'devices', 'settings']
-const open = ref(false), tab = ref('pending'), data = ref(null), busy = ref(false), error = ref('')
+const tabs = ['approved', 'devices', 'settings']
+const open = ref(false), tab = ref('approved'), data = ref(null), busy = ref(false), error = ref('')
 const mode = ref('public'), grace = ref(false), editor = ref(null), codes = ref([])
-const pending = computed(() => data.value.requests.filter(r => r.status === 'pending'))
 const items = computed(() => tab.value === 'devices' ? data.value.devices :
-  tab.value === 'pending' ? pending.value : data.value.requests.filter(r => r.status === 'approved'))
+  data.value.requests.filter(r => r.status === 'approved'))
 const stamp = ms => new Date(ms).toLocaleString(locale.value, {dateStyle:'short', timeStyle:'short'})
 const endpoint = '/access/manage'
 const config = {noMsg: true, timeout: 20000}

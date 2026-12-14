@@ -1,7 +1,6 @@
 import {getCookie, setCookie} from 'hono/cookie'
 import BizError from '../error/biz-error'
 import {t} from '../i18n/i18n'
-import {normalizeLanguage} from '../../../mail-vue/src/i18n/languages.js'
 
 const cookie = '__Host-mail-device'
 const day = 86400000
@@ -28,7 +27,7 @@ export async function access(c, token = getCookie(c,cookie)) {
   const {mode,grace} = policy
   const graceUntil = mode==='invite' && grace>Date.now() ? grace : 0
   const authorized = policy.valid===1
-  return {mode,graceUntil,authorized,bot:botName(c.env),
+  return {mode,graceUntil,authorized,
     allowed:mode==='public'||(mode==='invite' && (authorized||graceUntil>0))}
 }
 
@@ -53,66 +52,35 @@ export async function redeem(c, input) {
   return state
 }
 
-const messages={
-  zh:['申请已提交，请等待管理员审核。','临时邮箱邀请码（15 分钟内有效，仅限一次）'],
-  'zh-Hant':['申請已提交，請等待管理員審核。','臨時信箱邀請碼（15 分鐘內有效，限用一次）'],
-  en:['Request submitted for review.','Temporary mailbox invite (one use, 15 minutes)'],
-  es:['Solicitud enviada para revisión.','Invitación al correo temporal (un uso, 15 minutos)'],
-  de:['Antrag zur Prüfung eingereicht.','Einladung zum temporären Postfach (einmalig, 15 Minuten)'],
-  fr:['Demande envoyée pour examen.','Invitation à la boîte temporaire (usage unique, 15 minutes)'],
-  ja:['申請しました。承認をお待ちください。','一時メール招待コード（15分間、1回のみ有効）'],
-  ko:['신청이 접수되었습니다. 승인을 기다려 주세요.','임시 메일 초대 코드 (15분 이내 1회 사용)'],
-  pt:['Solicitação enviada para análise.','Convite para o e-mail temporário (uso único, 15 minutos)'],
-  ru:['Заявка отправлена на рассмотрение.','Код для временной почты (однократный, 15 минут)'],
-  it:['Richiesta inviata per la verifica.','Invito alla posta temporanea (monouso, 15 minuti)'],
-  id:['Permintaan dikirim untuk ditinjau.','Undangan email sementara (sekali pakai, 15 menit)'],
-  vi:['Đã gửi yêu cầu xét duyệt.','Mã mời hộp thư tạm thời (một lần, 15 phút)'],
-  tr:['Talep incelemeye gönderildi.','Geçici posta daveti (tek kullanımlık, 15 dakika)'],
-  ar:['تم إرسال الطلب للمراجعة.','دعوة البريد المؤقت (مرة واحدة، 15 دقيقة)'],
-  hi:['अनुरोध समीक्षा के लिए भेज दिया गया है।','अस्थायी मेल का आमंत्रण कोड (एक बार, 15 मिनट)']
-}
-async function enqueue(c,id,approve=false) {
-  const now=Date.now()
-  if (!botName(c.env)||!/^\d+$/.test(id)) reject(c)
-  const row=await query(c,`UPDATE invite_member SET status='approved',queued=?
-    WHERE id=? AND status=? AND (expires=0 OR expires>?) AND last_issue<=?
-    AND (SELECT count(*) FROM invite_device WHERE owner=?)<limit_count
-    RETURNING id`,now,id,approve?'pending':'approved',now,now-30000,id).first()
-  if (!row) reject(c,429)
-}
-
-// Only the existing private-chat receiver can request delivery. No Telegram token lives here.
-async function claim(c) {
-  const now=Date.now()
-  await query(c,'UPDATE invite_policy SET heartbeat=? WHERE id=1 AND heartbeat<?',now,now-90000).run()
-  const value=code(), digest=await hash(value.replaceAll('-',''))
-  const row=await query(c,`UPDATE invite_member SET queued=0,code_hash=?,valid_until=?,last_issue=?
-    WHERE id=(SELECT id FROM invite_member WHERE queued>0 AND status='approved'
-      AND (expires=0 OR expires>?) AND (SELECT count(*) FROM invite_device WHERE owner=invite_member.id)<limit_count
-      ORDER BY queued LIMIT 1) RETURNING id,lang`,digest,now+900000,now,now).first()
-  return row ? {id:Number(row.id),code:value,label:messages[row.lang][1]} : null
-}
-
+// The existing receiver verifies the sender against its private operator list.
 export async function receive(c) {
   c.header('Cache-Control','private, no-store')
   if (!botName(c.env)||c.req.header('X-Mail-Invite-Relay')!==c.env.INVITE_RELAY_SECRET)
     return c.text('Not found',404)
-  const input=await c.req.json()
+  const {action,id,update,count,minutes}=await c.req.json() || {}
   const ok=data=>c.json({code:200,data})
-  if(input?.action==='claim') return ok(await claim(c))
-  if(input?.action!=='request'||!Number.isSafeInteger(input.id)||input.id<=0||
-    !Number.isSafeInteger(input.update)||input.update<0||typeof input.name!=='string') reject(c)
-  const id=String(input.id),lang=normalizeLanguage(input.lang)||'en'
-  const row=await query(c,`INSERT INTO invite_member(id,name,lang,created,last_update) VALUES(?,?,?,?,?)
-    ON CONFLICT(id) DO UPDATE SET last_update=excluded.last_update,name=excluded.name,lang=excluded.lang
-    WHERE last_update<>excluded.last_update RETURNING status`,id,input.name.slice(0,80),lang,Date.now(),input.update).first()
-  if(row?.status==='approved') {
-    try { await enqueue(c,id) } catch(error) {
-      if(error.code!==429) throw error
-      return ok({limited:true})
-    }
+  const now=Date.now()
+  if(action==='heartbeat') {
+    await query(c,'UPDATE invite_policy SET heartbeat=? WHERE id=1',now).run()
+    return ok(null)
   }
-  return ok({pending:row?.status==='pending'})
+  if(action!=='issue'||!Number.isSafeInteger(id)||id<=0||!Number.isSafeInteger(update)||update<0||
+    !Number.isInteger(count)||count<1||count>20||!Number.isInteger(minutes)||minutes<1||minutes>525600) reject(c)
+
+  // Stable keys prevent a repeated Telegram update from creating another batch.
+  const prefix='tg_'+id+'_'+update+'_'
+  if(await query(c,'SELECT 1 FROM invite_member WHERE id=?',prefix+'0').first()) reject(c,409)
+  const codes=Array.from({length:count},code)
+  const statements=await Promise.all(codes.map(async (value,i)=>{
+    const owner=prefix+i
+    return [
+      query(c,`INSERT INTO invite_member(id,name,status,created,limit_count,note,code_hash)
+        VALUES(?,'','approved',?,1,?,?)`,owner,now,'Telegram · '+minutes+' min',await hash(value.replaceAll('-',''))),
+      query(c,'INSERT INTO invite_duration(owner,minutes) VALUES(?,?)',owner,minutes)
+    ]
+  }))
+  await c.env.db.batch(statements.flat())
+  return ok({minutes,codes})
 }
 
 export async function management(c) {
@@ -120,7 +88,7 @@ export async function management(c) {
     c.env.db.prepare('SELECT mode,grace AS graceUntil,heartbeat FROM invite_policy WHERE id=1'),
     c.env.db.prepare(`SELECT id,name,status,created,expires,limit_count,note,
       (SELECT count(*) FROM invite_device d WHERE d.owner=m.id) AS uses,uses AS total
-      FROM invite_member m WHERE status!='denied' ORDER BY created DESC`),
+      FROM invite_member m WHERE status='approved' ORDER BY created DESC`),
     c.env.db.prepare('SELECT id,owner,label,created FROM invite_device ORDER BY created DESC')
   ])
   const bot=botName(c.env)
@@ -159,6 +127,7 @@ export async function manage(c,input) {
         'm_'+random(),now,expires,limit,note,await hash(value.replaceAll('-',''))))))
       return {codes}
     }
+    if(id.startsWith('tg_')) reject(c)
     const changed=await query(c,`UPDATE invite_member SET expires=?,limit_count=?,note=?
       WHERE id=? AND status='approved' AND (SELECT count(*) FROM invite_device WHERE owner=?)<=? RETURNING id`,
       expires,limit,note,id,id,limit).first()
@@ -168,7 +137,6 @@ export async function manage(c,input) {
       query(c,'DELETE FROM invite_device WHERE owner=?',id)])
   } else if(action==='revoke') {
     await query(c,'DELETE FROM invite_device WHERE id=?',id).run()
-  } else if(action==='approve'||action==='resend') {
-    await enqueue(c,id,action==='approve')
+
   } else reject(c)
 }

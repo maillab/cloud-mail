@@ -18,7 +18,7 @@ beforeEach(async()=>{
     INVITE_RELAY_SECRET:'x'.repeat(40)}
   await migrateInvites(env.db)
   c={env,req:{url:'https://box.example.test/api/access/manage',header:()=>''}}
-  await claim()
+  await heartbeat()
 })
 afterEach(()=>{db.close();vi.unstubAllGlobals();vi.useRealTimers()})
 const request=(path,body,headers={})=>app.request('https://example.test'+path,{
@@ -28,9 +28,9 @@ const status=async cookie=>(await (await request('/open/access',null,{cookie})).
 const redeem=code=>request('/open/redeem',{code,remember:true})
 const mode=(mode,grace=false)=>manage(c,{action:'mode',mode,grace})
 const manual=async()=> (await manage(c,{action:'create',limit:1,count:1,note:'test',expires:0})).codes[0]
-const message={action:'request',id:123,update:1,name:'Example',lang:'zh'}
+const message={action:'issue',id:123,update:1,count:2,minutes:60}
 const send=(data=message)=>request('/telegram/invite',data,{'X-Mail-Invite-Relay':env.INVITE_RELAY_SECRET})
-const claim=async()=> (await (await send({action:'claim'})).json()).data
+const heartbeat=async()=> (await (await send({action:'heartbeat'})).json()).data
 it('keeps public as migration default, enforces grace once and pauses all public paths',async()=>{
   vi.useFakeTimers()
   expect((await status('')).allowed).toBe(true)
@@ -38,7 +38,7 @@ it('keeps public as migration default, enforces grace once and pauses all public
   await migrateInvites(env.db)
   expect((await status('')).allowed).toBe(true)
   vi.advanceTimersByTime(7*86400000+1)
-  await mode('public');await claim();await mode('invite',true)
+  await mode('public');await heartbeat();await mode('invite',true)
   expect((await status('')).allowed).toBe(false)
   for(const path of ['domains','recentMails','mailContent','attachment','inbox'])
     expect((await request('/open/'+path,path==='inbox'?{}:null)).status).toBe(403)
@@ -67,27 +67,38 @@ it('enforces device limit, cookie, revocation and expiry without returning store
   await manage(c,{action:'deny',id:requests[0].id})
   expect((await status(again.headers.get('set-cookie').split(';')[0])).allowed).toBe(false)
 })
-it('only accepts private bot requests and issues one-use codes after approval',async()=>{
+it('rejects old requests, invalid batches and unauthenticated callers',async()=>{
   expect((await request('/telegram/invite',message)).status).toBe(404)
-  expect((await (await send({...message,id:-1})).json()).code).toBe(400)
-  await send();await send()
-  expect(await claim()).toBeNull()
-  expect((await status('')).bot).toBe('rulai6882_bot')
-  expect((await management(c)).requests[0].status).toBe('pending')
-  await manage(c,{action:'approve',id:'123'})
-  const {id,code}=await claim()
-  expect(id).toBe(123)
-  expect(await claim()).toBeNull()
-  const responses=await Promise.all([redeem(code),redeem(code)])
-  expect(responses.filter(r=>r.headers.has('set-cookie'))).toHaveLength(1)
-  expect((await management(c)).devices).toHaveLength(1)
+  for(const bad of [{action:'request'},{action:'claim'},{id:-1},{minutes:0},{minutes:525601},{count:21},{count:1.5}])
+    expect((await (await send({...message,...bad})).json()).code).toBe(400)
+  expect((await management(c)).requests).toHaveLength(0)
+  expect((await status('')).bot).toBeFalsy()
 })
-it('expires issued codes, rejects expired members and blocks rate-limited redemption',async()=>{
+it('starts independent access windows at redemption, never at issuance',async()=>{
   vi.useFakeTimers()
-  await send();await manage(c,{action:'approve',id:'123'})
-  const {code}=await claim()
-  vi.advanceTimersByTime(900001)
-  expect((await (await redeem(code)).json()).code).toBe(403)
+  await mode('invite')
+  const {codes}= (await (await send()).json()).data
+  expect(new Set(codes).size).toBe(2)
+  expect((await (await send()).json()).code).not.toBe(200)
+  expect((await management(c)).requests).toHaveLength(2)
+  vi.advanceTimersByTime(400*86400000)
+  const responses=await Promise.all([redeem(codes[0]),redeem(codes[0])])
+  const cookies=responses.map(r=>r.headers.get('set-cookie')).filter(Boolean)
+  expect(cookies).toHaveLength(1)
+  const first=cookies[0].split(';')[0]
+  vi.advanceTimersByTime(3599999)
+  expect((await status(first)).allowed).toBe(true)
+  const second=(await redeem(codes[1])).headers.get('set-cookie').split(';')[0]
+  vi.advanceTimersByTime(1)
+  expect((await status(first)).allowed).toBe(false)
+  expect((await status(second)).allowed).toBe(true)
+  const device=(await management(c)).devices.find(d=>d.owner.endsWith('_1'))
+  await manage(c,{action:'revoke',id:device.id})
+  expect((await status(second)).allowed).toBe(false)
+  expect((await (await redeem(codes[1])).json()).code).toBe(403)
+})
+it('rejects expired members and blocks rate-limited redemption',async()=>{
+  vi.useFakeTimers()
   const value=await manual()
   env.INVITE_LIMIT={limit:async()=>({success:false})}
   expect((await (await redeem(value)).json()).code).toBe(429)
@@ -105,19 +116,4 @@ it('keeps public mode when the notification receiver is offline',async()=>{
   expect((await management(c)).ready).toBe(false)
   await expect(mode('invite')).rejects.toThrow()
   expect((await status('')).mode).toBe('public')
-})
-it('can replace a lost code and cancels outstanding delivery after denial',async()=>{
-  vi.useFakeTimers()
-  await send()
-  await manage(c,{action:'approve',id:'123'})
-  const first=await claim()
-  vi.advanceTimersByTime(31000)
-  await send({...message,update:2})
-  const second=await claim()
-  expect(second.id).toBe(first.id)
-  expect((await (await redeem(first.code)).json()).code).toBe(403)
-  vi.advanceTimersByTime(31000)
-  await manage(c,{action:'resend',id:'123'})
-  await manage(c,{action:'deny',id:'123'})
-  expect(await claim()).toBeNull()
 })
