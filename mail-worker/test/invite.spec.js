@@ -15,10 +15,10 @@ beforeEach(async()=>{
       run:async()=>stmt().run(...args),all:async()=>({results:stmt().all(...args)})}
   }
   env={db:{prepare,batch:async list=>Promise.all(list.map(s=>s.all()))},domain:['example.test'],
-    INVITE_BOT_NAME:'example_bot',INVITE_BOT_TOKEN:'fixture',INVITE_WEBHOOK_SECRET:'x'.repeat(40)}
+    INVITE_RELAY_SECRET:'x'.repeat(40)}
   await migrateInvites(env.db)
   c={env,req:{url:'https://box.example.test/api/access/manage',header:()=>''}}
-  vi.stubGlobal('fetch',vi.fn(async()=>Response.json({ok:true,result:{username:"example_bot",url:"https://box.example.test/api/telegram/invite"}})))
+  await claim()
 })
 afterEach(()=>{db.close();vi.unstubAllGlobals();vi.useRealTimers()})
 const request=(path,body,headers={})=>app.request('https://example.test'+path,{
@@ -28,8 +28,9 @@ const status=async cookie=>(await (await request('/open/access',null,{cookie})).
 const redeem=code=>request('/open/redeem',{code,remember:true})
 const mode=(mode,grace=false)=>manage(c,{action:'mode',mode,grace})
 const manual=async()=> (await manage(c,{action:'create',limit:1,count:1,note:'test',expires:0})).codes[0]
-const message={update_id:1,message:{chat:{type:'private',id:123},from:{id:123,first_name:'Example',language_code:'zh'},text:'/start invite'}}
-const send=(data=message)=>request('/telegram/invite',data,{'X-Telegram-Bot-Api-Secret-Token':env.INVITE_WEBHOOK_SECRET})
+const message={action:'request',id:123,update:1,name:'Example',lang:'zh'}
+const send=(data=message)=>request('/telegram/invite',data,{'X-Mail-Invite-Relay':env.INVITE_RELAY_SECRET})
+const claim=async()=> (await (await send({action:'claim'})).json()).data
 it('keeps public as migration default, enforces grace once and pauses all public paths',async()=>{
   vi.useFakeTimers()
   expect((await status('')).allowed).toBe(true)
@@ -37,7 +38,7 @@ it('keeps public as migration default, enforces grace once and pauses all public
   await migrateInvites(env.db)
   expect((await status('')).allowed).toBe(true)
   vi.advanceTimersByTime(7*86400000+1)
-  await mode('public');await mode('invite',true)
+  await mode('public');await claim();await mode('invite',true)
   expect((await status('')).allowed).toBe(false)
   for(const path of ['domains','recentMails','mailContent','attachment','inbox'])
     expect((await request('/open/'+path,path==='inbox'?{}:null)).status).toBe(403)
@@ -68,15 +69,15 @@ it('enforces device limit, cookie, revocation and expiry without returning store
 })
 it('only accepts private bot requests and issues one-use codes after approval',async()=>{
   expect((await request('/telegram/invite',message)).status).toBe(404)
-  await send({...message,message:{...message.message,chat:{type:'group',id:123}}})
-  expect(fetch).not.toHaveBeenCalled()
+  expect((await (await send({...message,id:-1})).json()).code).toBe(400)
   await send();await send()
-  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(await claim()).toBeNull()
+  expect((await status('')).bot).toBe('rulai6882_bot')
   expect((await management(c)).requests[0].status).toBe('pending')
   await manage(c,{action:'approve',id:'123'})
-  const sent=JSON.parse(fetch.mock.calls[1][1].body)
-  expect(sent.chat_id).toBe('123')
-  const code=sent.text.split('\n')[1]
+  const {id,code}=await claim()
+  expect(id).toBe(123)
+  expect(await claim()).toBeNull()
   const responses=await Promise.all([redeem(code),redeem(code)])
   expect(responses.filter(r=>r.headers.has('set-cookie'))).toHaveLength(1)
   expect((await management(c)).devices).toHaveLength(1)
@@ -84,7 +85,7 @@ it('only accepts private bot requests and issues one-use codes after approval',a
 it('expires issued codes, rejects expired members and blocks rate-limited redemption',async()=>{
   vi.useFakeTimers()
   await send();await manage(c,{action:'approve',id:'123'})
-  const code=JSON.parse(fetch.mock.calls[1][1].body).text.split('\n')[1]
+  const {code}=await claim()
   vi.advanceTimersByTime(900001)
   expect((await (await redeem(code)).json()).code).toBe(403)
   const value=await manual()
@@ -98,17 +99,25 @@ it('expires issued codes, rejects expired members and blocks rate-limited redemp
   expect((await status(cookie)).authorized).toBe(false)
 })
 
-it('keeps the public mode when the bot callback is not ready',async()=>{
-  fetch.mockResolvedValueOnce(Response.json({ok:true,result:{username:'example_bot'}}))
-  fetch.mockResolvedValueOnce(Response.json({ok:true,result:{url:''}}))
+it('keeps public mode when the notification receiver is offline',async()=>{
+  vi.useFakeTimers()
+  vi.advanceTimersByTime(241000)
+  expect((await management(c)).ready).toBe(false)
   await expect(mode('invite')).rejects.toThrow()
   expect((await status('')).mode).toBe('public')
 })
-it('allows approval to be retried after a delivery failure',async()=>{
+it('can replace a lost code and cancels outstanding delivery after denial',async()=>{
+  vi.useFakeTimers()
   await send()
-  fetch.mockResolvedValueOnce(Response.json({ok:false}))
-  await expect(manage(c,{action:'approve',id:'123'})).rejects.toThrow()
-  expect((await management(c)).requests[0].status).toBe('pending')
   await manage(c,{action:'approve',id:'123'})
-  expect((await management(c)).requests[0].status).toBe('approved')
+  const first=await claim()
+  vi.advanceTimersByTime(31000)
+  await send({...message,update:2})
+  const second=await claim()
+  expect(second.id).toBe(first.id)
+  expect((await (await redeem(first.code)).json()).code).toBe(403)
+  vi.advanceTimersByTime(31000)
+  await manage(c,{action:'resend',id:'123'})
+  await manage(c,{action:'deny',id:'123'})
+  expect(await claim()).toBeNull()
 })

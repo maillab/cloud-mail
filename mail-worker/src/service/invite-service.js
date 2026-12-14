@@ -12,8 +12,7 @@ const hash = async value => {
   return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('')
 }
 function botName(env) {
-  return env.INVITE_BOT_TOKEN && /^[A-Za-z0-9_-]{32,256}$/.test(env.INVITE_WEBHOOK_SECRET || '') &&
-    /^[a-z0-9_]{2,29}bot$/i.test(env.INVITE_BOT_NAME || '') ? env.INVITE_BOT_NAME : ''
+  return /^[a-zA-Z0-9_-]{32,256}$/.test(env.INVITE_RELAY_SECRET || '') ? 'rulai6882_bot' : ''
 }
 function reject(c, status=400) {
   throw new BizError(t(c, status===400?'incompleteParameters':'unauthorized'),status)
@@ -54,18 +53,6 @@ export async function redeem(c, input) {
   return state
 }
 
-async function telegram(c, method, body) {
-  try {
-    const response=await fetch(`https://api.telegram.org/bot${c.env.INVITE_BOT_TOKEN}/${method}`,{
-      method:'POST', headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
-      signal:AbortSignal.timeout(8000)
-    })
-    const answer=await response.json()
-    if (response.ok && answer.ok) return answer.result
-  } catch { /* Never log a request URL containing a bot token. */ }
-  throw new BizError(t(c,'serverError'),502)
-}
-
 const messages={
   zh:['申请已提交，请等待管理员审核。','临时邮箱邀请码（15 分钟内有效，仅限一次）'],
   'zh-Hant':['申請已提交，請等待管理員審核。','臨時信箱邀請碼（15 分鐘內有效，限用一次）'],
@@ -84,54 +71,60 @@ const messages={
   ar:['تم إرسال الطلب للمراجعة.','دعوة البريد المؤقت (مرة واحدة، 15 دقيقة)'],
   hi:['अनुरोध समीक्षा के लिए भेज दिया गया है।','अस्थायी मेल का आमंत्रण कोड (एक बार, 15 मिनट)']
 }
-async function issue(c,id) {
+async function enqueue(c,id,approve=false) {
+  const now=Date.now()
   if (!botName(c.env)||!/^\d+$/.test(id)) reject(c)
-  const now=Date.now(), value=code(), digest=await hash(value.replaceAll('-',''))
-  const row=await query(c,`UPDATE invite_member SET code_hash=?,valid_until=?,last_issue=?
-    WHERE id=? AND status='approved' AND (expires=0 OR expires>?) AND last_issue<=?
-    AND (SELECT count(*) FROM invite_device WHERE owner=?)<limit_count RETURNING lang`,
-    digest,now+900000,now,id,now,now-30000,id).first()
+  const row=await query(c,`UPDATE invite_member SET status='approved',queued=?
+    WHERE id=? AND status=? AND (expires=0 OR expires>?) AND last_issue<=?
+    AND (SELECT count(*) FROM invite_device WHERE owner=?)<limit_count
+    RETURNING id`,now,id,approve?'pending':'approved',now,now-30000,id).first()
   if (!row) reject(c,429)
-  try {
-    await telegram(c,'sendMessage',{chat_id:id,text:messages[row.lang][1]+'\n'+value,protect_content:true})
-  } catch(error) {
-    await query(c,'UPDATE invite_member SET code_hash=NULL,last_issue=0 WHERE id=? AND code_hash=?',id,digest).run()
-    throw error
-  }
+}
+
+// Only the existing private-chat receiver can request delivery. No Telegram token lives here.
+async function claim(c) {
+  const now=Date.now()
+  await query(c,'UPDATE invite_policy SET heartbeat=? WHERE id=1 AND heartbeat<?',now,now-90000).run()
+  const value=code(), digest=await hash(value.replaceAll('-',''))
+  const row=await query(c,`UPDATE invite_member SET queued=0,code_hash=?,valid_until=?,last_issue=?
+    WHERE id=(SELECT id FROM invite_member WHERE queued>0 AND status='approved'
+      AND (expires=0 OR expires>?) AND (SELECT count(*) FROM invite_device WHERE owner=invite_member.id)<limit_count
+      ORDER BY queued LIMIT 1) RETURNING id,lang`,digest,now+900000,now,now).first()
+  return row ? {id:Number(row.id),code:value,label:messages[row.lang][1]} : null
 }
 
 export async function receive(c) {
-  if (!botName(c.env)||c.req.header('X-Telegram-Bot-Api-Secret-Token')!==c.env.INVITE_WEBHOOK_SECRET)
+  c.header('Cache-Control','private, no-store')
+  if (!botName(c.env)||c.req.header('X-Mail-Invite-Relay')!==c.env.INVITE_RELAY_SECRET)
     return c.text('Not found',404)
-  const {message:m,update_id:update}=await c.req.json()
-  if (m?.chat?.type!=='private'||!Number.isSafeInteger(m.from?.id)||m.from.id<=0||m.from.id!==m.chat.id||
-      m.from.is_bot||!Number.isSafeInteger(update)||!/^\/(start( invite)?|invite)$/.test(m.text)) return c.text('OK')
-  const id=String(m.from.id), lang=normalizeLanguage(m.from.language_code)||'en'
-  const name=String(m.from.username?'@'+m.from.username:m.from.first_name||id).slice(0,80)
+  const input=await c.req.json()
+  const ok=data=>c.json({code:200,data})
+  if(input?.action==='claim') return ok(await claim(c))
+  if(input?.action!=='request'||!Number.isSafeInteger(input.id)||input.id<=0||
+    !Number.isSafeInteger(input.update)||input.update<0||typeof input.name!=='string') reject(c)
+  const id=String(input.id),lang=normalizeLanguage(input.lang)||'en'
   const row=await query(c,`INSERT INTO invite_member(id,name,lang,created,last_update) VALUES(?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET last_update=excluded.last_update,name=excluded.name,lang=excluded.lang
-    WHERE last_update<>excluded.last_update RETURNING status`,id,name,lang,Date.now(),update).first()
-  if(row?.status==='pending') {
-    await telegram(c,'sendMessage',{chat_id:id,text:messages[lang][0]})
-  } else if(row?.status==='approved') {
-    try { await issue(c,id) } catch(error) {
+    WHERE last_update<>excluded.last_update RETURNING status`,id,input.name.slice(0,80),lang,Date.now(),input.update).first()
+  if(row?.status==='approved') {
+    try { await enqueue(c,id) } catch(error) {
       if(error.code!==429) throw error
-      await telegram(c,'sendMessage',{chat_id:id,text:t({req:{header:()=>lang}},'noRegKeyTotal')})
+      return ok({limited:true})
     }
   }
-  return c.text('OK')
+  return ok({pending:row?.status==='pending'})
 }
 
 export async function management(c) {
   const [policy,members,devices]=await c.env.db.batch([
-    c.env.db.prepare('SELECT mode,grace AS graceUntil FROM invite_policy WHERE id=1'),
+    c.env.db.prepare('SELECT mode,grace AS graceUntil,heartbeat FROM invite_policy WHERE id=1'),
     c.env.db.prepare(`SELECT id,name,status,created,expires,limit_count,note,
       (SELECT count(*) FROM invite_device d WHERE d.owner=m.id) AS uses,uses AS total
       FROM invite_member m WHERE status!='denied' ORDER BY created DESC`),
     c.env.db.prepare('SELECT id,owner,label,created FROM invite_device ORDER BY created DESC')
   ])
   const bot=botName(c.env)
-  return {...policy.results[0],bot,ready:Boolean(bot),requests:members.results,devices:devices.results}
+  return {...policy.results[0],bot,ready:Boolean(bot) && policy.results[0].heartbeat>Date.now()-240000,requests:members.results,devices:devices.results}
 }
 
 export async function manage(c,input) {
@@ -140,10 +133,8 @@ export async function manage(c,input) {
   if(action==='mode') {
     if(!['public','invite','paused'].includes(mode)) reject(c)
     if(mode==='invite' && botName(c.env)) {
-      const bot=await telegram(c,'getMe',{})
-      const webhook=await telegram(c,'getWebhookInfo',{})
-      if(bot.username?.toLowerCase()!==botName(c.env).toLowerCase() ||
-        webhook.url!==new URL('/api/telegram/invite',c.req.url).href) reject(c)
+      const policy=await db.prepare('SELECT heartbeat FROM invite_policy WHERE id=1').first()
+      if(!policy || policy.heartbeat<=now-240000) reject(c)
     }
     if(mode==='invite' && !botName(c.env)) {
       const manual=await query(c,`SELECT 1 FROM invite_member WHERE status='approved' AND substr(id,1,2)='m_'
@@ -173,20 +164,11 @@ export async function manage(c,input) {
       expires,limit,note,id,id,limit).first()
     if(!changed) reject(c)
   } else if(action==='deny') {
-    await db.batch([query(c,"UPDATE invite_member SET status='denied',code_hash=NULL WHERE id=?",id),
+    await db.batch([query(c,"UPDATE invite_member SET status='denied',queued=0,code_hash=NULL WHERE id=?",id),
       query(c,'DELETE FROM invite_device WHERE owner=?',id)])
   } else if(action==='revoke') {
     await query(c,'DELETE FROM invite_device WHERE id=?',id).run()
   } else if(action==='approve'||action==='resend') {
-    if(!botName(c.env)) reject(c)
-    if(action==='approve' && !await query(c,`UPDATE invite_member SET status='approved'
-        WHERE id=? AND status='pending' RETURNING id`,id).first()) reject(c)
-    try {
-      await issue(c,id)
-    } catch(error) {
-      if (action==='approve') await query(c,`UPDATE invite_member SET status='pending'
-        WHERE id=? AND status='approved' AND last_issue=0 AND uses=0`,id).run()
-      throw error
-    }
+    await enqueue(c,id,action==='approve')
   } else reject(c)
 }
