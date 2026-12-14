@@ -17,8 +17,8 @@ beforeEach(async()=>{
   env={db:{prepare,batch:async list=>Promise.all(list.map(s=>s.all()))},domain:['example.test'],
     INVITE_BOT_NAME:'example_bot',INVITE_BOT_TOKEN:'fixture',INVITE_WEBHOOK_SECRET:'x'.repeat(40)}
   await migrateInvites(env.db)
-  c={env,req:{header:()=>''}}
-  vi.stubGlobal('fetch',vi.fn(async()=>Response.json({ok:true,result:{}})))
+  c={env,req:{url:'https://box.example.test/api/access/manage',header:()=>''}}
+  vi.stubGlobal('fetch',vi.fn(async()=>Response.json({ok:true,result:{username:"example_bot",url:"https://box.example.test/api/telegram/invite"}})))
 })
 afterEach(()=>{db.close();vi.unstubAllGlobals();vi.useRealTimers()})
 const request=(path,body,headers={})=>app.request('https://example.test'+path,{
@@ -96,4 +96,19 @@ it('expires issued codes, rejects expired members and blocks rate-limited redemp
   await manage(c,{action:'update',id:owner,limit:1,expires:Date.now()+1000,note:'x'})
   vi.advanceTimersByTime(1001)
   expect((await status(cookie)).authorized).toBe(false)
+})
+
+it('keeps the public mode when the bot callback is not ready',async()=>{
+  fetch.mockResolvedValueOnce(Response.json({ok:true,result:{username:'example_bot'}}))
+  fetch.mockResolvedValueOnce(Response.json({ok:true,result:{url:''}}))
+  await expect(mode('invite')).rejects.toThrow()
+  expect((await status('')).mode).toBe('public')
+})
+it('allows approval to be retried after a delivery failure',async()=>{
+  await send()
+  fetch.mockResolvedValueOnce(Response.json({ok:false}))
+  await expect(manage(c,{action:'approve',id:'123'})).rejects.toThrow()
+  expect((await management(c)).requests[0].status).toBe('pending')
+  await manage(c,{action:'approve',id:'123'})
+  expect((await management(c)).requests[0].status).toBe('approved')
 })

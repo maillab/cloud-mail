@@ -6,7 +6,7 @@
   <slot v-if="state?.allowed && !editing" />
   <div v-else class="invite-page">
     <header>
-      <h1><span class="mark"><Icon icon="fluent:mail-24-filled" width="20" aria-hidden="true"/></span>{{ t('temporaryInbox.title') }}</h1>
+      <h1><span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M2 6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1l-10 6L2 7zm0 3 10 6 10-6v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/></svg></span>{{ t('temporaryInbox.title') }}</h1>
       <nav>
         <LanguageSelect v-model="settings.publicMailboxLanguage"/>
         <AppInstallButton/>
@@ -50,7 +50,6 @@
 
 <script setup>
 import {computed, onBeforeUnmount, onMounted, ref} from 'vue'
-import {Icon} from '@iconify/vue'
 import {useI18n} from 'vue-i18n'
 import LanguageSelect from '@/components/language-select/index.vue'
 import AppInstallButton from '@/components/app-install-button/index.vue'

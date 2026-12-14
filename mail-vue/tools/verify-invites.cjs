@@ -59,6 +59,8 @@ const server = http.createServer((req,res)=>{
         assert.equal(reads,0)
         assert.equal(await page.locator('.apply').getAttribute('href'),'https://t.me/example_bot?start=invite')
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+        await page.locator('.mark svg').waitFor()
+        await page.evaluate(()=>document.fonts.ready)
         await page.screenshot({path:path.join(output,'invite-'+width+'-'+lang+'.png'),fullPage:true})
         if(lang==='zh'||lang==='en'){
           await input.fill('wrong');await input.press('Enter')

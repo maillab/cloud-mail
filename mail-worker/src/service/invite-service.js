@@ -139,6 +139,12 @@ export async function manage(c,input) {
   const now=Date.now(), db=c.env.db
   if(action==='mode') {
     if(!['public','invite','paused'].includes(mode)) reject(c)
+    if(mode==='invite' && botName(c.env)) {
+      const bot=await telegram(c,'getMe',{})
+      const webhook=await telegram(c,'getWebhookInfo',{})
+      if(bot.username?.toLowerCase()!==botName(c.env).toLowerCase() ||
+        webhook.url!==new URL('/api/telegram/invite',c.req.url).href) reject(c)
+    }
     if(mode==='invite' && !botName(c.env)) {
       const manual=await query(c,`SELECT 1 FROM invite_member WHERE status='approved' AND substr(id,1,2)='m_'
         AND (expires=0 OR expires>?) LIMIT 1`,now).first()
@@ -175,6 +181,12 @@ export async function manage(c,input) {
     if(!botName(c.env)) reject(c)
     if(action==='approve' && !await query(c,`UPDATE invite_member SET status='approved'
         WHERE id=? AND status='pending' RETURNING id`,id).first()) reject(c)
-    await issue(c,id)
+    try {
+      await issue(c,id)
+    } catch(error) {
+      if (action==='approve') await query(c,`UPDATE invite_member SET status='pending'
+        WHERE id=? AND status='approved' AND last_issue=0 AND uses=0`,id).run()
+      throw error
+    }
   } else reject(c)
 }

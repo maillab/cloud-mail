@@ -48,3 +48,9 @@ required = ["jwt_secret"]
 
 [build]
 command = "pnpm --prefix ../mail-vue install && pnpm --prefix ../mail-vue run build"
+
+
+[[ratelimits]]
+name = "INVITE_LIMIT"
+namespace_id = "12013"
+simple = { limit = 15, period = 60 }

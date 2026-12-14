@@ -119,7 +119,7 @@ const mediaService = {
 		).bind(grant.attId, grant.emailId, grant.includeDeleted === true ? 1 : 0).first();
 		if (!row) throw new BizError(t(c, 'resourceExpired'), 404);
 
-		if (grant.address || (grant.userId === 0 && row.userId === 0)) {
+		if (grant.address || (grant.includeDeleted !== true && grant.userId === 0 && row.userId === 0)) {
 			if (!(await access(c)).allowed) return c.text('Forbidden',403,{'Cache-Control':'no-store'});
 		}
 		if (grant.address) {

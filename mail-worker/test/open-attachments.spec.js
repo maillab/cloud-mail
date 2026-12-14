@@ -304,6 +304,14 @@ describe('public attachments', () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
   });
 
+  it('keeps admin image access separate when temporary mail is paused', async () => {
+    database.exec("UPDATE invite_policy SET mode='paused'");
+    const map = await mediaService.adminInlineMap({env: context}, 1);
+    const response = await request(map['attachments/hidden'].replace('/api',''));
+    expect(response.status).toBe(200);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1,2,3,4]));
+  });
+
   it('lets the all-mail viewer load another account’s inline image, including deleted mail', async () => {
     database.exec('UPDATE email SET user_id = 8, is_del = 1 WHERE email_id = 1');
     await expect(mediaService.privateInlineMap({env: context}, 1, 9)).rejects.toThrow();
