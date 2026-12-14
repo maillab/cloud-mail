@@ -30,7 +30,7 @@ const server = http.createServer((req,res)=>{
       let mode='invite',allowed=false,accessDown=false,reads=0,approved=false
       const state=()=>({mode,allowed,authorized:allowed,bot:'example_bot',graceUntil:0})
       await page.route('**/api/**',async route=>{
-        const req=route.request(), url=new URL(req.url).pathname
+        const req=route.request(), url=new URL(req.url()).pathname
         let data={}
         if(url==='/api/open/access') {
           if(accessDown)return route.fulfill({status:503})
