@@ -6,6 +6,7 @@ keep_vars = true
 # 直接绑自定义域名，不用 workers.dev 子域
 workers_dev = false
 routes = [
+	{ pattern = "panel.okkmail.cc", custom_domain = true },
 	{ pattern = "box.okkmail.cc", custom_domain = true },
 	# 给别人的公开入口，根路径会重定向到 /find（见 index.js）
 	{ pattern = "temp.okkmail.cc", custom_domain = true },

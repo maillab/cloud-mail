@@ -237,6 +237,7 @@
 </template>
 
 <script setup>
+import {mailEntry} from '@/utils/mail-entry.js'
 import {mailFramePolicy} from '@/utils/mail-frame-policy.js'
 import {RANDOM_DOMAIN, DOMAIN_CHOICE_KEY, validDomainChoice, addressAtDomain} from '@/utils/mailbox-domain.js'
 import {needsInlineRecovery} from '@/utils/inline-media.js'
@@ -269,15 +270,7 @@ const archive = mailArchive()
 const {t, locale} = useI18n()
 const settingStore = useSettingStore()
 const publicLang = computed(() => locale.value)
-const loginHref = computed(() => {
-  const target = new URL('/login', window.location.href)
-  if (window.location.hostname.startsWith('temp.')) {
-    target.hostname = window.location.hostname.replace(/^temp\./, 'box.')
-  }
-  const manualLanguage = normalizeLanguage(settingStore.publicMailboxLanguage)
-  if (manualLanguage) target.searchParams.set('lang', manualLanguage)
-  return target.toString()
-})
+const loginHref = computed(() => mailEntry(window.location.origin, '/login', normalizeLanguage(settingStore.publicMailboxLanguage)))
 
 const address = ref('')
 const manual = ref('')

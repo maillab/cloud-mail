@@ -33,7 +33,9 @@ export default {
 			if (url.pathname === '/') return Response.redirect(url.origin + '/find', 302)
 			const routePath = url.pathname.replace(/\/+$/, '') || '/';
 			if (['GET', 'HEAD'].includes(req.method) && accountRoutes.has(routePath)) {
-				url.hostname = url.hostname.replace(/^temp\./, 'box.')
+				url.hostname = url.hostname === 'temp.okkmail.cc'
+					? 'panel.okkmail.cc'
+					: url.hostname.replace(/^temp\./, 'box.')
 				return Response.redirect(url.toString(), 302)
 			}
 		}

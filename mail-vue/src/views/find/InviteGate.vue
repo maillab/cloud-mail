@@ -49,6 +49,7 @@
 </template>
 
 <script setup>
+import {mailEntry} from '@/utils/mail-entry.js'
 import {computed, onBeforeUnmount, onMounted, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import LanguageSelect from '@/components/language-select/index.vue'
@@ -61,13 +62,7 @@ import messages from './gateLocales.js'
 const {t, locale} = useI18n({useScope:'global'})
 const {t: tr} = useI18n({useScope:'local', messages, inheritLocale:true})
 const settings = useSettingStore()
-const loginHref = computed(() => {
-  const url = new URL('/login', window.location.href)
-  url.hostname = url.hostname.replace(/^temp\./, 'box.')
-  const lang = normalizeLanguage(settings.publicMailboxLanguage)
-  if (lang) url.searchParams.set('lang', lang)
-  return url.href
-})
+const loginHref = computed(() => mailEntry(window.location.origin, '/login', normalizeLanguage(settings.publicMailboxLanguage)))
 const state = ref(null)
 const code = ref('')
 const remember = ref(true)

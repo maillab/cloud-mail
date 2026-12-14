@@ -123,6 +123,7 @@
 </template>
 
 <script setup>
+import {mailEntry} from '@/utils/mail-entry.js'
 import {useEmailStore} from '@/store/email.js'
 import router from "@/router";
 import {useRoute} from "vue-router";
@@ -151,10 +152,7 @@ const userStore = useUserStore();
 const uiStore = useUiStore();
 const settingStore = useSettingStore();
 const route = useRoute();
-const publicMailboxHref = computed(() => {
-  const manualLanguage = normalizeLanguage(settingStore.lang)
-  return manualLanguage ? `/find?lang=${encodeURIComponent(manualLanguage)}` : '/find'
-})
+const publicMailboxHref = computed(() => mailEntry(window.location.origin, '/find', normalizeLanguage(settingStore.lang)))
 const loginLoading = ref(false)
 const bindLoading = ref(false)
 const oauthLoading = ref(false);
