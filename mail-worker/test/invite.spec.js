@@ -10,9 +10,9 @@ let db,env,c
 beforeEach(async()=>{
   db=new DatabaseSync(':memory:')
   const prepare=(sql,args=[])=>{
-    const stmt=db.prepare(sql)
-    return {bind:(...args)=>prepare(sql,args),first:async()=>stmt.get(...args),
-      run:async()=>stmt.run(...args),all:async()=>({results:stmt.all(...args)})}
+    const stmt=()=>db.prepare(sql)
+    return {bind:(...args)=>prepare(sql,args),first:async()=>stmt().get(...args),
+      run:async()=>stmt().run(...args),all:async()=>({results:stmt().all(...args)})}
   }
   env={db:{prepare,batch:async list=>Promise.all(list.map(s=>s.all()))},domain:['example.test'],
     INVITE_BOT_NAME:'example_bot',INVITE_BOT_TOKEN:'fixture',INVITE_WEBHOOK_SECRET:'x'.repeat(40)}
