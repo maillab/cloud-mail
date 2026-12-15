@@ -435,22 +435,6 @@
             </div>
           </div>
 
-          <!-- Internal Group Email Card (Đã đưa vào đúng bên trong card-grid) -->
-          <div class="settings-card">
-            <div class="card-title">Nhóm Email Nội Bộ (@tdcgroup.vn)</div>
-            <div class="card-content">
-              <div class="setting-item">
-                <div><span>Danh sách nhóm phòng ban</span></div>
-                <div class="forward">
-                  <span>{{ groupListCount }} nhóm</span>
-                  <el-button class="opt-button" size="small" type="primary" @click="openGroupSetting">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
-                  </el-button>
-                </div>
-              </div>
-            </div>
-          </div>
-
         </div>
       </div>
 
@@ -886,70 +870,6 @@ Authorization: &lt;secret&gt;</pre>
         </el-form>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveAiCodeFilter">{{ $t('save') }}</el-button>
       </el-dialog>
-      <el-dialog v-model="groupSettingShow" title="Quản lý Nhóm Email Nội Bộ" class="group-dialog">
-        <div class="group-dialog-body">
-          <div class="group-dialog-top">
-            <span class="group-tip">Cấu hình thành viên nhận thư và danh sách người có quyền gửi cho cả nhóm.</span>
-            <el-button type="primary" size="small" @click="addGroupRow">+ Thêm nhóm</el-button>
-          </div>
-
-          <div v-if="groupList.length === 0" class="group-empty">
-            Chưa có nhóm email nào. Bấm "+ Thêm nhóm" để tạo mới.
-          </div>
-
-          <div v-for="(item, index) in groupList" :key="index" class="group-row-card">
-            <div class="group-row-header">
-              <el-input
-                  v-model="item.groupEmail"
-                  placeholder="Địa chỉ nhóm (vd: allstaff@tdcgroup.vn)"
-                  style="flex: 1"
-              />
-              <el-button type="danger" link @click="removeGroupRow(index)">Xóa</el-button>
-            </div>
-
-            <!-- Phần 1: Thành viên nhận thư -->
-            <div class="group-sub-section">
-              <div class="group-sub-header">
-                <span class="group-sub-label">Thành viên nhận thư:</span>
-                <el-checkbox v-model="item.isAllMembers">Tất cả nhân viên (*)</el-checkbox>
-              </div>
-              <el-input-tag
-                  v-if="!item.isAllMembers"
-                  tag-type="primary"
-                  v-model="item.members"
-                  placeholder="Nhập email thành viên nhận rồi nhấn Enter"
-                  @add-tag="(val) => groupTagAdd(item.members, val)"
-              />
-            </div>
-
-            <!-- Phần 2: Người có quyền gửi cho toàn nhóm -->
-            <div class="group-sub-section">
-              <div class="group-sub-header">
-                <span class="group-sub-label">Người được quyền gửi cho cả nhóm:</span>
-                <el-checkbox v-model="item.isAllSenders">Tất cả nội bộ (*)</el-checkbox>
-              </div>
-              <el-input-tag
-                  v-if="!item.isAllSenders"
-                  tag-type="warning"
-                  v-model="item.senders"
-                  placeholder="Nhập email người có quyền gửi (vd: admin@tdcgroup.vn) rồi Enter"
-                  @add-tag="(val) => groupTagAdd(item.senders, val)"
-              />
-              <div v-if="!item.isAllSenders" class="group-perm-note">
-                * Người ngoài danh sách này gửi tới nhóm sẽ chỉ lưu vào hộp thư nhóm, không gửi tới thành viên.
-              </div>
-            </div>
-          </div>
-        </div>
-        <template #footer>
-          <div class="dialog-footer" style="justify-content: flex-end">
-            <el-button :loading="settingLoading" type="primary" @click="saveGroupSetting">
-              {{ $t('save') }}
-            </el-button>
-          </div>
-        </template>
-      </el-dialog>
-      
     </el-scrollbar>
   </div>
 </template>
@@ -991,95 +911,6 @@ const resendTokenFormShow = ref(false)
 const blackFormShow = ref(false)
 const autoCleanShow = ref(false)
 const aiCodeFilterShow = ref(false)
-const groupSettingShow = ref(false)
-const groupList = ref([])
-
-const groupListCount = computed(() => {
-  try {
-    const raw = setting.value.groupConfig
-    const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {})
-    return Object.keys(parsed).length
-  } catch (e) {
-    return 0
-  }
-})
-
-function openGroupSetting() {
-  const arr = []
-  try {
-    const raw = setting.value.groupConfig
-    const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {})
-    for (const [groupEmail, rule] of Object.entries(parsed)) {
-      if (rule === '*') {
-        arr.push({ groupEmail, isAllMembers: true, members: [], isAllSenders: true, senders: [] })
-      } else if (Array.isArray(rule)) {
-        arr.push({ groupEmail, isAllMembers: false, members: [...rule], isAllSenders: true, senders: [] })
-      } else if (rule && typeof rule === 'object') {
-        const mems = rule.members ?? []
-        const snds = rule.senders ?? '*'
-        arr.push({
-          groupEmail,
-          isAllMembers: mems === '*',
-          members: Array.isArray(mems) ? [...mems] : [],
-          isAllSenders: snds === '*',
-          senders: Array.isArray(snds) ? [...snds] : []
-        })
-      }
-    }
-  } catch (e) {
-    console.error('Lỗi parse groupConfig:', e)
-  }
-  groupList.value = arr
-  groupSettingShow.value = true
-}
-
-function addGroupRow() {
-  groupList.value.push({
-    groupEmail: '',
-    isAllMembers: false,
-    members: [],
-    isAllSenders: false,
-    senders: ['admin@tdcgroup.vn']
-  })
-}
-
-function removeGroupRow(index) {
-  groupList.value.splice(index, 1)
-}
-
-function groupTagAdd(targetList, val) {
-  const emails = Array.from(new Set(
-      val.split(/[,，\s]+/).map(item => item.trim().toLowerCase()).filter(Boolean)
-  ))
-  targetList.splice(targetList.length - 1, 1)
-  emails.forEach(email => {
-    if (isEmail(email) && !targetList.includes(email)) {
-      targetList.push(email)
-    }
-  })
-}
-
-function saveGroupSetting() {
-  const configObj = {}
-  for (const item of groupList.value) {
-    const gEmail = (item.groupEmail || '').trim().toLowerCase()
-    if (!gEmail) continue
-    if (!isEmail(gEmail)) {
-      ElMessage({
-        message: `Địa chỉ nhóm không hợp lệ: ${gEmail}`,
-        type: 'warning',
-        plain: true
-      })
-      return
-    }
-    configObj[gEmail] = {
-      members: item.isAllMembers ? '*' : item.members,
-      senders: item.isAllSenders ? '*' : item.senders
-    }
-  }
-  editSetting({ groupConfig: JSON.stringify(configObj) })
-}
-
 const turnstileShow = ref(false)
 const tgSettingShow = ref(false)
 const noticePopupShow = ref(false)
@@ -1856,7 +1687,6 @@ function editSetting(settingForm, refreshStatus = true) {
     aiCodeFilterShow.value = false
     autoCleanShow.value = false
     oauthSettingShow.value = false
-    groupSettingShow.value = false
   }).catch((e) => {
     loginOpacity.value = setting.value.loginOpacity
     setting.value = {...setting.value, ...JSON.parse(backup)}
@@ -2128,79 +1958,6 @@ function editSetting(settingForm, refreshStatus = true) {
     width: calc(100% - 40px) !important;
     margin-right: 20px !important;
     margin-left: 20px !important;
-  }
-}
-
-/* Đã tách khối CSS của group-dialog ra ngoài forward-dialog */
-:deep(.group-dialog.el-dialog) {
-  width: 560px !important;
-  @media (max-width: 600px) {
-    width: calc(100% - 40px) !important;
-    margin-right: 20px !important;
-    margin-left: 20px !important;
-  }
-}
-
-.group-dialog-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-height: 60vh;
-  overflow-y: auto;
-
-  .group-dialog-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    .group-tip {
-      font-size: 13px;
-      color: var(--regular-text-color);
-    }
-  }
-
-  .group-empty {
-    padding: 20px;
-    text-align: center;
-    border: 1px dashed var(--el-border-color);
-    border-radius: 6px;
-    color: var(--regular-text-color);
-    font-size: 13px;
-  }
-
-  .group-row-card {
-    padding: 12px;
-    border: 1px solid var(--el-border-color);
-    border-radius: 6px;
-    background: var(--el-fill-color-blank);
-
-    .group-row-header {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-  .group-sub-section {
-      margin-top: 10px;
-      padding-top: 8px;
-      border-top: 1px dashed var(--el-border-color-lighter);
-
-      .group-sub-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 6px;
-        .group-sub-label {
-          font-size: 13px;
-          font-weight: 500;
-        }
-      }
-
-      .group-perm-note {
-        margin-top: 5px;
-        font-size: 12px;
-        color: var(--el-color-info);
-      }
-    }
   }
 }
 
