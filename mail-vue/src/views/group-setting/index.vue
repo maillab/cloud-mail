@@ -13,6 +13,15 @@
             </div>
           </div>
           <div class="header-actions">
+            <el-button @click="exportGroupJson">Xuất JSON</el-button>
+            <el-button @click="triggerImportJson">Nhập JSON</el-button>
+            <input
+                ref="importFileInput"
+                type="file"
+                accept=".json,application/json"
+                style="display: none"
+                @change="handleImportJson"
+            />
             <el-button type="primary" @click="addGroupRow">+ Thêm nhóm</el-button>
             <el-button type="success" :loading="saving" @click="saveGroupSetting">Lưu cấu hình</el-button>
           </div>
@@ -126,11 +135,35 @@ const firstLoading = ref(true);
 const saving = ref(false);
 const groupList = ref([]);
 const activeStaffOptions = ref([]);
+const importFileInput = ref(null);
 const userStore = useUserStore();
 
 onMounted(() => {
   initData();
 });
+
+function parseRawConfigToList(parsed) {
+  const arr = [];
+  for (const [groupEmail, rule] of Object.entries(parsed)) {
+    if (!isEmail(groupEmail)) continue;
+    if (rule === '*') {
+      arr.push({ groupEmail: groupEmail.toLowerCase(), isAllMembers: true, members: [], isAllSenders: true, senders: [] });
+    } else if (Array.isArray(rule)) {
+      arr.push({ groupEmail: groupEmail.toLowerCase(), isAllMembers: false, members: [...rule], isAllSenders: true, senders: [] });
+    } else if (rule && typeof rule === 'object') {
+      const mems = rule.members ?? [];
+      const snds = rule.senders ?? '*';
+      arr.push({
+        groupEmail: groupEmail.toLowerCase(),
+        isAllMembers: mems === '*',
+        members: Array.isArray(mems) ? [...mems] : [],
+        isAllSenders: snds === '*',
+        senders: Array.isArray(snds) ? [...snds] : []
+      });
+    }
+  }
+  return arr;
+}
 
 async function initData() {
   firstLoading.value = true;
@@ -140,35 +173,14 @@ async function initData() {
       userList({ num: 1, size: 500 }).catch(() => null)
     ]);
 
-    // Nạp danh sách nhóm từ cấu hình
-    const arr = [];
     const raw = settingRes?.groupConfig;
     const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
-    for (const [groupEmail, rule] of Object.entries(parsed)) {
-      if (rule === '*') {
-        arr.push({ groupEmail, isAllMembers: true, members: [], isAllSenders: true, senders: [] });
-      } else if (Array.isArray(rule)) {
-        arr.push({ groupEmail, isAllMembers: false, members: [...rule], isAllSenders: true, senders: [] });
-      } else if (rule && typeof rule === 'object') {
-        const mems = rule.members ?? [];
-        const snds = rule.senders ?? '*';
-        arr.push({
-          groupEmail,
-          isAllMembers: mems === '*',
-          members: Array.isArray(mems) ? [...mems] : [],
-          isAllSenders: snds === '*',
-          senders: Array.isArray(snds) ? [...snds] : []
-        });
-      }
-    }
-    groupList.value = arr;
+    groupList.value = parseRawConfigToList(parsed);
 
-    // Nạp danh sách tài khoản @tdcgroup.vn đang hoạt động cho dropdown
     const rawUsers = usersRes?.list || usersRes?.records || (Array.isArray(usersRes) ? usersRes : []);
     const emailMap = new Map();
 
     rawUsers.forEach(u => {
-      // Bỏ qua tài khoản bị khóa/xóa nếu có cờ status/isDel
       if (u.status === 1 || u.isDel === 1) return;
 
       if (u.email && u.email.toLowerCase().endsWith('@tdcgroup.vn')) {
@@ -177,7 +189,6 @@ async function initData() {
         emailMap.set(lower, { email: lower, label: displayName });
       }
 
-      // Nếu user có danh sách địa chỉ phụ (accountList / accounts) đi kèm
       const subAccounts = u.accountList || u.accounts || [];
       if (Array.isArray(subAccounts)) {
         subAccounts.forEach(acc => {
@@ -229,8 +240,7 @@ function normalizeEmailSelection(item, field, vals) {
   item[field] = validEmails;
 }
 
-function saveGroupSetting() {
-  if (saving.value) return;
+function buildConfigObject() {
   const configObj = {};
   for (const item of groupList.value) {
     const gEmail = (item.groupEmail || '').trim().toLowerCase();
@@ -241,13 +251,79 @@ function saveGroupSetting() {
         type: 'warning',
         plain: true
       });
-      return;
+      return null;
     }
     configObj[gEmail] = {
       members: item.isAllMembers ? '*' : item.members,
       senders: item.isAllSenders ? '*' : item.senders
     };
   }
+  return configObj;
+}
+
+function exportGroupJson() {
+  const configObj = buildConfigObject();
+  if (!configObj) return;
+
+  const jsonStr = JSON.stringify(configObj, null, 2);
+  const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const dateStr = new Date().toISOString().slice(0, 10);
+
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `tdcgroup-groups-${dateStr}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function triggerImportJson() {
+  importFileInput.value?.click();
+}
+
+function handleImportJson(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Cấu trúc JSON không hợp lệ');
+      }
+      const importedList = parseRawConfigToList(parsed);
+      if (importedList.length === 0) {
+        ElMessage({
+          message: 'File JSON không chứa nhóm email hợp lệ nào.',
+          type: 'warning',
+          plain: true
+        });
+        return;
+      }
+      groupList.value = importedList;
+      ElMessage({
+        message: `Đã nạp ${importedList.length} nhóm từ file. Bấm "Lưu cấu hình" để áp dụng!`,
+        type: 'success',
+        plain: true
+      });
+    } catch (err) {
+      ElMessage({
+        message: 'File JSON bị lỗi định dạng, không thể đọc.',
+        type: 'error',
+        plain: true
+      });
+    } finally {
+      event.target.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
+function saveGroupSetting() {
+  if (saving.value) return;
+  const configObj = buildConfigObject();
+  if (!configObj) return;
 
   saving.value = true;
   settingSet({ groupConfig: JSON.stringify(configObj) }).then(() => {
@@ -315,6 +391,7 @@ function saveGroupSetting() {
   .header-actions {
     display: flex;
     gap: 10px;
+    flex-wrap: wrap;
   }
 }
 
