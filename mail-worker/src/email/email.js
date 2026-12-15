@@ -221,71 +221,73 @@ export async function email(message, env, ctx) {
 			const allGroupAddresses = Object.keys(parsedGroupConfig).map(e => e.toLowerCase());
 			const domainLikePattern = `%${groupDomainSuffix}`;
 
-			const distributeTask = (async () => {
-				try {
-					const allAccounts = await orm({ env })
-						.select()
-						.from(accountEntity)
-						.where(
-							and(
-								eq(accountEntity.isDel, isDel.NORMAL),
-								sql`lower(${accountEntity.email}) LIKE ${domainLikePattern}`
-							)
+			try {
+				const allAccounts = await orm({ env })
+					.select()
+					.from(accountEntity)
+					.where(
+						and(
+							eq(accountEntity.isDel, isDel.NORMAL),
+							sql`lower(${accountEntity.email}) LIKE ${domainLikePattern}`
 						)
-						.all();
+					)
+					.all();
 
-					const targetAccounts = allAccounts.filter(memberAcc => {
-						const memberEmailLower = memberAcc.email.toLowerCase();
+				const targetAccounts = allAccounts.filter(memberAcc => {
+					const memberEmailLower = memberAcc.email.toLowerCase();
 
-						if (allGroupAddresses.includes(memberEmailLower) || memberEmailLower === senderAddr) {
-							return false;
-						}
-
-						if (groupMembers === '*') {
-							return true;
-						}
-
-						if (Array.isArray(groupMembers)) {
-							return groupMembers.map(e => e.toLowerCase()).includes(memberEmailLower);
-						}
-
+					// Bỏ qua địa chỉ nhóm và người gửi
+					if (allGroupAddresses.includes(memberEmailLower) || memberEmailLower === senderAddr) {
 						return false;
-					});
+					}
 
-					await Promise.all(targetAccounts.map(async (memberAcc) => {
-						const memberParams = {
-							...params,
-							toEmail: memberAcc.email,
-							toName: emailUtils.getName(memberAcc.email),
-							userId: memberAcc.userId,
-							accountId: memberAcc.accountId,
-							isDel: isDel.DELETE,
-							status: emailConst.status.SAVING
-						};
+					if (groupMembers === '*') {
+						return true;
+					}
 
-						let memberEmailRow = await emailService.receive({ env }, memberParams, cidAttachments, r2Domain);
+					if (Array.isArray(groupMembers)) {
+						return groupMembers.map(e => e.toLowerCase()).includes(memberEmailLower);
+					}
 
-						if (attachments.length > 0) {
-							const memberAtts = attachments.map(att => ({
-								...att,
-								emailId: memberEmailRow.emailId,
-								userId: memberEmailRow.userId,
-								accountId: memberEmailRow.accountId
-							}));
-							try {
-								await attService.addAtt({ env }, memberAtts);
-							} catch (e) {
-								console.error(e);
-							}
+					return false;
+				});
+
+				console.log(`[GroupMail] ${toLower} -> Phân phối từ ${senderAddr} tới ${targetAccounts.length} thành viên:`, targetAccounts.map(a => a.email));
+
+				for (const memberAcc of targetAccounts) {
+					const memberParams = {
+						...params,
+						toEmail: memberAcc.email,
+						toName: emailUtils.getName(memberAcc.email),
+						userId: memberAcc.userId,
+						accountId: memberAcc.accountId,
+						isDel: isDel.DELETE,
+						status: emailConst.status.SAVING
+					};
+
+					let memberEmailRow = await emailService.receive({ env }, memberParams, cidAttachments, r2Domain);
+
+					if (attachments.length > 0) {
+						const memberAtts = attachments.map(att => ({
+							...att,
+							emailId: memberEmailRow.emailId,
+							userId: memberEmailRow.userId,
+							accountId: memberEmailRow.accountId
+						}));
+						try {
+							await attService.addAtt({ env }, memberAtts);
+						} catch (e) {
+							console.error(e);
 						}
+					}
 
-						memberEmailRow = await emailService.completeReceive({ env }, emailConst.status.RECEIVE, memberEmailRow.emailId);
-						notifyMailWs(env, ctx, memberEmailRow);
-					}));
-				} catch (groupErr) {
-					console.error(`Lỗi phân phối thư nhóm ${toLower}:`, groupErr);
+					memberEmailRow = await emailService.completeReceive({ env }, emailConst.status.RECEIVE, memberEmailRow.emailId);
+					notifyMailWs(env, ctx, memberEmailRow);
 				}
-			})();
+			} catch (groupErr) {
+				console.error(`Lỗi phân phối thư nhóm ${toLower}:`, groupErr);
+			}
+		})();
 
 			if (ctx && typeof ctx.waitUntil === 'function') {
 				ctx.waitUntil(distributeTask);
