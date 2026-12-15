@@ -19,9 +19,9 @@ export default {
 			return handleWsUpgrade(req, env);
 		}
 
-		// 邮件图片代理：校验链接签名后，由 Worker 代拉外链图。
+		// 邮件图片代理：验证邮件正文包含目标 URL 后，由 Worker 代拉图片。
 		if (url.pathname === '/proxy') {
-			return proxyService.fetchImage(env, url.searchParams);
+			return proxyService.fetchImage({ env }, url.searchParams);
 		}
 
 		if (url.pathname.startsWith('/api/')) {
