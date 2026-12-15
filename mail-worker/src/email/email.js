@@ -287,13 +287,6 @@ export async function email(message, env, ctx) {
 			} catch (groupErr) {
 				console.error(`Lỗi phân phối thư nhóm ${toLower}:`, groupErr);
 			}
-		})();
-
-			if (ctx && typeof ctx.waitUntil === 'function') {
-				ctx.waitUntil(distributeTask);
-			} else {
-				await distributeTask;
-			}
 		}
 
 		if (ruleType === settingConst.ruleType.RULE) {
