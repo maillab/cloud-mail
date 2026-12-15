@@ -889,7 +889,7 @@ Authorization: &lt;secret&gt;</pre>
       <el-dialog v-model="groupSettingShow" title="Quản lý Nhóm Email Nội Bộ" class="group-dialog">
         <div class="group-dialog-body">
           <div class="group-dialog-top">
-            <span class="group-tip">Tạo địa chỉ nhóm (nhớ tạo hộp thư tương ứng trong mục Người dùng/Địa chỉ).</span>
+            <span class="group-tip">Cấu hình thành viên nhận thư và danh sách người có quyền gửi cho cả nhóm.</span>
             <el-button type="primary" size="small" @click="addGroupRow">+ Thêm nhóm</el-button>
           </div>
 
@@ -901,19 +901,43 @@ Authorization: &lt;secret&gt;</pre>
             <div class="group-row-header">
               <el-input
                   v-model="item.groupEmail"
-                  placeholder="Địa chỉ nhóm (vd: ketoan@tdcgroup.vn)"
+                  placeholder="Địa chỉ nhóm (vd: allstaff@tdcgroup.vn)"
                   style="flex: 1"
               />
-              <el-checkbox v-model="item.isAll">Tất cả (*)</el-checkbox>
               <el-button type="danger" link @click="removeGroupRow(index)">Xóa</el-button>
             </div>
-            <div v-if="!item.isAll" style="margin-top: 8px">
+
+            <!-- Phần 1: Thành viên nhận thư -->
+            <div class="group-sub-section">
+              <div class="group-sub-header">
+                <span class="group-sub-label">Thành viên nhận thư:</span>
+                <el-checkbox v-model="item.isAllMembers">Tất cả nhân viên (*)</el-checkbox>
+              </div>
               <el-input-tag
+                  v-if="!item.isAllMembers"
                   tag-type="primary"
                   v-model="item.members"
-                  placeholder="Nhập email thành viên rồi nhấn Enter (vd: nv1@tdcgroup.vn)"
-                  @add-tag="(val) => groupMemberAddTag(index, val)"
+                  placeholder="Nhập email thành viên nhận rồi nhấn Enter"
+                  @add-tag="(val) => groupTagAdd(item.members, val)"
               />
+            </div>
+
+            <!-- Phần 2: Người có quyền gửi cho toàn nhóm -->
+            <div class="group-sub-section">
+              <div class="group-sub-header">
+                <span class="group-sub-label">Người được quyền gửi cho cả nhóm:</span>
+                <el-checkbox v-model="item.isAllSenders">Tất cả nội bộ (*)</el-checkbox>
+              </div>
+              <el-input-tag
+                  v-if="!item.isAllSenders"
+                  tag-type="warning"
+                  v-model="item.senders"
+                  placeholder="Nhập email người có quyền gửi (vd: admin@tdcgroup.vn) rồi Enter"
+                  @add-tag="(val) => groupTagAdd(item.senders, val)"
+              />
+              <div v-if="!item.isAllSenders" class="group-perm-note">
+                * Người ngoài danh sách này gửi tới nhóm sẽ chỉ lưu vào hộp thư nhóm, không gửi tới thành viên.
+              </div>
             </div>
           </div>
         </div>
@@ -985,11 +1009,21 @@ function openGroupSetting() {
   try {
     const raw = setting.value.groupConfig
     const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {})
-    for (const [groupEmail, members] of Object.entries(parsed)) {
-      if (members === '*') {
-        arr.push({ groupEmail, isAll: true, members: [] })
-      } else if (Array.isArray(members)) {
-        arr.push({ groupEmail, isAll: false, members: [...members] })
+    for (const [groupEmail, rule] of Object.entries(parsed)) {
+      if (rule === '*') {
+        arr.push({ groupEmail, isAllMembers: true, members: [], isAllSenders: true, senders: [] })
+      } else if (Array.isArray(rule)) {
+        arr.push({ groupEmail, isAllMembers: false, members: [...rule], isAllSenders: true, senders: [] })
+      } else if (rule && typeof rule === 'object') {
+        const mems = rule.members ?? []
+        const snds = rule.senders ?? '*'
+        arr.push({
+          groupEmail,
+          isAllMembers: mems === '*',
+          members: Array.isArray(mems) ? [...mems] : [],
+          isAllSenders: snds === '*',
+          senders: Array.isArray(snds) ? [...snds] : []
+        })
       }
     }
   } catch (e) {
@@ -1002,8 +1036,10 @@ function openGroupSetting() {
 function addGroupRow() {
   groupList.value.push({
     groupEmail: '',
-    isAll: false,
-    members: []
+    isAllMembers: false,
+    members: [],
+    isAllSenders: false,
+    senders: ['admin@tdcgroup.vn']
   })
 }
 
@@ -1011,15 +1047,14 @@ function removeGroupRow(index) {
   groupList.value.splice(index, 1)
 }
 
-function groupMemberAddTag(index, val) {
+function groupTagAdd(targetList, val) {
   const emails = Array.from(new Set(
       val.split(/[,，\s]+/).map(item => item.trim().toLowerCase()).filter(Boolean)
   ))
-  const currentList = groupList.value[index].members
-  currentList.splice(currentList.length - 1, 1)
+  targetList.splice(targetList.length - 1, 1)
   emails.forEach(email => {
-    if (isEmail(email) && !currentList.includes(email)) {
-      currentList.push(email)
+    if (isEmail(email) && !targetList.includes(email)) {
+      targetList.push(email)
     }
   })
 }
@@ -1037,7 +1072,10 @@ function saveGroupSetting() {
       })
       return
     }
-    configObj[gEmail] = item.isAll ? '*' : item.members
+    configObj[gEmail] = {
+      members: item.isAllMembers ? '*' : item.members,
+      senders: item.isAllSenders ? '*' : item.senders
+    }
   }
   editSetting({ groupConfig: JSON.stringify(configObj) })
 }
@@ -2140,6 +2178,28 @@ function editSetting(settingForm, refreshStatus = true) {
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+  .group-sub-section {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--el-border-color-lighter);
+
+      .group-sub-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+        .group-sub-label {
+          font-size: 13px;
+          font-weight: 500;
+        }
+      }
+
+      .group-perm-note {
+        margin-top: 5px;
+        font-size: 12px;
+        color: var(--el-color-info);
+      }
     }
   }
 }
