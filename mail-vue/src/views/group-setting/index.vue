@@ -114,6 +114,7 @@
 import { defineOptions, onMounted, ref } from 'vue';
 import { settingQuery, settingSet } from '@/request/setting.js';
 import { userList } from '@/request/user.js';
+import { useUserStore } from '@/store/user.js';
 import { isEmail } from '@/utils/verify-utils.js';
 import loading from '@/components/loading/index.vue';
 
@@ -125,6 +126,7 @@ const firstLoading = ref(true);
 const saving = ref(false);
 const groupList = ref([]);
 const activeStaffOptions = ref([]);
+const userStore = useUserStore();
 
 onMounted(() => {
   initData();
@@ -200,12 +202,13 @@ async function initData() {
 }
 
 function addGroupRow() {
+  const currentUserEmail = (userStore.user?.email || '').trim().toLowerCase();
   groupList.value.push({
     groupEmail: '',
     isAllMembers: false,
     members: [],
     isAllSenders: false,
-    senders: ['admin@tdcgroup.vn']
+    senders: currentUserEmail ? [currentUserEmail] : []
   });
 }
 
