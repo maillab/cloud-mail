@@ -9,7 +9,7 @@
           <div>
             <div class="page-title">Nhóm Email Nội Bộ (@tdcgroup.vn)</div>
             <div class="page-desc">
-              Cấu hình danh sách nhóm phòng ban, thành viên nhận thư và danh sách người có quyền gửi cho cả nhóm.
+              Cấu hình danh sách nhóm phòng ban, chọn thành viên nhận thư từ danh sách hệ thống và phân quyền người được gửi.
             </div>
           </div>
           <div class="header-actions">
@@ -25,11 +25,21 @@
         <div class="group-grid">
           <div v-for="(item, index) in groupList" :key="index" class="group-card">
             <div class="group-card-header">
-              <el-input
+              <el-select
                   v-model="item.groupEmail"
-                  placeholder="Địa chỉ email nhóm (vd: allstaff@tdcgroup.vn, ketoan@tdcgroup.vn)"
+                  filterable
+                  allow-create
+                  default-first-option
+                  placeholder="Chọn hoặc nhập địa chỉ nhóm (vd: allstaff@tdcgroup.vn)"
                   style="flex: 1"
-              />
+              >
+                <el-option
+                    v-for="acc in activeStaffOptions"
+                    :key="acc.email"
+                    :label="acc.label"
+                    :value="acc.email"
+                />
+              </el-select>
               <el-button type="danger" plain size="small" @click="removeGroupRow(index)">Xóa nhóm</el-button>
             </div>
 
@@ -39,13 +49,27 @@
                 <span class="section-label">Thành viên nhận thư:</span>
                 <el-checkbox v-model="item.isAllMembers">Tất cả nhân viên (*)</el-checkbox>
               </div>
-              <el-input-tag
+              <el-select
                   v-if="!item.isAllMembers"
-                  tag-type="primary"
                   v-model="item.members"
-                  placeholder="Nhập email thành viên nhận rồi nhấn Enter (có thể dán nhiều email cách nhau bằng dấu phẩy)"
-                  @add-tag="(val) => groupTagAdd(item.members, val)"
-              />
+                  multiple
+                  filterable
+                  allow-create
+                  default-first-option
+                  collapse-tags
+                  collapse-tags-tooltip
+                  :max-collapse-tags="5"
+                  placeholder="Chọn nhân viên từ danh sách hoặc gõ tên/email để tìm..."
+                  style="width: 100%"
+                  @change="(vals) => normalizeEmailSelection(item, 'members', vals)"
+              >
+                <el-option
+                    v-for="acc in activeStaffOptions"
+                    :key="acc.email"
+                    :label="acc.label"
+                    :value="acc.email"
+                />
+              </el-select>
             </div>
 
             <!-- Người có quyền gửi -->
@@ -54,13 +78,27 @@
                 <span class="section-label">Người được quyền gửi cho cả nhóm:</span>
                 <el-checkbox v-model="item.isAllSenders">Tất cả nội bộ (*)</el-checkbox>
               </div>
-              <el-input-tag
+              <el-select
                   v-if="!item.isAllSenders"
-                  tag-type="warning"
                   v-model="item.senders"
-                  placeholder="Nhập email người có quyền gửi rồi nhấn Enter (vd: admin@tdcgroup.vn)"
-                  @add-tag="(val) => groupTagAdd(item.senders, val)"
-              />
+                  multiple
+                  filterable
+                  allow-create
+                  default-first-option
+                  collapse-tags
+                  collapse-tags-tooltip
+                  :max-collapse-tags="5"
+                  placeholder="Chọn người có quyền gửi (vd: admin@tdcgroup.vn)..."
+                  style="width: 100%"
+                  @change="(vals) => normalizeEmailSelection(item, 'senders', vals)"
+              >
+                <el-option
+                    v-for="acc in activeStaffOptions"
+                    :key="acc.email"
+                    :label="acc.label"
+                    :value="acc.email"
+                />
+              </el-select>
               <div v-if="!item.isAllSenders" class="perm-note">
                 * Nhân viên ngoài danh sách này gửi tới nhóm sẽ bị hệ thống từ chối và báo lỗi trả về.
               </div>
@@ -75,6 +113,7 @@
 <script setup>
 import { defineOptions, onMounted, ref } from 'vue';
 import { settingQuery, settingSet } from '@/request/setting.js';
+import { userList } from '@/request/user.js';
 import { isEmail } from '@/utils/verify-utils.js';
 import loading from '@/components/loading/index.vue';
 
@@ -85,42 +124,79 @@ defineOptions({
 const firstLoading = ref(true);
 const saving = ref(false);
 const groupList = ref([]);
+const activeStaffOptions = ref([]);
 
 onMounted(() => {
-  loadGroups();
+  initData();
 });
 
-function loadGroups() {
+async function initData() {
   firstLoading.value = true;
-  settingQuery().then(data => {
+  try {
+    const [settingRes, usersRes] = await Promise.all([
+      settingQuery(),
+      userList({ num: 1, size: 500 }).catch(() => null)
+    ]);
+
+    // Nạp danh sách nhóm từ cấu hình
     const arr = [];
-    try {
-      const raw = data?.groupConfig;
-      const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
-      for (const [groupEmail, rule] of Object.entries(parsed)) {
-        if (rule === '*') {
-          arr.push({ groupEmail, isAllMembers: true, members: [], isAllSenders: true, senders: [] });
-        } else if (Array.isArray(rule)) {
-          arr.push({ groupEmail, isAllMembers: false, members: [...rule], isAllSenders: true, senders: [] });
-        } else if (rule && typeof rule === 'object') {
-          const mems = rule.members ?? [];
-          const snds = rule.senders ?? '*';
-          arr.push({
-            groupEmail,
-            isAllMembers: mems === '*',
-            members: Array.isArray(mems) ? [...mems] : [],
-            isAllSenders: snds === '*',
-            senders: Array.isArray(snds) ? [...snds] : []
-          });
-        }
+    const raw = settingRes?.groupConfig;
+    const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
+    for (const [groupEmail, rule] of Object.entries(parsed)) {
+      if (rule === '*') {
+        arr.push({ groupEmail, isAllMembers: true, members: [], isAllSenders: true, senders: [] });
+      } else if (Array.isArray(rule)) {
+        arr.push({ groupEmail, isAllMembers: false, members: [...rule], isAllSenders: true, senders: [] });
+      } else if (rule && typeof rule === 'object') {
+        const mems = rule.members ?? [];
+        const snds = rule.senders ?? '*';
+        arr.push({
+          groupEmail,
+          isAllMembers: mems === '*',
+          members: Array.isArray(mems) ? [...mems] : [],
+          isAllSenders: snds === '*',
+          senders: Array.isArray(snds) ? [...snds] : []
+        });
       }
-    } catch (e) {
-      console.error('Lỗi parse groupConfig:', e);
     }
     groupList.value = arr;
-  }).finally(() => {
+
+    // Nạp danh sách tài khoản @tdcgroup.vn đang hoạt động cho dropdown
+    const rawUsers = usersRes?.list || usersRes?.records || (Array.isArray(usersRes) ? usersRes : []);
+    const emailMap = new Map();
+
+    rawUsers.forEach(u => {
+      // Bỏ qua tài khoản bị khóa/xóa nếu có cờ status/isDel
+      if (u.status === 1 || u.isDel === 1) return;
+
+      if (u.email && u.email.toLowerCase().endsWith('@tdcgroup.vn')) {
+        const lower = u.email.toLowerCase();
+        const displayName = u.name && u.name !== lower.split('@')[0] ? `${u.name} (${lower})` : lower;
+        emailMap.set(lower, { email: lower, label: displayName });
+      }
+
+      // Nếu user có danh sách địa chỉ phụ (accountList / accounts) đi kèm
+      const subAccounts = u.accountList || u.accounts || [];
+      if (Array.isArray(subAccounts)) {
+        subAccounts.forEach(acc => {
+          if (acc.isDel === 1) return;
+          if (acc.email && acc.email.toLowerCase().endsWith('@tdcgroup.vn')) {
+            const lower = acc.email.toLowerCase();
+            if (!emailMap.has(lower)) {
+              const displayName = acc.name && acc.name !== lower.split('@')[0] ? `${acc.name} (${lower})` : lower;
+              emailMap.set(lower, { email: lower, label: displayName });
+            }
+          }
+        });
+      }
+    });
+
+    activeStaffOptions.value = Array.from(emailMap.values()).sort((a, b) => a.email.localeCompare(b.email));
+  } catch (e) {
+    console.error('Lỗi tải dữ liệu nhóm:', e);
+  } finally {
     firstLoading.value = false;
-  });
+  }
 }
 
 function addGroupRow() {
@@ -137,16 +213,17 @@ function removeGroupRow(index) {
   groupList.value.splice(index, 1);
 }
 
-function groupTagAdd(targetList, val) {
-  const emails = Array.from(new Set(
-      val.split(/[,，\s]+/).map(item => item.trim().toLowerCase()).filter(Boolean)
-  ));
-  targetList.splice(targetList.length - 1, 1);
-  emails.forEach(email => {
-    if (isEmail(email) && !targetList.includes(email)) {
-      targetList.push(email);
-    }
+function normalizeEmailSelection(item, field, vals) {
+  const validEmails = [];
+  vals.forEach(val => {
+    const parts = String(val).split(/[,，\s]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+    parts.forEach(email => {
+      if (isEmail(email) && !validEmails.includes(email)) {
+        validEmails.push(email);
+      }
+    });
   });
+  item[field] = validEmails;
 }
 
 function saveGroupSetting() {
