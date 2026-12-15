@@ -68,7 +68,6 @@
           <Icon icon="fluent:people-team-24-regular" width="20" height="20" style="margin-left: 1px" />
           <span class="menu-name" style="margin-left: 16px">Nhóm Email</span>
         </el-menu-item>
-      </el-menu>
         <el-menu-item @click="router.push({name: 'reg-key'})" index="reg-key" v-perm="'reg-key:query'"
                       :class="route.meta.name === 'reg-key' ? 'choose-item' : ''">
           <Icon icon="fluent:fingerprint-20-filled" width="22" height="22" />
