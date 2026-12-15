@@ -66,7 +66,6 @@ export async function email(message, env, ctx) {
 
 		const email = await PostalMime.parse(content);
 
-
 		const blockFlag = checkBlock(blackSubject, blackContent, blackFrom, email);
 
 		if (blockFlag) {
@@ -76,13 +75,34 @@ export async function email(message, env, ctx) {
 
 		const toLower = message.to.toLowerCase();
 		const isGroupMail = Object.prototype.hasOwnProperty.call(parsedGroupConfig, toLower);
+		const fromAddress = email.from?.address || '';
+		const senderAddr = (fromAddress || message.from || '').toLowerCase();
 
-		// Bảo vệ các nhóm nội bộ: Chỉ cho phép địa chỉ @tdcgroup.vn gửi vào nhóm công ty
+		// Chuẩn hóa cấu hình nhóm (tương thích cả định dạng cũ và định dạng mới có phân quyền senders)
+		let groupMembers = [];
+		let groupSenders = '*';
+		let canBroadcastGroup = false;
+
 		if (isGroupMail) {
-			const senderAddr = (email.from?.address || message.from || '').toLowerCase();
 			if (!senderAddr.endsWith('@tdcgroup.vn')) {
 				message.setReject('Only internal @tdcgroup.vn addresses can send to company groups.');
 				return;
+			}
+
+			const rawRule = parsedGroupConfig[toLower];
+			if (rawRule === '*' || Array.isArray(rawRule)) {
+				groupMembers = rawRule;
+				groupSenders = '*';
+			} else if (rawRule && typeof rawRule === 'object') {
+				groupMembers = rawRule.members ?? [];
+				groupSenders = rawRule.senders ?? '*';
+			}
+
+			// Kiểm tra người gửi có quyền phát tán tới toàn nhóm hay không
+			if (groupSenders === '*') {
+				canBroadcastGroup = true;
+			} else if (Array.isArray(groupSenders)) {
+				canBroadcastGroup = groupSenders.map(e => e.toLowerCase()).includes(senderAddr);
 			}
 		}
 
@@ -100,10 +120,10 @@ export async function email(message, env, ctx) {
 			return;
 		}
 
-		let userRow = {}
+		let userRow = {};
 
 		if (account) {
-			 userRow = await userService.selectByIdIncludeDel({ env: env }, account.userId);
+			userRow = await userService.selectByIdIncludeDel({ env: env }, account.userId);
 		}
 
 		if (account && userRow.email !== env.admin) {
@@ -115,21 +135,19 @@ export async function email(message, env, ctx) {
 				return;
 			}
 
-			if(roleService.isBanEmail(banEmail, email.from.address)) {
+			if (roleService.isBanEmail(banEmail, email.from.address)) {
 				message.setReject('The recipient is disabled from receiving emails.');
 				return;
 			}
 
 		}
 
-
 		if (!email.to) {
-			email.to = [{ address: message.to, name: emailUtils.getName(message.to)}]
+			email.to = [{ address: message.to, name: emailUtils.getName(message.to) }];
 		}
 
 		const toName = email.to.find(item => item.address === message.to)?.name || '';
 		const code = await aiService.extractCode({ env }, email, { aiCode, aiCodeFilter });
-		const fromAddress = email.from?.address || '';
 
 		const params = {
 			toEmail: message.to,
@@ -166,30 +184,32 @@ export async function email(message, env, ctx) {
 			}
 		}
 
-		let emailRow = await emailService.receive({ env }, params, cidAttachments, r2Domain);
+		let emailRow = null;
 
-		attachments.forEach(attachment => {
-			attachment.emailId = emailRow.emailId;
-			attachment.userId = emailRow.userId;
-			attachment.accountId = emailRow.accountId;
-		});
+		// Nếu KHÔNG phải thư nhóm được phát tán (hoặc người gửi không có quyền gửi all), lưu vào hộp thư đích như bình thường
+		if (!isGroupMail || !canBroadcastGroup) {
+			emailRow = await emailService.receive({ env }, params, cidAttachments, r2Domain);
 
-		try {
-			if (attachments.length > 0) {
-				await attService.addAtt({ env }, attachments);
+			attachments.forEach(attachment => {
+				attachment.emailId = emailRow.emailId;
+				attachment.userId = emailRow.userId;
+				attachment.accountId = emailRow.accountId;
+			});
+
+			try {
+				if (attachments.length > 0) {
+					await attService.addAtt({ env }, attachments);
+				}
+			} catch (e) {
+				console.error(e);
 			}
-		} catch (e) {
-			console.error(e);
+
+			emailRow = await emailService.completeReceive({ env }, account ? emailConst.status.RECEIVE : emailConst.status.NOONE, emailRow.emailId);
+			notifyMailWs(env, ctx, emailRow);
 		}
 
-		emailRow = await emailService.completeReceive({ env }, account ? emailConst.status.RECEIVE : emailConst.status.NOONE, emailRow.emailId);
-
-		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。
-		notifyMailWs(env, ctx, emailRow);
-
-		// Tự động phân phối bản sao tới các thành viên thuộc nhóm cấu hình trong D1
-		if (isGroupMail) {
-			const groupMembers = parsedGroupConfig[toLower];
+		// Nếu là thư nhóm VÀ người gửi có quyền phát tán -> chỉ phân phối cho thành viên (không lưu bản sao vào chính hộp thư nhóm)
+		if (isGroupMail && canBroadcastGroup) {
 			const allGroupAddresses = Object.keys(parsedGroupConfig).map(e => e.toLowerCase());
 
 			const distributeTask = (async () => {
@@ -208,17 +228,15 @@ export async function email(message, env, ctx) {
 					const targetAccounts = allAccounts.filter(memberAcc => {
 						const memberEmailLower = memberAcc.email.toLowerCase();
 
-						// Bỏ qua các địa chỉ nhóm và người gửi
-						if (allGroupAddresses.includes(memberEmailLower) || memberEmailLower === fromAddress.toLowerCase()) {
+						// Bỏ qua chính các địa chỉ nhóm (allstaff, ketoan...) và người gửi
+						if (allGroupAddresses.includes(memberEmailLower) || memberEmailLower === senderAddr) {
 							return false;
 						}
 
-						// Nếu nhóm chọn 'Tất cả (*)', gửi cho toàn bộ tài khoản nhân viên
 						if (groupMembers === '*') {
 							return true;
 						}
 
-						// Nếu nhóm có danh sách thành viên cụ thể, chỉ gửi cho các địa chỉ trong danh sách
 						if (Array.isArray(groupMembers)) {
 							return groupMembers.map(e => e.toLowerCase()).includes(memberEmailLower);
 						}
@@ -277,12 +295,12 @@ export async function email(message, env, ctx) {
 			}
 		}
 
-		//转发到TG
-		if (tgBotStatus === settingConst.tgBotStatus.OPEN && tgChatId) {
-			await telegramService.sendEmailToBot({ env }, emailRow)
+		// 转发到TG
+		if (tgBotStatus === settingConst.tgBotStatus.OPEN && tgChatId && emailRow) {
+			await telegramService.sendEmailToBot({ env }, emailRow);
 		}
 
-		//转发到其他邮箱
+		// 转发到其他邮箱
 		if (forwardStatus === settingConst.forwardStatus.OPEN && forwardEmail) {
 
 			const emails = forwardEmail.split(',');
@@ -299,41 +317,41 @@ export async function email(message, env, ctx) {
 
 		}
 
-		//转发到 Webhook
-		if (webhookStatus === settingConst.webhookStatus.OPEN && webhookUrl) {
+		// 转发到 Webhook
+		if (webhookStatus === settingConst.webhookStatus.OPEN && webhookUrl && emailRow) {
 			await webhookService.sendEmail({ env }, emailRow, webhookUrl, webhookRetry, webhookSecret);
 		}
 
 	} catch (e) {
 		console.error('邮件接收异常: ', e);
-		throw e
+		throw e;
 	}
 }
 
 function checkBlock(blackSubjectStr, blackContentStr, blackFromStr, email) {
 
-	const blackFromList = blackFromStr ? blackFromStr.split(',') : []
-	const blackContentList = blackContentStr ? blackContentStr.split(',') : []
-	const blackSubjectList = blackSubjectStr ? blackSubjectStr.split(',') : []
+	const blackFromList = blackFromStr ? blackFromStr.split(',') : [];
+	const blackContentList = blackContentStr ? blackContentStr.split(',') : [];
+	const blackSubjectList = blackSubjectStr ? blackSubjectStr.split(',') : [];
 
 	for (const blackSubject of blackSubjectList) {
 		if (email.subject?.includes(blackSubject)) {
-			return true
+			return true;
 		}
 	}
 
 	for (const blackContent of blackContentList) {
 		if (email.html?.includes(blackContent) || email.text?.includes(blackContent)) {
-			return true
+			return true;
 		}
 	}
 
 	for (const blackFrom of blackFromList) {
 		if (email.from.address === blackFrom || emailUtils.getDomain(email.from.address) === blackFrom) {
-			return true
+			return true;
 		}
 	}
 
-	return false
+	return false;
 
 }
