@@ -941,10 +941,89 @@ const emailService = {
 		return content;
 	},
 
+	// Giải nén địa chỉ nhóm nội bộ thành danh sách thành viên thực nhận
+	async expandGroupRecipients(c, addresses, senderEmail) {
+		const { groupConfig, domainList } = await settingService.query(c);
+		let parsedGroupConfig = {};
+		try {
+			parsedGroupConfig = typeof groupConfig === 'string' ? JSON.parse(groupConfig || '{}') : (groupConfig || {});
+		} catch (e) {
+			console.error('Lỗi parse groupConfig:', e);
+		}
+
+		const allGroupAddresses = Object.keys(parsedGroupConfig).map(e => e.toLowerCase());
+		if (allGroupAddresses.length === 0) {
+			return addresses;
+		}
+
+		const senderLower = String(senderEmail || '').toLowerCase();
+		const validDomains = Array.isArray(domainList) ? domainList.map(d => d.toLowerCase()) : [];
+		const expandedSet = new Map();
+
+		for (const addr of addresses) {
+			const addrLower = String(addr || '').trim().toLowerCase();
+			if (!addrLower) continue;
+
+			if (!Object.prototype.hasOwnProperty.call(parsedGroupConfig, addrLower)) {
+				expandedSet.set(addrLower, addr.trim());
+				continue;
+			}
+
+			const groupDomainSuffix = addrLower.includes('@') ? '@' + addrLower.split('@')[1] : '';
+			const isInternalSender = validDomains.length > 0
+				? validDomains.some(d => senderLower.endsWith(d))
+				: (groupDomainSuffix && senderLower.endsWith(groupDomainSuffix));
+
+			if (!isInternalSender) {
+				throw new BizError(`Only internal domain addresses can send to company groups (${addrLower}).`, 403);
+			}
+
+			const rawRule = parsedGroupConfig[addrLower];
+			let groupMembers = [];
+			let groupSenders = '*';
+
+			if (rawRule === '*' || Array.isArray(rawRule)) {
+				groupMembers = rawRule;
+				groupSenders = '*';
+			} else if (rawRule && typeof rawRule === 'object') {
+				groupMembers = rawRule.members ?? [];
+				groupSenders = rawRule.senders ?? '*';
+			}
+
+			const canBroadcast = groupSenders === '*'
+				|| (Array.isArray(groupSenders) && groupSenders.map(e => e.toLowerCase()).includes(senderLower));
+
+			if (!canBroadcast) {
+				throw new BizError(`You do not have permission to send emails to ${addrLower}.`, 403);
+			}
+
+			const domainLikePattern = `%${groupDomainSuffix}`;
+			const domainAccounts = await orm(c).select({ email: account.email }).from(account)
+				.where(and(
+					eq(account.isDel, isDel.NORMAL),
+					sql`lower(${account.email}) LIKE ${domainLikePattern}`
+				))
+				.all();
+
+			for (const memberAcc of domainAccounts) {
+				const memberLower = memberAcc.email.toLowerCase();
+				if (allGroupAddresses.includes(memberLower) || memberLower === senderLower) {
+					continue;
+				}
+				if (groupMembers === '*' || (Array.isArray(groupMembers) && groupMembers.map(e => e.toLowerCase()).includes(memberLower))) {
+					expandedSet.set(memberLower, memberAcc.email);
+				}
+			}
+		}
+
+		return Array.from(expandedSet.values());
+	},
+
 	//处理站内邮件发送
 	async HandleOnSiteEmail(c, receiveEmail, sendEmailData, attList) {
 
 		const { noRecipient  } = await settingService.query(c);
+		receiveEmail = await this.expandGroupRecipients(c, receiveEmail, sendEmailData.sendEmail);
 
 		//查询所有收件人账号信息
 		let accountList = await orm(c).select().from(account).where(inArray(sql`${account.email} COLLATE NOCASE`, receiveEmail)).all();
