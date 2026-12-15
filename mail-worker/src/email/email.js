@@ -39,8 +39,16 @@ export async function email(message, env, ctx) {
 			blackContent,
 			blackFrom,
 			aiCode,
-			aiCodeFilter
+			aiCodeFilter,
+			groupConfig
 		} = await settingService.query({ env });
+
+		let parsedGroupConfig = {};
+		try {
+			parsedGroupConfig = typeof groupConfig === 'string' ? JSON.parse(groupConfig || '{}') : (groupConfig || {});
+		} catch (e) {
+			console.error('Lỗi parse groupConfig:', e);
+		}
 
 		if (receive === settingConst.receive.CLOSE) {
 			message.setReject('Service suspended');
@@ -66,12 +74,14 @@ export async function email(message, env, ctx) {
 			return;
 		}
 
-		// Bảo vệ nhóm nội bộ: Chỉ cho phép địa chỉ @tdcgroup.vn gửi vào allstaff@tdcgroup.vn
-		const groupAddress = 'allstaff@tdcgroup.vn';
-		if (message.to.toLowerCase() === groupAddress) {
+		const toLower = message.to.toLowerCase();
+		const isGroupMail = Object.prototype.hasOwnProperty.call(parsedGroupConfig, toLower);
+
+		// Bảo vệ các nhóm nội bộ: Chỉ cho phép địa chỉ @tdcgroup.vn gửi vào nhóm công ty
+		if (isGroupMail) {
 			const senderAddr = (email.from?.address || message.from || '').toLowerCase();
 			if (!senderAddr.endsWith('@tdcgroup.vn')) {
-				message.setReject('Only internal @tdcgroup.vn addresses can send to this group.');
+				message.setReject('Only internal @tdcgroup.vn addresses can send to company groups.');
 				return;
 			}
 		}
@@ -177,8 +187,11 @@ export async function email(message, env, ctx) {
 		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。
 		notifyMailWs(env, ctx, emailRow);
 
-		// Tự động phân phối bản sao tới tất cả nhân viên @tdcgroup.vn nếu gửi đến nhóm allstaff@tdcgroup.vn
-		if (message.to.toLowerCase() === groupAddress) {
+		// Tự động phân phối bản sao tới các thành viên thuộc nhóm cấu hình trong D1
+		if (isGroupMail) {
+			const groupMembers = parsedGroupConfig[toLower];
+			const allGroupAddresses = Object.keys(parsedGroupConfig).map(e => e.toLowerCase());
+
 			const distributeTask = (async () => {
 				try {
 					const allAccounts = await orm({ env })
@@ -192,10 +205,26 @@ export async function email(message, env, ctx) {
 						)
 						.all();
 
-					const targetAccounts = allAccounts.filter(memberAcc =>
-						memberAcc.email.toLowerCase() !== groupAddress &&
-						memberAcc.email.toLowerCase() !== fromAddress.toLowerCase()
-					);
+					const targetAccounts = allAccounts.filter(memberAcc => {
+						const memberEmailLower = memberAcc.email.toLowerCase();
+
+						// Bỏ qua các địa chỉ nhóm và người gửi
+						if (allGroupAddresses.includes(memberEmailLower) || memberEmailLower === fromAddress.toLowerCase()) {
+							return false;
+						}
+
+						// Nếu nhóm chọn 'Tất cả (*)', gửi cho toàn bộ tài khoản nhân viên
+						if (groupMembers === '*') {
+							return true;
+						}
+
+						// Nếu nhóm có danh sách thành viên cụ thể, chỉ gửi cho các địa chỉ trong danh sách
+						if (Array.isArray(groupMembers)) {
+							return groupMembers.map(e => e.toLowerCase()).includes(memberEmailLower);
+						}
+
+						return false;
+					});
 
 					await Promise.all(targetAccounts.map(async (memberAcc) => {
 						const memberParams = {
@@ -228,7 +257,7 @@ export async function email(message, env, ctx) {
 						notifyMailWs(env, ctx, memberEmailRow);
 					}));
 				} catch (groupErr) {
-					console.error('Lỗi phân phối thư nhóm allstaff:', groupErr);
+					console.error(`Lỗi phân phối thư nhóm ${toLower}:`, groupErr);
 				}
 			})();
 
