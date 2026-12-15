@@ -7,7 +7,7 @@
       <div class="page-body">
         <div class="header-bar">
           <div>
-            <div class="page-title">Nhóm Email Nội Bộ (@tdcgroup.vn)</div>
+            <div class="page-title">Nhóm Email Nội Bộ {{ domainBadge }}</div>
             <div class="page-desc">
               Cấu hình danh sách nhóm phòng ban, chọn thành viên nhận thư từ danh sách hệ thống và phân quyền người được gửi.
             </div>
@@ -39,7 +39,7 @@
                   filterable
                   allow-create
                   default-first-option
-                  placeholder="Chọn hoặc nhập địa chỉ nhóm (vd: allstaff@tdcgroup.vn)"
+                  :placeholder="`Chọn hoặc nhập địa chỉ nhóm (vd: allstaff${primaryDomain})`"
                   style="flex: 1"
               >
                 <el-option
@@ -97,7 +97,7 @@
                   collapse-tags
                   collapse-tags-tooltip
                   :max-collapse-tags="5"
-                  placeholder="Chọn người có quyền gửi (vd: admin@tdcgroup.vn)..."
+                  :placeholder="`Chọn người có quyền gửi (vd: admin${primaryDomain})...`"
                   style="width: 100%"
                   @change="(vals) => normalizeEmailSelection(item, 'senders', vals)"
               >
@@ -120,7 +120,7 @@
 </template>
 
 <script setup>
-import { defineOptions, onMounted, ref } from 'vue';
+import { computed, defineOptions, onMounted, ref } from 'vue';
 import { settingQuery, settingSet } from '@/request/setting.js';
 import { userList } from '@/request/user.js';
 import { useUserStore } from '@/store/user.js';
@@ -135,8 +135,21 @@ const firstLoading = ref(true);
 const saving = ref(false);
 const groupList = ref([]);
 const activeStaffOptions = ref([]);
+const availableDomains = ref([]);
 const importFileInput = ref(null);
 const userStore = useUserStore();
+
+const primaryDomain = computed(() => {
+  if (availableDomains.value.length > 0) {
+    return availableDomains.value[0];
+  }
+  const currentEmail = userStore.user?.email || '';
+  return currentEmail.includes('@') ? '@' + currentEmail.split('@')[1] : '@domain.com';
+});
+
+const domainBadge = computed(() => {
+  return availableDomains.value.length > 0 ? `(${availableDomains.value.join(', ')})` : '';
+});
 
 onMounted(() => {
   initData();
@@ -165,6 +178,13 @@ function parseRawConfigToList(parsed) {
   return arr;
 }
 
+function isInternalDomainEmail(emailStr, domains) {
+  const lower = (emailStr || '').toLowerCase();
+  if (!lower.includes('@')) return false;
+  if (!domains || domains.length === 0) return true;
+  return domains.some(d => lower.endsWith(d.toLowerCase()));
+}
+
 async function initData() {
   firstLoading.value = true;
   try {
@@ -172,6 +192,9 @@ async function initData() {
       settingQuery(),
       userList({ num: 1, size: 500 }).catch(() => null)
     ]);
+
+    const domains = Array.isArray(settingRes?.domainList) ? settingRes.domainList : [];
+    availableDomains.value = domains;
 
     const raw = settingRes?.groupConfig;
     const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
@@ -183,7 +206,7 @@ async function initData() {
     rawUsers.forEach(u => {
       if (u.status === 1 || u.isDel === 1) return;
 
-      if (u.email && u.email.toLowerCase().endsWith('@tdcgroup.vn')) {
+      if (u.email && isInternalDomainEmail(u.email, domains)) {
         const lower = u.email.toLowerCase();
         const displayName = u.name && u.name !== lower.split('@')[0] ? `${u.name} (${lower})` : lower;
         emailMap.set(lower, { email: lower, label: displayName });
@@ -193,7 +216,7 @@ async function initData() {
       if (Array.isArray(subAccounts)) {
         subAccounts.forEach(acc => {
           if (acc.isDel === 1) return;
-          if (acc.email && acc.email.toLowerCase().endsWith('@tdcgroup.vn')) {
+          if (acc.email && isInternalDomainEmail(acc.email, domains)) {
             const lower = acc.email.toLowerCase();
             if (!emailMap.has(lower)) {
               const displayName = acc.name && acc.name !== lower.split('@')[0] ? `${acc.name} (${lower})` : lower;
@@ -269,10 +292,11 @@ function exportGroupJson() {
   const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const dateStr = new Date().toISOString().slice(0, 10);
+  const domainTag = primaryDomain.value.replace(/^@/, '') || 'internal';
 
   const link = document.createElement('a');
   link.href = url;
-  link.download = `tdcgroup-groups-${dateStr}.json`;
+  link.download = `groups-${domainTag}-${dateStr}.json`;
   link.click();
   URL.revokeObjectURL(url);
 }
