@@ -40,7 +40,8 @@ export async function email(message, env, ctx) {
 			blackFrom,
 			aiCode,
 			aiCodeFilter,
-			groupConfig
+			groupConfig,
+			domainList
 		} = await settingService.query({ env });
 
 		let parsedGroupConfig = {};
@@ -78,14 +79,19 @@ export async function email(message, env, ctx) {
 		const fromAddress = email.from?.address || '';
 		const senderAddr = (fromAddress || message.from || '').toLowerCase();
 
-		// Chuẩn hóa cấu hình nhóm (tương thích cả định dạng cũ và định dạng mới có phân quyền senders)
 		let groupMembers = [];
 		let groupSenders = '*';
 		let canBroadcastGroup = false;
+		const groupDomainSuffix = toLower.includes('@') ? '@' + toLower.split('@')[1] : '';
 
 		if (isGroupMail) {
-			if (!senderAddr.endsWith('@tdcgroup.vn')) {
-				message.setReject('Only internal @tdcgroup.vn addresses can send to company groups.');
+			const validDomains = Array.isArray(domainList) ? domainList.map(d => d.toLowerCase()) : [];
+			const isInternalSender = validDomains.length > 0
+				? validDomains.some(d => senderAddr.endsWith(d))
+				: (groupDomainSuffix && senderAddr.endsWith(groupDomainSuffix));
+
+			if (!isInternalSender) {
+				message.setReject('Only internal domain addresses can send to company groups.');
 				return;
 			}
 
@@ -98,11 +104,15 @@ export async function email(message, env, ctx) {
 				groupSenders = rawRule.senders ?? '*';
 			}
 
-			// Kiểm tra người gửi có quyền phát tán tới toàn nhóm hay không
 			if (groupSenders === '*') {
 				canBroadcastGroup = true;
 			} else if (Array.isArray(groupSenders)) {
 				canBroadcastGroup = groupSenders.map(e => e.toLowerCase()).includes(senderAddr);
+			}
+
+			if (!canBroadcastGroup) {
+				message.setReject(`You do not have permission to send emails to ${toLower}.`);
+				return;
 			}
 		}
 
@@ -186,7 +196,6 @@ export async function email(message, env, ctx) {
 
 		let emailRow = null;
 
-		// Nếu KHÔNG phải thư nhóm được phát tán (hoặc người gửi không có quyền gửi all), lưu vào hộp thư đích như bình thường
 		if (!isGroupMail || !canBroadcastGroup) {
 			emailRow = await emailService.receive({ env }, params, cidAttachments, r2Domain);
 
@@ -208,9 +217,9 @@ export async function email(message, env, ctx) {
 			notifyMailWs(env, ctx, emailRow);
 		}
 
-		// Nếu là thư nhóm VÀ người gửi có quyền phát tán -> chỉ phân phối cho thành viên (không lưu bản sao vào chính hộp thư nhóm)
 		if (isGroupMail && canBroadcastGroup) {
 			const allGroupAddresses = Object.keys(parsedGroupConfig).map(e => e.toLowerCase());
+			const domainLikePattern = `%${groupDomainSuffix}`;
 
 			const distributeTask = (async () => {
 				try {
@@ -220,7 +229,7 @@ export async function email(message, env, ctx) {
 						.where(
 							and(
 								eq(accountEntity.isDel, isDel.NORMAL),
-								sql`lower(${accountEntity.email}) LIKE '%@tdcgroup.vn'`
+								sql`lower(${accountEntity.email}) LIKE ${domainLikePattern}`
 							)
 						)
 						.all();
@@ -228,7 +237,6 @@ export async function email(message, env, ctx) {
 					const targetAccounts = allAccounts.filter(memberAcc => {
 						const memberEmailLower = memberAcc.email.toLowerCase();
 
-						// Bỏ qua chính các địa chỉ nhóm (allstaff, ketoan...) và người gửi
 						if (allGroupAddresses.includes(memberEmailLower) || memberEmailLower === senderAddr) {
 							return false;
 						}
@@ -295,12 +303,10 @@ export async function email(message, env, ctx) {
 			}
 		}
 
-		// 转发到TG
 		if (tgBotStatus === settingConst.tgBotStatus.OPEN && tgChatId && emailRow) {
 			await telegramService.sendEmailToBot({ env }, emailRow);
 		}
 
-		// 转发到其他邮箱
 		if (forwardStatus === settingConst.forwardStatus.OPEN && forwardEmail) {
 
 			const emails = forwardEmail.split(',');
@@ -317,7 +323,6 @@ export async function email(message, env, ctx) {
 
 		}
 
-		// 转发到 Webhook
 		if (webhookStatus === settingConst.webhookStatus.OPEN && webhookUrl && emailRow) {
 			await webhookService.sendEmail({ env }, emailRow, webhookUrl, webhookRetry, webhookSecret);
 		}
