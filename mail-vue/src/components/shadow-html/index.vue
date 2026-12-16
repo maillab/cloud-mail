@@ -128,6 +128,10 @@ function updateContent() {
     }
   })
 
+  for (const image of content.querySelectorAll('img')) {
+    image.loading = 'lazy'
+    image.decoding = 'async'
+  }
   shadowRoot.replaceChildren(style, content)
 }
 

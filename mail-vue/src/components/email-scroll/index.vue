@@ -13,8 +13,8 @@
             <Icon icon="lucide:refresh-cw" width="15" height="15" :class="{ spinning: loading }" />
           </button>
           <slot name="first"></slot>
-          <template v-if="getSelectedMailsIds().length > 0">
-            <span class="selected-pill">{{ getSelectedMailsIds().length }}</span>
+          <template v-if="checkedEmailCount > 0">
+            <span class="selected-pill">{{ checkedEmailCount }}</span>
             <button
               v-if="hasPerm(deletePerm)"
               type="button"
@@ -57,7 +57,7 @@
         ref="scrollbarRef"
         @scroll="onScroll"
         :list="list"
-        :options="{ itemHeight: itemHeight, overscan: 15 }"
+        :options="{ itemHeight: itemHeight, overscan: 7 }"
         class="virtual"
         style="height: 100%"
         v-if="!loading && emailList.length > 0"
@@ -127,7 +127,7 @@
                     <Icon icon="lucide:star-filled" width="14" height="14" />
                   </button>
                 </span>
-                <span class="phone-time">{{ item.formatCreateTime }}</span>
+                <span class="phone-time">{{ rowTime(item) }}</span>
               </div>
 
               <div class="email-body-col">
@@ -168,7 +168,7 @@
             </div>
 
             <div class="email-right">
-              <span class="email-time">{{ item.formatCreateTime }}</span>
+              <span class="email-time">{{ rowTime(item) }}</span>
               <div class="row-quick-actions" @click.stop>
                 <button
                   v-if="showUnread && props.emailRead && item.unread === EmailUnreadEnum.UNREAD"
@@ -319,17 +319,15 @@
 <script setup>
 import {Icon} from "@iconify/vue";
 import skeletonBlock from "@/components/email-scroll/skeleton/index.vue"
-import {computed, onActivated, reactive, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
+import {computed, onActivated, onDeactivated, reactive, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
 import {useEmailStore} from "@/store/email.js";
 import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
-import {sleep} from "@/utils/time-utils.js"
 import {fromNow} from "@/utils/day.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
 import {hasPerm} from "@/perm/perm.js";
 import { UseVirtualList } from '@vueuse/components'
-import { useScroll } from '@vueuse/core'
 
 const props = defineProps({
   getEmailList: Function,
@@ -436,6 +434,32 @@ const isSelectMax = computed(() => checkedEmailCount.value >= MAX_SELECT_COUNT);
 const copiedCodeId = ref(null);
 let copiedCodeTimer = null;
 let timer = null
+const timeTick = ref(0)
+const rowTimes = new WeakMap()
+
+// The virtual list renders a small window. Only format timestamps for that window.
+function rowTime(item) {
+  const cached = rowTimes.get(item)
+  if (cached?.tick === timeTick.value && cached.lang === settingStore.lang && cached.date === item.createTime) {
+    return cached.label
+  }
+  const label = fromNow(item.createTime)
+  rowTimes.set(item, { tick: timeTick.value, lang: settingStore.lang, date: item.createTime, label })
+  return label
+}
+
+function syncClock() {
+  clearInterval(timer)
+  if (!document.hidden) {
+    timeTick.value++
+    timer = setInterval(() => timeTick.value++, 60000)
+  }
+}
+
+function stopClock() {
+  clearInterval(timer)
+  document.removeEventListener('visibilitychange', syncClock)
+}
 const position = ref(
     DOMRect.fromRect({
       x: 0,
@@ -457,6 +481,8 @@ defineExpose({
   refreshList,
   deleteEmail,
   addItem,
+  addItems,
+  addLatest,
   handleList,
   emailList,
   firstLoad,
@@ -512,6 +538,8 @@ const handleWheel = () => {
 }
 
 onActivated(() => {
+  document.addEventListener('visibilitychange', syncClock)
+  syncClock()
   requestAnimationFrame(() => {
     const index = scrollTop / itemHeight.value
     scrollbarRef.value?.scrollTo(index);
@@ -520,31 +548,29 @@ onActivated(() => {
 
 onMounted(() => {
   window.addEventListener('resize', handleResize)
-  window.addEventListener('wheel', handleWheel)
-  timer = setInterval(() => {
-    emailList.forEach(email => {
-      email.formatCreateTime = fromNow(email.createTime);
-    })
-  }, 1000 * 60);
+  window.addEventListener('wheel', handleWheel, { passive: true })
 })
 
+onDeactivated(stopClock)
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
   window.removeEventListener('wheel', handleWheel)
-  clearInterval(timer)
+  stopClock()
   clearTimeout(copiedCodeTimer)
   clearTimeout(dropdownCloseTimer)
 })
 
-getEmailList()
+getEmailList().catch(() => {})
 
 function onScroll(e) {
-  scrollTop = e.target.scrollTop;
+  const el = e.target
+  scrollTop = el.scrollTop
+  if (loading.value || paginationInFlight || noLoading.value) return
+  // A fast drag can reach the bottom twice before a threshold watcher resets.
+  if (el.scrollHeight - el.clientHeight - scrollTop <= itemHeight.value * 9) {
+    getEmailList().catch(() => {})
+  }
 }
-
-const { arrivedState } = useScroll(scrollbarRef, {
-  offset: { bottom: isMobile.value ? 2200 : 1500 }
-})
 
 const list = computed(() => {
   return [...emailList, ...expandList]
@@ -558,13 +584,7 @@ const itemHeight = computed(() => {
   }
 })
 
-watch(emailList, () => {
-  updateHasScrollbar();
-})
-
-watch(scrollbarRef, () => {
-  updateHasScrollbar();
-})
+watch([() => emailList.length, scrollbarRef, itemHeight], updateHasScrollbar)
 
 watch(itemHeight, () => {
   keyCount.value ++
@@ -593,12 +613,6 @@ watch(noLoading, (isNoLoading) => {
     if (index > -1) expandList.splice(index, 1);
   }
 })
-
-watch(() => arrivedState.bottom, (isBottom) => {
-  if (isBottom && !loading.value) {
-    loadData();
-  }
-});
 
 watch(
     [checkedEmailCount, () => emailList.length],
@@ -630,7 +644,7 @@ watch(() => emailStore.addStarEmailId, () => {
 })
 
 async function openReply(email) {
-  let fullEmail = emailStore.detailMap[email.emailId]
+  let fullEmail = emailStore.cachedDetail(email.emailId)
   if (!fullEmail) {
     fullEmail = await emailStore.loadDetail(email.emailId, props.type === 'all-email').catch(() => null)
   }
@@ -639,7 +653,7 @@ async function openReply(email) {
 }
 
 async function openForward(email) {
-  let fullEmail = emailStore.detailMap[email.emailId]
+  let fullEmail = emailStore.cachedDetail(email.emailId)
   if (!fullEmail) {
     fullEmail = await emailStore.loadDetail(email.emailId, props.type === 'all-email').catch(() => null)
   }
@@ -698,11 +712,15 @@ function scrollToTop() {
 
 function updateHasScrollbar() {
   nextTick(() => {
+    const doc = getVirtualContainer()
+    // On tall screens a full first page may not yet produce any scroll events.
+    if (doc?.clientHeight && doc.scrollHeight <= doc.clientHeight && emailList.length && !noLoading.value) {
+      getEmailList().catch(() => {})
+    }
     if (isMacOS) {
       timePaddingRight.value = '16px'
       return
     }
-    const doc = getVirtualContainer();
     if (doc) {
       if (doc.scrollHeight > doc.clientHeight) {
         timePaddingRight.value = '10px';
@@ -868,63 +886,74 @@ function handleDelete() {
 }
 
 function deleteEmail(emailIds) {
-  let removed = 0;
-  emailIds.forEach(emailId => {
-    const index = emailList.findIndex(item => item.emailId === emailId);
-    if (index > -1) {
-      emailList.splice(index, 1);
-      removed += 1;
-    }
-    delete emailStore.detailMap[emailId];
-  })
+  const ids = new Set(emailIds)
+  for (const id of ids) emailStore.forgetDetail(id)
+  let kept = 0
+  for (let i = 0; i < emailList.length; i++) {
+    const row = emailList[i]
+    if (ids.has(row.emailId)) continue
+    if (kept !== i) emailList[kept] = row
+    kept++
+  }
+  const removed = emailList.length - kept
+  emailList.length = kept
   if (removed > 0 && typeof total.value === 'number') {
     total.value = Math.max(0, total.value - removed);
   }
   if (emailList.length < queryParam.size && !noLoading.value) {
-    getEmailList()
+    getEmailList().catch(() => {})
   }
 }
 
 function addItem(email) {
-  const existIndex = emailList.findIndex(item => item.emailId === email.emailId)
-  if (existIndex > -1) {
-    return false;
+  return addItems([email]) > 0
+}
+
+// Ignore a late response after a refresh or mailbox change. Continue after a full batch.
+function addLatest(cursor, items, filter) {
+  if (!items?.length || !latestEmail.value) return false
+  const newestId = items[0].emailId
+  if (newestId <= latestEmail.value.emailId) return false
+  // A second notification may arrive while another request for the same cursor is in flight.
+  if (loading.value || latestEmail.value !== cursor) return true
+  addItems(filter ? items.filter(filter) : items)
+  // Even messages excluded by the current view must advance the cursor.
+  latestEmail.value = { ...cursor, emailId: newestId }
+  return items.length === 50
+}
+
+function addItems(items) {
+  if (!items?.length) return 0
+  const headId = emailList[0]?.emailId
+  const allNew = !emailList.length || (!props.timeSort && items.every(item => item.emailId > headId))
+  const seen = allNew ? new Set() : new Set(emailList.map(item => item.emailId))
+  const incoming = []
+  const tailId = emailList.at(-1)?.emailId
+  let added = 0
+  for (const item of items) {
+    if (seen.has(item.emailId)) continue
+    seen.add(item.emailId)
+    added++
+    if (noLoading.value || (!props.timeSort && item.emailId > tailId)) incoming.push(item)
   }
+  if (!added) return 0
+  total.value += added
+  if (!incoming.length) return added
 
-  email.formatCreateTime = fromNow(email.createTime);
-
+  handleList(incoming)
+  incoming.sort((a, b) => props.timeSort ? a.emailId - b.emailId : b.emailId - a.emailId)
   if (props.timeSort) {
-    if (noLoading.value) {
-      handleList([email]);
-      emailList.push(email);
-    }
-
-    if (email.emailId > latestEmail.value?.emailId) {
-      latestEmail.value = email
-    }
-
-    total.value++
-    return true;
-  }
-
-  const index = emailList.findIndex(item => item.emailId < email.emailId)
-
-  if (index !== -1) {
-    handleList([email]);
-    emailList.splice(index, 0, email);
+    emailList.push(...incoming)
+  } else if (!emailList.length || incoming.at(-1).emailId > emailList[0].emailId) {
+    emailList.unshift(...incoming)
   } else {
-    if (noLoading.value) {
-      handleList([email]);
-      emailList.push(email);
+    // A newly starred message can belong in the middle of an older page.
+    for (const item of incoming) {
+      const index = emailList.findIndex(row => row.emailId < item.emailId)
+      emailList.splice(index < 0 ? emailList.length : index, 0, item)
     }
   }
-
-  if (email.emailId > latestEmail.value?.emailId) {
-    latestEmail.value = email
-  }
-
-  total.value++
-  return true;
+  return added
 }
 
 function handleCheckAllChange(val) {
@@ -1010,19 +1039,11 @@ function getEmailList(refresh = false) {
   } else {
     followLoading.value = !refresh;
   }
-  let start = Date.now();
-
-  return props.getEmailList(emailId, queryParam.size).then(async data => {
-    if (reqSeq !== latestReqSeq) return false;
-    let end = Date.now();
-    let duration = end - start;
-    if (duration < 300 && !emailId) {
-      await sleep(300 - duration)
-    }
+  return props.getEmailList(emailId, queryParam.size).then(data => {
     if (reqSeq !== latestReqSeq) return false;
     firstLoad.value = false
 
-    let list = data.list.map(item => ({
+    const list = data.list.map(item => ({
       ...item,
       checked: false
     }));
@@ -1031,7 +1052,7 @@ function getEmailList(refresh = false) {
       emailList.length = 0
     }
 
-    latestEmail.value = data.latestEmail
+    if (!emailId || data.latestEmail) latestEmail.value = data.latestEmail
     handleList(list);
     emailList.push(...list);
     if (refresh) scrollToTop();
@@ -1039,7 +1060,7 @@ function getEmailList(refresh = false) {
     noLoading.value = data.hasMore !== undefined ? !data.hasMore : data.list.length < queryParam.size;
     followLoading.value = !noLoading.value;
 
-    total.value = data.total ?? emailList.length;
+    total.value = data.total ?? (emailId && latestEmail.value ? total.value : emailList.length);
     return true;
   }).finally(() => {
     if (reqSeq === latestReqSeq) {
@@ -1050,21 +1071,19 @@ function getEmailList(refresh = false) {
 }
 
 function handleList(list) {
-  list.forEach(email => {
-    email.formatCreateTime = fromNow(email.createTime);
-    email.test = t('received')
-    const statusIconMap = {
-      0: { icon: 'ic:round-mark-email-read', color: '#10B981', content: t('received') },
-      1: { icon: 'bi:send-arrow-up-fill',  color: '#10B981', content: t('sent') },
-      2: { icon: 'bi:send-check-fill',     color: '#10B981', content: t('delivered') },
-      3: { icon: 'bi:send-x-fill',         color: '#EF4444', content: t('bounced') },
-      8: { icon: 'bi:send-x-fill',         color: '#EF4444', content: t('bounced') },
-      4: { icon: 'bi:send-exclamation-fill', color: '#F59E0B', content: t('complained') },
-      5: { icon: 'bi:send-arrow-up-fill',  color: '#F59E0B', content: t('delayed') },
-      6: { icon: 'mdi:email-lock', color: '#94A3B8', content: t('saving') },
-      7: { icon: 'ic:round-mark-email-read', color: '#F59E0B', content: t('noRecipient') },
-    };
+  const statusIconMap = {
+    0: { icon: 'ic:round-mark-email-read', color: '#10B981', content: t('received') },
+    1: { icon: 'bi:send-arrow-up-fill',  color: '#10B981', content: t('sent') },
+    2: { icon: 'bi:send-check-fill',     color: '#10B981', content: t('delivered') },
+    3: { icon: 'bi:send-x-fill',         color: '#EF4444', content: t('bounced') },
+    8: { icon: 'bi:send-x-fill',         color: '#EF4444', content: t('bounced') },
+    4: { icon: 'bi:send-exclamation-fill', color: '#F59E0B', content: t('complained') },
+    5: { icon: 'bi:send-arrow-up-fill',  color: '#F59E0B', content: t('delayed') },
+    6: { icon: 'mdi:email-lock', color: '#94A3B8', content: t('saving') },
+    7: { icon: 'ic:round-mark-email-read', color: '#F59E0B', content: t('noRecipient') },
+  };
 
+  list.forEach(email => {
     if (email.isDel) {
       email.isDelContent = t('selectDeleted');
     }
@@ -1098,11 +1117,7 @@ function refresh() {
 function refreshList() {
   checkAll.value = false;
   isIndeterminate.value = false;
-  getEmailList(true);
-}
-
-function loadData() {
-  getEmailList()
+  getEmailList(true).catch(() => {});
 }
 
 function escapeHtml(value) {
@@ -1113,12 +1128,16 @@ function escapeHtml(value) {
       .replace(/"/g, '&quot;')
 }
 
+const highlightPattern = computed(() => {
+  const word = props.highlightText?.trim()
+  return word ? new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null
+})
+
 function renderHighlight(value) {
   const text = value == null ? '' : String(value)
   if (!text) return '\u200B'
-  const keyword = props.highlightText?.trim()
-  if (!keyword) return escapeHtml(text)
-  const pattern = new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
+  const pattern = highlightPattern.value
+  if (!pattern) return escapeHtml(text)
   let html = ''
   let lastIndex = 0
   for (const match of text.matchAll(pattern)) {

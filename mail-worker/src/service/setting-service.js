@@ -222,24 +222,12 @@ const settingService = {
 			return;
 		}
 
-		await withSchemaRecovery(c, () => orm(c).update(setting).set(updateData).returning().get());
+		await withSchemaRecovery(c, () => orm(c).update(setting).set(updateData).run());
 		await this.refresh(c);
 	},
 
 	async deleteBackground(c) {
-
-		const { background } = await this.query(c);
-		if (!background) return;
-
-		if (/^https?:\/\//i.test(background)) {
-			await withSchemaRecovery(c, () => orm(c).update(setting).set({ background: '' }).run());
-			await this.refresh(c);
-			return;
-		}
-
-		await r2Service.delete(c, background);
-		await withSchemaRecovery(c, () => orm(c).update(setting).set({ background: '' }).run());
-		await this.refresh(c);
+		await this.setBackground(c, { background: '' });
 	},
 
 	async setBackground(c, params) {
@@ -254,6 +242,7 @@ const settingService = {
 			throw new BizError('Background image is too large', 413);
 		}
 
+		const { background: previous } = await this.query(c);
 		const isRemoteUrl = Boolean(background && /^https?:\/\//i.test(background.trim()));
 		if (isRemoteUrl) {
 			background = background.trim();
@@ -262,16 +251,15 @@ const settingService = {
 			}
 		} else if (background) {
 			let file;
-			let arrayBuffer;
 			try {
-				file = fileUtils.base64ToFile(background);
-				arrayBuffer = await file.arrayBuffer();
+				file = fileUtils.decodeDataUrl(background);
 			} catch {
 				throw new BizError('Invalid background image', 400);
 			}
 			const safeFilename = sanitizeDispositionFilename(file.name);
-			const key = constant.BACKGROUND_PREFIX + await fileUtils.getBuffHash(arrayBuffer) + fileUtils.getExtFileName(safeFilename);
-			await r2Service.putObj(c, key, arrayBuffer, {
+			const key = constant.BACKGROUND_PREFIX + await fileUtils.getBuffHash(file.bytes) + fileUtils.getExtFileName(safeFilename);
+			if (key === previous) return key;
+			await r2Service.putObj(c, key, file.bytes, {
 				contentType: file.type,
 				cacheControl: IMMUTABLE_CACHE_CONTROL,
 				contentDisposition: `inline; filename="${safeFilename}"`
@@ -279,10 +267,18 @@ const settingService = {
 			background = key;
 		}
 
-		await this.deleteBackground(c);
+		if ((previous || '') === (background || '')) return background || '';
 
 		await withSchemaRecovery(c, () => orm(c).update(setting).set({ background: background || '' }).run());
 		await this.refresh(c);
+		// Keep the previous file until the replacement has been saved and published.
+		if (previous?.startsWith(constant.BACKGROUND_PREFIX)) {
+			try {
+				await r2Service.delete(c, previous);
+			} catch {
+				console.warn('Previous background cleanup deferred');
+			}
+		}
 		return background || '';
 	},
 

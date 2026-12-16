@@ -7,15 +7,16 @@ import kvConst from '../const/kv-const';
 import dayjs from 'dayjs';
 import { toUtc } from '../utils/date-uitil';
 
-const ECHARTS_CACHE_TTL_SEC = 60 * 60 * 24;
+// Only active time zones need snapshots. Let unused ones expire without cron writes.
+const ECHARTS_CACHE_TTL_SEC = 60 * 60;
+const pendingByDb = new WeakMap();
 
 function normalizeTimeZone(tz) {
 	if (!tz || typeof tz !== 'string' || tz.length > 64) {
 		return 'UTC';
 	}
 	try {
-		Intl.DateTimeFormat(undefined, { timeZone: tz });
-		return tz;
+		return Intl.DateTimeFormat(undefined, { timeZone: tz }).resolvedOptions().timeZone;
 	} catch {
 		return 'UTC';
 	}
@@ -25,50 +26,36 @@ const analysisService = {
 
 	async echarts(c, params) {
 		const timeZone = normalizeTimeZone(params?.timeZone);
-		if (!this.analysisCacheEnabled(c)) {
-			return await this.queryEcharts(c, { timeZone });
-		}
-
 		const cacheKey = this.echartsCacheKey({ timeZone });
-		const cache = await c.env.kv.get(cacheKey, { type: 'json' });
-
-		if (cache) {
-			return cache;
+		let pending = pendingByDb.get(c.env.db);
+		if (!pending) {
+			pending = new Map();
+			pendingByDb.set(c.env.db, pending);
 		}
+		if (pending.has(cacheKey)) return pending.get(cacheKey);
 
-		return await this.refreshEchartsCacheByKey(c, cacheKey);
+		const task = this.readEcharts(c, timeZone, cacheKey).finally(() => pending.delete(cacheKey));
+		pending.set(cacheKey, task);
+		return task;
 	},
 
-	async refreshEchartsCacheByKey(c, cacheKey) {
-		const params = this.echartsParamsByCacheKey(cacheKey);
-		const data = await this.queryEcharts(c, params);
-		await c.env.kv.put(cacheKey, JSON.stringify(data), { expirationTtl: ECHARTS_CACHE_TTL_SEC });
+	async readEcharts(c, timeZone, cacheKey) {
+		if (!this.analysisCacheEnabled(c)) return this.queryEcharts(c, { timeZone });
+		// Analytics are optional. A cache outage must not block the dashboard.
+		try {
+			const cache = await c.env.kv.get(cacheKey, { type: 'json' });
+			if (cache) return cache;
+		} catch {
+			return this.queryEcharts(c, { timeZone });
+		}
+
+		const data = await this.queryEcharts(c, { timeZone });
+		try {
+			await c.env.kv.put(cacheKey, JSON.stringify(data), { expirationTtl: ECHARTS_CACHE_TTL_SEC });
+		} catch {
+			console.warn('Analytics cache write skipped');
+		}
 		return data;
-	},
-
-	async refreshEchartsCache(c) {
-		if (!this.analysisCacheEnabled(c)) {
-			return;
-		}
-
-		let cursor;
-		const MAX_PAGES = 10;
-		for (let page = 0; page < MAX_PAGES; page++) {
-			const listed = await c.env.kv.list({
-				prefix: kvConst.ANALYSIS_ECHARTS,
-				limit: 50,
-				...(cursor ? { cursor } : {})
-			});
-
-			for (const key of (listed.keys || [])) {
-				await this.refreshEchartsCacheByKey(c, key.name);
-			}
-
-			if (listed.list_complete || !listed.cursor) {
-				break;
-			}
-			cursor = listed.cursor;
-		}
 	},
 
 	async queryEcharts(c, params) {
@@ -142,14 +129,8 @@ const analysisService = {
 		});
 	},
 
-	echartsCacheKey(params = {}) {
-		return kvConst.ANALYSIS_ECHARTS + encodeURIComponent(normalizeTimeZone(params.timeZone));
-	},
-
-	echartsParamsByCacheKey(cacheKey) {
-		return {
-			timeZone: normalizeTimeZone(decodeURIComponent(cacheKey.replace(kvConst.ANALYSIS_ECHARTS, '')))
-		};
+	echartsCacheKey({ timeZone }) {
+		return kvConst.ANALYSIS_ECHARTS + 'v2:' + encodeURIComponent(timeZone);
 	},
 
 	analysisCacheEnabled(c) {

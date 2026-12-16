@@ -69,7 +69,6 @@ import { Icon } from "@iconify/vue";
 import router from "@/router/index.js";
 import { useI18n } from 'vue-i18n';
 import { toUtc } from "@/utils/day.js";
-import { sleep } from "@/utils/time-utils.js";
 import { useSettingStore } from "@/store/setting.js";
 import { allEmailWs, isAutoRefreshEnabled } from "@/websocket/client.js";
 
@@ -257,8 +256,8 @@ function schedulePullLatest() {
 }
 
 async function pullLatest() {
-  const latestId = sysEmailScroll.value.latestEmail?.emailId
-  if (!latestId && latestId !== 0) return
+  const cursor = sysEmailScroll.value?.latestEmail
+  if (!cursor || !viewActive.value) return
   if (sysEmailScroll.value.firstLoad) return
 
   const search = allEmailStore.searchParams
@@ -269,15 +268,11 @@ async function pullLatest() {
   try {
     const curTimeSort = params.timeSort
     const curStatus = search.status
-    const list = await allEmailLatest(latestId)
+    const list = await allEmailLatest(cursor.emailId)
     if (list.length === 0) return
     if (params.timeSort !== curTimeSort || allEmailStore.searchParams.status !== curStatus) return
 
-    for (let email of list) {
-      if (!viewActive.value || params.timeSort !== curTimeSort || allEmailStore.searchParams.status !== curStatus) break
-      sysEmailScroll.value.addItem(email)
-      await sleep(50)
-    }
+    if (viewActive.value && sysEmailScroll.value.addLatest(cursor, list)) schedulePullLatest()
   } catch (e) {
     if (e.code === 401 || e.code === 403) {
       settingStore.settings.autoRefresh = 1;

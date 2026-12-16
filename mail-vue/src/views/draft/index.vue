@@ -74,17 +74,19 @@ async function getEmailList(lastId = 0, size = 30) {
   if (!db.value) {
     return { list: [], total: 0, hasMore: false };
   }
-  const all = await db.value.draft.orderBy('createTime').reverse().toArray();
-  let startIdx = 0;
-  if (lastId) {
-    const idx = all.findIndex(item => item.draftId === lastId);
-    startIdx = idx > -1 ? idx + 1 : all.length;
-  }
-  const page = all.slice(startIdx, startIdx + size);
+  const drafts = db.value.draft
+  const cursor = lastId ? await drafts.get(lastId) : null
+  if (lastId && !cursor) return { list: [], total: await drafts.count(), hasMore: false }
+  // createTime ties are ordered by primary key in the same direction as the index.
+  const query = cursor
+    ? drafts.where('createTime').belowOrEqual(cursor.createTime).reverse()
+        .filter(row => row.createTime < cursor.createTime || row.draftId < lastId)
+    : drafts.orderBy('createTime').reverse()
+  const [rows, total] = await Promise.all([query.limit(size + 1).toArray(), drafts.count()])
   return {
-    list: page,
-    total: all.length,
-    hasMore: startIdx + page.length < all.length,
+    list: rows.slice(0, size).map(({ content, ...summary }) => summary),
+    total,
+    hasMore: rows.length > size,
   };
 }
 
@@ -97,9 +99,13 @@ async function deleteDraft(draftIds) {
 
 async function jumpContent(email) {
   if (!db.value) return;
-  const att = await db.value.att.get(email.draftId);
+  const [draft, att] = await Promise.all([
+    db.value.draft.get(email.draftId),
+    db.value.att.get(email.draftId)
+  ])
+  if (!draft) return
   uiStore.writerRef.openDraft({
-    ...email,
+    ...draft,
     attachments: [...(att?.attachments || [])],
   });
 }

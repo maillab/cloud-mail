@@ -1,3 +1,4 @@
+import { replaceAsync } from './bounded-replace';
 import { isPublicAssetKey } from './edge-cache';
 
 export const PRIVATE_ASSET_CACHE_CONTROL = 'private, max-age=3600';
@@ -80,40 +81,29 @@ export async function signContentAssets(env, html, r2Domain, ttlSeconds = ASSET_
 	if (!html || r2Domain || !env?.jwt_secret || !html.includes('{{domain}}attachments/')) {
 		return html;
 	}
-	const matches = [];
 	const regex = /\{\{domain\}\}(attachments\/[^"'<>\s?#)]+)(?:\?[^"'<>\s#)]*)?/g;
-	html.replace(regex, (...args) => {
-		matches.push(args);
-		return args[0];
-	});
-	if (!matches.length) {
-		return html;
-	}
 	const cache = new Map();
-	const signedList = await Promise.all(matches.map(async m => {
-		const key = m[1];
-		if (!isPublicAssetKey(key)) {
-			return m[0];
-		}
+	return replaceAsync(html, regex, (original, key) => {
+		if (!isPublicAssetKey(key)) return original;
 		let pending = cache.get(key);
 		if (!pending) {
 			pending = signAssetPath(env, key, ttlSeconds).then(signedPath => `{{domain}}${signedPath.slice(1)}`);
-			cache.set(key, pending);
+			if (cache.size < 256) cache.set(key, pending);
 		}
 		return pending;
-	}));
-	let idx = 0;
-	return html.replace(regex, () => signedList[idx++]);
+	});
 }
 
 export async function signAttList(env, attList, r2Domain, ttlSeconds = ASSET_SIGN_TTL_SEC) {
 	if (!Array.isArray(attList) || !attList.length || r2Domain || !env?.jwt_secret) {
 		return attList;
 	}
-	await Promise.all(attList.map(async item => {
-		if (item?.key && String(item.key).startsWith('attachments/')) {
-			item.url = await signAssetPath(env, item.key, ttlSeconds);
-		}
-	}));
+	for (let start = 0; start < attList.length; start += 16) {
+		await Promise.all(attList.slice(start, start + 16).map(async item => {
+			if (item?.key && String(item.key).startsWith('attachments/')) {
+				item.url = await signAssetPath(env, item.key, ttlSeconds);
+			}
+		}));
+	}
 	return attList;
 }

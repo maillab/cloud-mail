@@ -12,11 +12,13 @@ import settingService from "./setting-service";
 import proxyService from './proxy-service';
 import { IMMUTABLE_CACHE_CONTROL, isDangerousAttType, isSafeInlineAtt, sanitizeDispositionFilename } from '../utils/att-headers';
 import { isPublicAssetKey } from '../utils/edge-cache';
+import BizError from '../error/biz-error';
+import { t } from '../i18n/i18n';
 
 const CHUNK_SIZE = 90;
 // D1 enforces 100 bound params per statement; attachments table inserts up to 15 columns per row.
 const ATT_INSERT_CHUNK = 5;
-const ALLOWED_ATT_FIELDS = new Set(['user_id', 'email_id', 'account_id']);
+const MAX_INLINE_IMAGES = 10;
 
 const attService = {
 
@@ -28,10 +30,23 @@ const attService = {
 		}
 	},
 
+	// Include embedded images even though they are hidden from the download list.
+	async copyForRecipient(c, sourceId, { userId, accountId, emailId }) {
+		await c.env.db.prepare(`
+			INSERT INTO attachments (user_id, account_id, email_id, key, filename, mime_type, size,
+				status, type, disposition, related, content_id, encoding)
+			SELECT ?, ?, ?, key, filename, mime_type, size, status, type, disposition, related, content_id, encoding
+			FROM attachments WHERE email_id = ?
+		`).bind(userId, accountId, emailId, sourceId).run();
+	},
+
 	async addAtt(c, attachments) {
 		if (!Array.isArray(attachments) || attachments.length === 0) return;
 
+		const stored = new Set();
 		for (const attachment of attachments) {
+			if (stored.has(attachment.key)) continue;
+			stored.add(attachment.key);
 
 			const safeFilename = sanitizeDispositionFilename(attachment.filename);
 			const metadate = {
@@ -65,14 +80,17 @@ const attService = {
 		const images = Array.from(document.querySelectorAll('img'));
 
 		let imageDataList = [];
+		let inlineCount = 0;
+		const ossDomain = domainUtils.toOssDomain(r2Domain);
 
 		for (const img of images) {
 
 			//邮件正文base64图片转cid附件
 			const src = img.getAttribute('src');
 			if (src && src.startsWith('data:image')) {
-				const file = fileUtils.base64ToFile(src);
-				const buff = await file.arrayBuffer();
+				if (++inlineCount > MAX_INLINE_IMAGES) throw new BizError(t('imageAttLimit'));
+				const file = fileUtils.decodeDataUrl(src);
+				const buff = file.bytes;
 				const cid = uuidv4().replace(/-/g, '');
 				const key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(buff) + fileUtils.getExtFileName(file.name);
 
@@ -82,9 +100,9 @@ const attService = {
 					key,
 					filename: sanitizeDispositionFilename(file.name),
 					mimeType: file.type,
-					size: file.size,
+					size: buff.byteLength,
 					buff,
-					content: fileUtils.base64ToDataStr(src),
+					content: file.data,
 					contentId: cid
 				});
 			}
@@ -96,7 +114,6 @@ const attService = {
 			}
 
 			const attKey = this.fromAttSrc(src);
-			const ossDomain = domainUtils.toOssDomain(r2Domain);
 			const fromOss = ossDomain && src && src.startsWith(ossDomain);
 
 			//邮件正文站内图片转cid附件
@@ -127,36 +144,32 @@ const attService = {
 		const keys = [...new Set(imageDataList.filter(item => !item.content && item.key).map(item => item.key))];
 		const dbImageList = await this.selectOneByKeys(c, keys, userId);
 
-		// 设置给当前附件
-		await Promise.all(imageDataList.map(async image => {
-			if (image.content) {
-				return;
-			}
-
-			const dbImage = dbImageList.find(dbItem => image.key === dbItem.key);
-			if (!dbImage) {
-				return;
-			}
-
+		// A repeated inline image needs only one object read and one buffer.
+		const byKey = new Map(dbImageList.map(item => [item.key, item]));
+		const imageBuffers = new Map();
+		for (const image of imageDataList) {
+			if (image.content) continue;
+			const dbImage = byKey.get(image.key);
+			if (!dbImage) continue;
+			if (inlineCount >= MAX_INLINE_IMAGES) throw new BizError(t('imageAttLimit'));
 			image.size = dbImage.size;
 			image.filename = dbImage.filename;
 			image.mimeType = dbImage.mimeType;
 			image.contentType = dbImage.mimeType;
-
-			const obj = await r2Service.getObj(c, image.key);
-			if (!obj) {
-				return;
+			if (!imageBuffers.has(image.key)) {
+				const obj = await r2Service.getObj(c, image.key);
+				imageBuffers.set(image.key, obj instanceof ArrayBuffer ? obj : await obj?.arrayBuffer());
 			}
-
-			image.content = obj instanceof ArrayBuffer ? obj : await obj.arrayBuffer();
-		}));
+			image.content = imageBuffers.get(image.key);
+			if (image.content) inlineCount++;
+		}
 
 		imageDataList = imageDataList.filter(image => image.content);
 
 		return { imageDataList, html: document.toString() };
 	},
 
-	async saveSendAtt(c, attList, userId, accountId, emailId) {
+	async saveSendAtt(c, attList, userId, accountId, emailId, stored = new Map()) {
 		if (!Array.isArray(attList) || attList.length === 0) return;
 
 		const attDataList = [];
@@ -164,30 +177,38 @@ const attService = {
 		for (const item of attList) {
 			const safeFilename = sanitizeDispositionFilename(item.filename);
 			const rawMime = item.type || item.contentType || 'application/octet-stream';
-			item.buff = fileUtils.base64ToUint8Array(item.content);
-			item.key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(item.buff) + fileUtils.getExtFileName(safeFilename);
-			await r2Service.putObj(c, item.key, item.buff, {
-				contentType: isDangerousAttType(rawMime) ? 'application/octet-stream' : rawMime,
-				cacheControl: IMMUTABLE_CACHE_CONTROL,
-				contentDisposition: `attachment; filename="${safeFilename}"`
-			});
+			// Reuse only server-derived object keys for this send, never keys from the request.
+			let saved = stored.get(item);
+			if (!saved) {
+				const bytes = fileUtils.base64ToUint8Array(item.content);
+				const key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(bytes) + fileUtils.getExtFileName(safeFilename);
+				if (!stored.has(key)) {
+					await r2Service.putObj(c, key, bytes, {
+						contentType: isDangerousAttType(rawMime) ? 'application/octet-stream' : rawMime,
+						cacheControl: IMMUTABLE_CACHE_CONTROL,
+						contentDisposition: 'attachment; filename="' + safeFilename + '"'
+					});
+					stored.set(key, true);
+				}
+				saved = { key, size: bytes.byteLength };
+				stored.set(item, saved);
+			}
 			attDataList.push({
 				userId,
 				accountId,
 				emailId,
-				key: item.key,
-				size: item.buff.length,
+				key: saved.key,
+				size: saved.size,
 				filename: safeFilename,
 				mimeType: rawMime,
 				type: attConst.type.ATT
 			});
-			delete item.buff;
 		}
 
 		await this.insertRows(c, attDataList);
 	},
 
-	async saveArticleAtt(c, attDataList, userId, accountId, emailId) {
+	async saveArticleAtt(c, attDataList, userId, accountId, emailId, stored = new Map()) {
 		if (!Array.isArray(attDataList) || attDataList.length === 0) return;
 
 		for (const attData of attDataList) {
@@ -195,7 +216,7 @@ const attService = {
 			attData.emailId = emailId;
 			attData.accountId = accountId;
 			attData.type = attConst.type.EMBED;
-			if (!attData.buff) {
+			if (!attData.buff || stored.has(attData.key)) {
 				continue;
 			}
 			const safeFilename = sanitizeDispositionFilename(attData.filename);
@@ -208,19 +229,12 @@ const attService = {
 					? `inline; filename="${safeFilename}"`
 					: `attachment; filename="${safeFilename}"`
 			});
+			stored.set(attData.key, true);
 			delete attData.buff;
 		}
 
 		await this.insertRows(c, attDataList);
 
-	},
-
-	async removeByUserIds(c, userIds) {
-		await this.removeAttByField(c, 'user_id', userIds);
-	},
-
-	async removeByEmailIds(c, emailIds) {
-		await this.removeAttByField(c, 'email_id', emailIds);
 	},
 
 	async selectByEmailIds(c, emailIds) {
@@ -244,29 +258,9 @@ const attService = {
 		return allRows;
 	},
 
-	async removeAttByField(c, fieldName, fieldValues) {
-		if (!ALLOWED_ATT_FIELDS.has(fieldName)) {
-			throw new Error(`Invalid attachment field: ${fieldName}`);
-		}
-		if (!Array.isArray(fieldValues) || fieldValues.length === 0) return;
-
-		const candidateKeys = new Set();
-
-		for (let i = 0; i < fieldValues.length; i += CHUNK_SIZE) {
-			const chunk = fieldValues.slice(i, i + CHUNK_SIZE);
-			const placeholders = chunk.map(() => '?').join(', ');
-			const [keyRes] = await c.env.db.batch([
-				c.env.db.prepare(`SELECT DISTINCT key FROM attachments WHERE ${fieldName} IN (${placeholders})`).bind(...chunk),
-				c.env.db.prepare(`DELETE FROM attachments WHERE ${fieldName} IN (${placeholders})`).bind(...chunk)
-			]);
-			for (const row of keyRes.results || []) {
-				if (row.key) candidateKeys.add(row.key);
-			}
-		}
-
-		if (candidateKeys.size === 0) return;
-
-		const keysToCheck = [...candidateKeys];
+	async removeUnreferenced(c, candidates) {
+		const keysToCheck = candidates.filter(key => isPublicAssetKey(key) && key.startsWith('attachments/'));
+		if (!keysToCheck.length) return;
 		const stillUsedKeys = new Set();
 
 		for (let i = 0; i < keysToCheck.length; i += CHUNK_SIZE) {
@@ -300,10 +294,6 @@ const attService = {
 			const batch = keys.slice(i, i + BATCH_SIZE);
 			await r2Service.delete(c, batch);
 		}
-	},
-
-	async removeByAccountId(c, accountId) {
-		await this.removeAttByField(c, "account_id", [accountId]);
 	},
 
 	selectOneByKeys(c, keys, userId) {

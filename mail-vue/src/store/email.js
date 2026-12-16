@@ -5,8 +5,22 @@ import { emailDetail } from '@/request/email.js'
 import { allEmailDetail } from '@/request/all-email.js'
 
 const MAX_DETAIL_CACHE = 60
+// Budget retained string payloads, independent of the number of cached messages.
+const DETAIL_BYTE_BUDGET = 8 * 1024 * 1024
+const DETAIL_LIFETIME = 55 * 60 * 1000
 const pendingDetailRequests = new Map()
-const detailCacheOrder = []
+const detailCacheOrder = new Map()
+let detailBytes = 0
+
+function payloadBytes(item) {
+    let bytes = 0
+    for (const row of [item, ...(item.attList || [])]) {
+        for (const value of Object.values(row)) {
+            if (typeof value === 'string') bytes += value.length * 2
+        }
+    }
+    return bytes
+}
 
 export const useEmailStore = defineStore('email', {
     state: () => ({
@@ -82,31 +96,44 @@ export const useEmailStore = defineStore('email', {
             // 仅请求摘要列表（full=0），正文与附件改为按需单封加载，避免批量解析整页 HTML 触发 Worker 1102 资源超限
             return request(0)
         },
+        forgetDetail(id) {
+            const entry = detailCacheOrder.get(id)
+            if (entry) detailBytes -= entry.bytes
+            detailCacheOrder.delete(id)
+            delete this.detailMap[id]
+        },
+        cachedDetail(id) {
+            const entry = detailCacheOrder.get(id)
+            if (!entry) return null
+            // Don't keep serving expired image/attachment links from an older session.
+            if (entry.expires <= Date.now()) {
+                this.forgetDetail(id)
+                return null
+            }
+            detailCacheOrder.delete(id)
+            detailCacheOrder.set(id, entry)
+            return this.detailMap[id]
+        },
         cacheDetail(id, item) {
-            const idx = detailCacheOrder.indexOf(id)
-            if (idx > -1) {
-                detailCacheOrder.splice(idx, 1)
+            this.forgetDetail(id)
+            const bytes = payloadBytes(item)
+            if (bytes > DETAIL_BYTE_BUDGET) return
+            while (detailCacheOrder.size >= MAX_DETAIL_CACHE || detailBytes + bytes > DETAIL_BYTE_BUDGET) {
+                this.forgetDetail(detailCacheOrder.keys().next().value)
             }
-            detailCacheOrder.push(id)
+            detailCacheOrder.set(id, { bytes, expires: Date.now() + DETAIL_LIFETIME })
+            detailBytes += bytes
             this.detailMap[id] = item
-            while (detailCacheOrder.length > MAX_DETAIL_CACHE) {
-                const evictId = detailCacheOrder.shift()
-                if (evictId !== this.contentData.email?.emailId) {
-                    delete this.detailMap[evictId]
-                } else {
-                    detailCacheOrder.push(evictId)
-                    break
-                }
-            }
         },
         async loadDetail(emailId, isAllEmail = false) {
             const id = Number(emailId)
             if (!id) return null
-            if (this.detailMap[id]) {
+            const cached = this.cachedDetail(id)
+            if (cached) {
                 if (this.contentData.email?.emailId === id || !this.contentData.email) {
-                    this.contentData.email = this.detailMap[id]
+                    this.contentData.email = cached
                 }
-                return this.detailMap[id]
+                return cached
             }
 
             const reqKey = `${isAllEmail ? 'all' : 'user'}:${id}`
@@ -117,13 +144,15 @@ export const useEmailStore = defineStore('email', {
             this.detailLoading = true
             const req = (isAllEmail ? allEmailDetail(id) : emailDetail(id))
                 .then(detail => {
+                    if (pendingDetailRequests.get(reqKey) !== req) return null
                     if (detail?.emailId) {
                         this.applyFullList([detail])
-                        return this.detailMap[detail.emailId]
+                        return this.detailMap[detail.emailId] || detail
                     }
                     return null
                 })
                 .finally(() => {
+                    if (pendingDetailRequests.get(reqKey) !== req) return
                     pendingDetailRequests.delete(reqKey)
                     if (pendingDetailRequests.size === 0) {
                         this.detailLoading = false
@@ -160,9 +189,8 @@ export const useEmailStore = defineStore('email', {
         },
         toContentEmail(email) {
             const id = email?.emailId
-            if (id && this.detailMap[id]) {
-                return this.detailMap[id]
-            }
+            const cached = id && this.cachedDetail(id)
+            if (cached) return cached
             return {
                 ...email,
                 emailId: id || 0,
@@ -183,7 +211,8 @@ export const useEmailStore = defineStore('email', {
         },
         resetSession() {
             pendingDetailRequests.clear()
-            detailCacheOrder.length = 0
+            detailCacheOrder.clear()
+            detailBytes = 0
             this.detailMap = {}
             this.detailLoading = false
             this.deleteIds = 0

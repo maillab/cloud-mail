@@ -2,7 +2,7 @@ import http from '@/axios/index.js';
 
 export function emailList(accountId, allReceive, emailId, timeSort, size, type, full, searchParams = {}) {
     const {type: searchType, text, startDate, endDate} = searchParams
-    return http.get('/email/list', {params: {accountId, allReceive, emailId, timeSort, size, type, full, searchType, text, startDate, endDate}})
+    return http.get('/email/list', {params: {pageOnly: emailId && !full ? 1 : undefined, accountId, allReceive, emailId, timeSort, size, type, full, searchType, text, startDate, endDate}})
 }
 
 export function emailDetail(emailId) {
@@ -14,7 +14,7 @@ export function emailDelete(emailIds) {
 }
 
 export function emailLatest(emailId, accountId, allReceive) {
-    return http.get('/email/latest', {params: {emailId, accountId, allReceive, full: 0}, noMsg: true, timeout: 35 * 1000})
+    return http.get('/email/latest', {params: {emailId, accountId, allReceive, full: 0, catchUp: 1}, noMsg: true, timeout: 35 * 1000})
 }
 
 export function emailRead(emailIds) {
@@ -22,7 +22,7 @@ export function emailRead(emailIds) {
 }
 
 export function emailSend(form,progress) {
-    return http.post('/email/send', form,{
+    return http.post('/email/send', { ...form, briefResult: true },{
         onUploadProgress: (e) => {
             progress(e)
         },

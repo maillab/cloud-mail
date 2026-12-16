@@ -4,7 +4,6 @@ import emailService from './service/email-service';
 import settingService from './service/setting-service';
 import r2Service from './service/r2-service';
 import oauthService from './service/oauth-service';
-import analysisService from './service/analysis-service';
 import { handleWsUpgrade } from './websocket/connect';
 import { getWsUser } from './websocket/auth';
 import proxyService from './service/proxy-service';
@@ -117,7 +116,6 @@ export default {
 		await settingService.ensureReady(invocationCtx);
 		await emailService.completeReceiveAll(invocationCtx)
 		await emailService.autoClean(invocationCtx)
-		await analysisService.refreshEchartsCache(invocationCtx)
 		await oauthService.clearNoBindOathUser(invocationCtx)
 	},
 };
