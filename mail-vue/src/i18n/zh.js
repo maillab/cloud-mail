@@ -416,5 +416,6 @@ const zh = {
     importJsonSuccessMsg: '已从文件加载 {count} 个邮件组，请点击“保存配置”生效！',
     importJsonErrorMsg: 'JSON 文件格式错误，无法读取。',
     saveGroupSuccessMsg: '邮件组配置保存成功！',
+    groupSetting: '邮件组设置',
 }
 export default zh
