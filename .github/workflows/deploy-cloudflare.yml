@@ -1,4 +1,4 @@
-name: 🚀 Deploy cloud-mail to Cloudflare Workers
+name: Deploy XPass HQ to Cloudflare Workers
 
 on:
   workflow_dispatch:
@@ -9,24 +9,23 @@ on:
         default: false
         type: boolean
 
+# The workflow token can read the repository and nothing else.
+permissions:
+  contents: read
+
 jobs:
   Deploy-cloud-mail:
-    name: 🚀 Build and Deploy
+    name: Build and Deploy
     if: inputs.confirm_production == true
     runs-on: ubuntu-latest
     environment: production
 
     env:
+      # ---- Non-sensitive configuration: repository secrets or variables -------
       NAME: ${{ secrets.NAME || vars.NAME || 'cloud-mail' }}
       CUSTOM_DOMAIN: ${{ secrets.CUSTOM_DOMAIN || vars.CUSTOM_DOMAIN }}
       DOMAIN: ${{ secrets.DOMAIN || vars.DOMAIN }}
       ADMIN: ${{ secrets.ADMIN || vars.ADMIN }}
-      PASSWORD: ${{ secrets.PASSWORD || vars.PASSWORD }}
-      JWT_SECRET: ${{ secrets.JWT_SECRET || vars.JWT_SECRET }}
-      # Keep the old environment value only as a decrypt fallback while
-      # rotating JWT_SECRET. It is never used to sign new sessions.
-      JWT_SECRET_PREVIOUS: ${{ vars.JWT_SECRET }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || vars.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
       D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID || vars.D1_DATABASE_ID }}
       KV_NAMESPACE_ID: ${{ secrets.KV_NAMESPACE_ID || vars.KV_NAMESPACE_ID }}
@@ -35,86 +34,109 @@ jobs:
       AI_MODEL: ${{ secrets.AI_MODEL || vars.AI_MODEL || '@cf/meta/llama-3.1-8b-instruct-fast' }}
       ANALYSIS_CACHE: ${{ secrets.ANALYSIS_CACHE || vars.ANALYSIS_CACHE || false }}
 
+      # ---- Credentials: GitHub *secrets* only. -------------------------------------
+      # Repository "variables" are plain text: readable by anyone with repository
+      # access and printed unmasked in logs, so they are never used as a fallback
+      # for anything below.
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # These reach the Worker as encrypted secrets (see "Prepare Worker secrets"),
+      # never as plain-text [vars] in the generated Wrangler config.
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      JWT_SECRET_PREVIOUS: ${{ secrets.JWT_SECRET_PREVIOUS }}
+      ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+      ENCRYPTION_KEY_PREVIOUS: ${{ secrets.ENCRYPTION_KEY_PREVIOUS }}
+      PROXY_SIGNING_KEY: ${{ secrets.PROXY_SIGNING_KEY }}
+      INIT_SECRET: ${{ secrets.INIT_SECRET }}
+      RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
+      PASSWORD: ${{ secrets.PASSWORD }}
 
     outputs:
       worker_url: ${{ steps.deploy.outputs.worker_url }}
 
-
     steps:
-      - name: 🚚 Checkout repository
-        uses: actions/checkout@v4
+      # Third-party actions are pinned to a full commit SHA. A tag or branch can be
+      # moved by its owner; this job holds the production Cloudflare token.
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - name: ⚙ Set up pnpm
-        uses: pnpm/action-setup@v4.1.0
+      - name: Set up pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
         with:
           version: 11
 
-      - name: ⚙ Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
           cache: "pnpm"
           cache-dependency-path: "./mail-worker/pnpm-lock.yaml"
 
-      - name: 📦 Install dependencies
+      - name: Install dependencies
         run: pnpm install --frozen-lockfile
         working-directory: ./mail-worker
 
-      - name: 📡 Disable wrangler telemetry
+      - name: Disable wrangler telemetry
         working-directory: ./mail-worker
         run: pnpm wrangler telemetry disable
 
-      - name: 🛠️ Set up environment
+      - name: Set up environment
         working-directory: ./mail-worker
         run: |
-          
-          echo "🔐 Starting environment setup..."
-          
+          echo "Starting environment setup..."
+
           if [ -z "$JWT_SECRET" ] || grep -q '[?%#/\\]' <<< "$JWT_SECRET"; then
-            echo "❌ JWT_SECRET variable is empty or contains invalid characters (?, %, #, /, \\)."
+            echo "JWT_SECRET (a GitHub secret) is empty or contains invalid characters (?, %, #, /, \\)."
             exit 1
           fi
-          
+
+          if [ "${#JWT_SECRET}" -lt 32 ]; then
+            echo "JWT_SECRET must be at least 32 characters."
+            exit 1
+          fi
+
           if ! jq -e 'type == "array"' <<< "$DOMAIN" ; then
-            echo "❌ DOMAIN variable must be a JSON array (e.g., [\"example.com\"])."
+            echo "DOMAIN variable must be a JSON array (e.g., [\"example.com\"])."
             exit 1
           fi
-          
+
           if [ -z "$ADMIN" ]; then
-            echo "❌ ADMIN variable cannot be empty."
+            echo "ADMIN variable cannot be empty."
             exit 1
           fi
-          
+
           if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "❌ CLOUDFLARE_ACCOUNT_ID variable cannot be empty."
+            echo "CLOUDFLARE_ACCOUNT_ID variable cannot be empty."
             exit 1
           fi
-          
+
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "❌ CLOUDFLARE_API_TOKEN variable cannot be empty."
+            echo "CLOUDFLARE_API_TOKEN must be configured as a GitHub secret."
             exit 1
           fi
-          
+
           if [ -z "$CUSTOM_DOMAIN" ]; then
             echo "::warning:: CUSTOM_DOMAIN variable is not set."
           fi
-          
+
           CONFIG_FILE="wrangler-action.toml"
-          
+
           if [ -z "$R2_BUCKET_NAME" ]; then
             sed -i '/\[\[r2_buckets\]\]/,/^$/d' "$CONFIG_FILE"
           fi
-          
+
           if [ -z "$PROJECT_LINK" ]; then
             sed -i '/^project_link = /d' "$CONFIG_FILE"
           fi
-          
+
           if [ -z "$CUSTOM_DOMAIN" ]; then
             sed -i '/\[\[routes\]\]/,/^$/d' "$CONFIG_FILE"
           fi
-          
-          # Use literal replacement instead of sed interpolation. Secret values
-          # may contain sed delimiters or replacement metacharacters.
+
+          # Literal replacement (not sed) so values with delimiters are safe.
+          # Only non-sensitive values are written into this file: credentials
+          # travel as encrypted Worker secrets instead.
           python3 - <<'PY'
           from pathlib import Path
           import os
@@ -126,16 +148,10 @@ jobs:
               "CUSTOM_DOMAIN": os.environ.get("CUSTOM_DOMAIN", ""),
               "DOMAIN": os.environ.get("DOMAIN", ""),
               "ADMIN": os.environ.get("ADMIN", ""),
-              "PASSWORD": os.environ.get("PASSWORD", ""),
-              "JWT_SECRET": os.environ.get("JWT_SECRET", ""),
-              "JWT_SECRET_PREVIOUS": os.environ.get("JWT_SECRET_PREVIOUS", ""),
               "R2_BUCKET_NAME": os.environ.get("R2_BUCKET_NAME", ""),
               "PROJECT_LINK": os.environ.get("PROJECT_LINK", ""),
               "ANALYSIS_CACHE": os.environ.get("ANALYSIS_CACHE", ""),
               "AI_MODEL": os.environ.get("AI_MODEL", ""),
-              "LINUXDO_CLIENT_ID": os.environ.get("LINUXDO_CLIENT_ID", ""),
-              "LINUXDO_CLIENT_SECRET": os.environ.get("LINUXDO_CLIENT_SECRET", ""),
-              "LINUXDO_CALLBACK_URL": os.environ.get("LINUXDO_CALLBACK_URL", ""),
           }
           # DOMAIN is a TOML array, so replace the quoted placeholder with the
           # raw JSON array rather than leaving nested quotes in the config.
@@ -146,15 +162,14 @@ jobs:
               content = content.replace("${" + key + "}", value)
           config.write_text(content)
           PY
-          
-          echo "✅ Environment setup completed."
 
-      - name: ⚡ Set up KV database
+          echo "Environment setup completed."
+
+      - name: Set up KV database
         working-directory: ./mail-worker
         run: |
-          CONFIG_FILE="wrangler-action.toml"
           if [ -z "$KV_NAMESPACE_ID" ]; then
-            echo "❌ KV_NAMESPACE_ID must identify an existing, human-verified namespace."
+            echo "KV_NAMESPACE_ID must identify an existing, human-verified namespace."
             exit 1
           fi
           python3 - <<'PY'
@@ -166,14 +181,13 @@ jobs:
           content = content.replace("${KV_NAMESPACE_ID}", os.environ["KV_NAMESPACE_ID"])
           config.write_text(content)
           PY
-          echo "✅ Using the pre-verified KV namespace."
+          echo "Using the pre-verified KV namespace."
 
-      - name: 🐬 Set up D1 database
+      - name: Set up D1 database
         working-directory: ./mail-worker
         run: |
-          CONFIG_FILE="wrangler-action.toml"
           if [ -z "$D1_DATABASE_ID" ]; then
-            echo "❌ D1_DATABASE_ID must identify an existing, human-verified database."
+            echo "D1_DATABASE_ID must identify an existing, human-verified database."
             exit 1
           fi
           python3 - <<'PY'
@@ -185,36 +199,62 @@ jobs:
           content = content.replace("${D1_DATABASE_ID}", os.environ["D1_DATABASE_ID"])
           config.write_text(content)
           PY
-          echo "✅ Using the pre-verified D1 database."
+          echo "Using the pre-verified D1 database."
 
-      - name: 🚀 Start deployment
+      # Credentials are uploaded WITH the deployment as encrypted Worker secrets
+      # (wrangler deploy --secrets-file). They never appear in a config file, in
+      # the Cloudflare dashboard's plain-text variables, or in this job's logs.
+      # Values that are not configured are simply left out, so a Worker secret
+      # that already exists is never deleted by a deploy.
+      - name: Prepare Worker secrets
+        working-directory: ./mail-worker
+        run: |
+          umask 077
+          node -e '
+            const names = {
+              jwt_secret: "JWT_SECRET",
+              jwt_secret_previous: "JWT_SECRET_PREVIOUS",
+              encryption_key: "ENCRYPTION_KEY",
+              encryption_key_previous: "ENCRYPTION_KEY_PREVIOUS",
+              proxy_signing_key: "PROXY_SIGNING_KEY",
+              init_secret: "INIT_SECRET",
+              resend_webhook_secret: "RESEND_WEBHOOK_SECRET",
+              password: "PASSWORD",
+            };
+            const out = {};
+            for (const [key, env] of Object.entries(names)) {
+              if (process.env[env]) out[key] = process.env[env];
+            }
+            require("fs").writeFileSync(".worker-secrets.json", JSON.stringify(out), { mode: 0o600 });
+            console.log("Worker secrets prepared:", Object.keys(out).join(", "));
+          '
+
+      - name: Start deployment
         id: deploy
         working-directory: ./mail-worker
         run: |
-          echo "🚀 Starting deployment..."
-          pnpm wrangler deploy -c wrangler-action.toml 2>&1 \
+          echo "Starting deployment..."
+          pnpm wrangler deploy -c wrangler-action.toml --secrets-file .worker-secrets.json 2>&1 \
             | tee deploy.log \
             | grep -v "https://.*\.workers\.dev" \
             | sed -E 's/env\.domain .*/env.domain (***)/' \
             || true
-          
+
           DEPLOY_EXIT_CODE=${PIPESTATUS[0]}
           if [ $DEPLOY_EXIT_CODE -ne 0 ]; then
             exit 1
           fi
-          
+
           WORKER_URL=$(grep -o "https://.*\.workers\.dev" deploy.log || echo "")
-          
+
           if [ -n "$WORKER_URL" ]; then
             echo "::add-mask::$WORKER_URL"
           fi
-          
-          echo "worker_url=$WORKER_URL" >> $GITHUB_OUTPUT
-          echo "✅ Setup completed."
 
-      - name: 🗑️ 删除运行记录 / Delete workflow runs
-        uses: GitRML/delete-workflow-runs@main
-        continue-on-error: true
-        with:
-          retain_days: '1'
-          keep_minimum_runs: '0'
+          echo "worker_url=$WORKER_URL" >> $GITHUB_OUTPUT
+          echo "Setup completed."
+
+      - name: Remove generated secret material
+        if: always()
+        working-directory: ./mail-worker
+        run: rm -f .worker-secrets.json deploy.log wrangler-action.toml

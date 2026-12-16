@@ -1,12 +1,19 @@
 ﻿import settingService from '../service/setting-service';
+import { constantTimeEqual, MIN_DEDICATED_SECRET_LENGTH } from '../utils/secret-keys';
 import emailUtils from '../utils/email-utils';
 import {emailConst} from "../const/entity-const";
 
 const dbInit = {
 	async init(c) {
-		const secret = c.req.param('secret');
-		if (!secret || secret !== c.env.jwt_secret) {
-			return c.text('âŒ JWT secret mismatch');
+		const configured = c.env.init_secret;
+		// Disabled unless a dedicated, sufficiently long secret is configured.
+		// jwt_secret is deliberately NOT accepted here.
+		if (!configured || String(configured).length < MIN_DEDICATED_SECRET_LENGTH) {
+			return c.text('Initialisation is disabled.', 404);
+		}
+		const presented = c.req.header('x-init-token');
+		if (!presented || !constantTimeEqual(presented, configured)) {
+			return c.text('Unauthorized.', 401);
 		}
 		await this.migrate(c);
 		return c.text('success');

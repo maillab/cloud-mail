@@ -1,3 +1,5 @@
+import constant from '../const/constant';
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -44,6 +46,12 @@ const jwtUtils = {
 		const signatureStr = base64url(signature);
 
 		return `${data}.${signatureStr}`;
+	},
+
+	// Session tokens expire when the KV session record does. Without an `exp`
+	// claim a token stayed cryptographically valid forever.
+	async generateSessionToken(c, payload) {
+		return this.generateToken(c, payload, constant.TOKEN_EXPIRE);
 	},
 
 	async verifyToken(c, token) {

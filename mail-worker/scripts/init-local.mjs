@@ -24,12 +24,12 @@ try {
 	throw error;
 }
 
-const secret = vars.match(/^jwt_secret\s*=\s*(.*?)\s*$/m)?.[1]?.replace(/^["']|["']$/g, '');
+const secret = vars.match(/^init_secret\s*=\s*(.*?)\s*$/m)?.[1]?.replace(/^["']|["']$/g, '');
 if (!secret) {
-	throw new Error('mail-worker/.dev.vars must contain a jwt_secret. Run setup:local to generate one.');
+	throw new Error('mail-worker/.dev.vars must contain an init_secret. Run setup:local to generate one.');
 }
 
-const initResponse = await fetch(`${apiUrl}/init/${encodeURIComponent(secret)}`);
+const initResponse = await fetch(`${apiUrl}/init`, { method: 'POST', headers: { 'x-init-token': secret } });
 const initText = await initResponse.text();
 if (!initResponse.ok || initText.trim() !== 'success') {
 	throw new Error(`Local database initialization failed (${initResponse.status}): ${initText}`);

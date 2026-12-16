@@ -27,3 +27,6 @@ mail-vue/dist
 mail-worker/.dev.vars
 .venv
 git-tools.js
+
+# Generated during deployment; holds Worker secrets
+.worker-secrets.json

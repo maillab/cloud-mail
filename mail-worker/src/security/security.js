@@ -1,5 +1,6 @@
 import BizError from '../error/biz-error';
 import constant from '../const/constant';
+import { userConst } from '../const/entity-const';
 import jwtUtils from '../utils/jwt-utils';
 import KvConst from '../const/kv-const';
 import dayjs from 'dayjs';
@@ -84,6 +85,10 @@ const requirePerms = [
 	'/user/list',
 	'/user/restore',
 	'/user/resetSendCount',
+	// Administrative actions on another member. These were previously missing
+	// from this list, which left them open to any signed-in member.
+	'/user/resetPassword',
+	'/user/resetMfa',
 	'/user/add',
 	'/user/deleteAccount',
 	'/user/allAccount',
@@ -273,6 +278,17 @@ app.use('*', async (c, next) => {
 		throw new BizError(t('authExpired'), 401);
 	}
 
+	// Tokens issued before expiry was introduced carry no `exp`. They are honoured
+	// for exactly the lifetime the session store always gave them (30 days from
+	// issue), so nobody is signed out today, but none lives forever.
+	if (!result.exp) {
+		const issuedAt = Number(result.iat);
+		const age = Math.floor(Date.now() / 1000) - issuedAt;
+		if (!Number.isFinite(issuedAt) || age > constant.TOKEN_EXPIRE) {
+			throw new BizError(t('authExpired'), 401);
+		}
+	}
+
 	const { userId, token } = result;
 	const authInfoRaw = await c.env.kv.get(KvConst.AUTH_INFO + userId);
 	let authInfo = authInfoRaw ? JSON.parse(authInfoRaw) : null;
@@ -292,7 +308,7 @@ app.use('*', async (c, next) => {
 		}
 
 		const liveUser = await userService.selectById(c, userId);
-		if (!liveUser || liveUser.isDel) {
+		if (!liveUser || liveUser.isDel || liveUser.status === userConst.status.BAN) {
 			throw new BizError(t('authExpired'), 401);
 		}
 

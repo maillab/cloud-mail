@@ -23,6 +23,7 @@ import oauthService from "./oauth-service";
 import settingService from './setting-service';
 import starService from './star-service';
 import signatureService from './signature-service';
+import { revokeUserSessions } from '../utils/session-revocation';
 import userContext from '../security/user-context';
 
 const userService = {
@@ -155,6 +156,9 @@ const userService = {
 		}
 
 		const sessionToken = await userContext.getToken(c);
+		// Every other device is signed out durably (D1 as well as the KV cache),
+		// so a stolen token cannot outlive the password change.
+		await revokeUserSessions(c, userId, { exceptTokenId: sessionToken, reason: 'password_changed' });
 		const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
 		if (!authInfo) {
 			return;
@@ -430,6 +434,7 @@ const userService = {
 
 		const { password, userId } = params;
 		await this.resetPassword(c, { password }, userId);
+		await revokeUserSessions(c, userId, { reason: 'password_set_by_admin' });
 		await c.env.kv.delete(KvConst.AUTH_INFO + userId);
 	},
 
@@ -444,6 +449,7 @@ const userService = {
 			.run();
 
 		if (status === userConst.status.BAN) {
+			await revokeUserSessions(c, userId, { reason: 'account_suspended' });
 			await c.env.kv.delete(KvConst.AUTH_INFO + userId);
 		}
 	},

@@ -1,5 +1,6 @@
 import { parseHTML } from 'linkedom';
 import settingService from './setting-service';
+import { proxyKeys } from '../utils/secret-keys';
 
 // 可能带远程图地址的属性；data-* 覆盖懒加载写法。
 const ATTRS = ['src', 'poster', 'background', 'data-src', 'data-original', 'data-lazy-src'];
@@ -69,8 +70,12 @@ const proxyService = {
 		}
 		try {
 
-			const key = await this.signingKey(env);
-			const valid = await crypto.subtle.verify('HMAC', key, signature, this.signatureInput(rawUrl, exp));
+			// Links minted before a dedicated key was configured stay valid until they expire.
+			let valid = false;
+			for (let index = 0; index < proxyKeys(env).length && !valid; index++) {
+				const key = await this.signingKey(env, index);
+				valid = await crypto.subtle.verify('HMAC', key, signature, this.signatureInput(rawUrl, exp));
+			}
 			if (!valid) {
 				return new Response(null, { status: 403 });
 			}
@@ -165,12 +170,15 @@ const proxyService = {
 		return Uint8Array.from(atob(base64), ch => ch.charCodeAt(0));
 	},
 
-	async signingKey(env) {
-		if (!env.jwt_secret) {
-			throw new Error('Missing jwt_secret for image proxy');
+	// Signs with the dedicated `proxy_signing_key` when configured, otherwise with
+	// the legacy jwt_secret derivation (unchanged, so existing links stay valid).
+	async signingKey(env, index = 0) {
+		const secrets = proxyKeys(env);
+		if (!secrets[index]) {
+			throw new Error('Missing proxy signing secret for image proxy');
 		}
 		const algorithm = { name: 'HMAC', hash: 'SHA-256' };
-		const root = await crypto.subtle.importKey('raw', encoder.encode(env.jwt_secret), algorithm, false, ['sign']);
+		const root = await crypto.subtle.importKey('raw', encoder.encode(secrets[index]), algorithm, false, ['sign']);
 		// 从现有部署密钥派生图片代理专用密钥。
 		const key = await crypto.subtle.sign('HMAC', root, encoder.encode('cloud-mail/image-proxy/v1'));
 		return crypto.subtle.importKey('raw', key, algorithm, false, ['sign', 'verify']);

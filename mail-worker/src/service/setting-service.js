@@ -10,6 +10,7 @@ import {t} from '../i18n/i18n'
 import verifyRecordService from './verify-record-service';
 import userContext from '../security/user-context';
 import domainUtils from '../utils/domain-uitls';
+import { applySecretWrites, maskSettingSecrets } from '../utils/setting-secrets';
 
 const settingService = {
 
@@ -93,20 +94,15 @@ async query(c) {
 
 	async get(c) {
 
-		const [settingRow, recordList] = await Promise.all([
+		const [stored, recordList] = await Promise.all([
 			await this.query(c),
 			verifyRecordService.selectListByIP(c)
 		]);
 
-		settingRow.secretKey = settingRow.secretKey ? `${settingRow.secretKey.slice(0, 6)}******` : null;
+		// Browser-bound copy: credentials are write-only (see setting-secrets.js).
+		// The cached row used by the rest of the Worker is left untouched.
+		const settingRow = maskSettingSecrets(stored);
 
-		Object.keys(settingRow.resendTokens).forEach(key => {
-			settingRow.resendTokens[key] = `${settingRow.resendTokens[key].slice(0, 12)}******`;
-		});
-
-		settingRow.s3AccessKey = settingRow.s3AccessKey ? `${settingRow.s3AccessKey.slice(0, 12)}******` : null;
-		settingRow.s3SecretKey = settingRow.s3SecretKey ? `${settingRow.s3SecretKey.slice(0, 12)}******` : null;
-		settingRow.tgBotToken = settingRow.tgBotToken ? `${settingRow.tgBotToken.slice(0, 20)}******` : null;
 		settingRow.hasR2 = !!c.env.r2
 		settingRow.hasCfEmail = !!c.env.email
 
@@ -137,6 +133,9 @@ async query(c) {
 
 	async set(c, params) {
 		const settingData = await this.query(c);
+		// Blank or placeholder credentials mean "unchanged" so re-saving a form
+		// that was never shown the real values cannot wipe them.
+		params = applySecretWrites(params, settingData);
 		let resendTokens = { ...settingData.resendTokens, ...params.resendTokens };
 		Object.keys(resendTokens).forEach(domain => {
 			if (!resendTokens[domain]) delete resendTokens[domain];

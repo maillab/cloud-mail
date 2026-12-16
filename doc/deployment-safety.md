@@ -51,7 +51,7 @@ Record only resource names, non-sensitive identifiers as permitted by company po
 Database migrations are separate from application deployment.
 
 - The normal deployment workflow does not execute D1 SQL.
-- The normal deployment workflow does not call `/api/init/<secret>`.
+- The normal deployment workflow does not call `POST /api/init` (see `doc/security-rotation-runbook.md`; the old `GET /api/init/<secret>` was removed).
 - The existing initialization and versioned schema code must not be used as an automatic deployment hook.
 - Every migration requires its own reviewed change, a written impact assessment, and an identified rollback or restore procedure.
 - A migration owner must inspect the current production schema before execution.

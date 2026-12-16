@@ -167,7 +167,20 @@ app.get('/security/login-history', async (c) => {
 // Administrative actions on another member
 // ---------------------------------------------------------------------------
 
+// Defence in depth: the route gate in security/security.js already requires the
+// matching permission, but a handler that changes another member's credentials
+// must never rely on that alone.
+async function requireMemberSecurityPermission(c, permission) {
+	const actorId = userContext.getUserId(c);
+	const resolved = c.get('permissionKeys');
+	const keys = resolved?.userId === actorId ? resolved.keys : await permService.userPermKeys(c, actorId);
+	if (!keys.includes(permission) && !keys.includes('*')) {
+		throw new BizError(t('unauthorized'), 403);
+	}
+}
+
 app.post('/user/resetMfa', async (c) => {
+	await requireMemberSecurityPermission(c, 'user:reset-mfa');
 	const { userId, reason, forcePasswordChange, stepUpCode } = await c.req.json();
 	if (!userId) {
 		throw new BizError('A member is required.');
@@ -203,6 +216,7 @@ app.post('/user/resetMfa', async (c) => {
 });
 
 app.post('/user/resetPassword', async (c) => {
+	await requireMemberSecurityPermission(c, 'user:reset-password');
 	const { userId, password } = await c.req.json();
 	if (!userId) {
 		throw new BizError('A member is required.');

@@ -160,7 +160,7 @@
               </span>
               <span class="si-msg-time">{{ timeAgo(msg.create_time) }}</span>
             </div>
-            <div class="si-msg-body" v-html="renderBody(msg)" />
+            <div class="si-msg-body" v-html="sharedMessageHtml(msg)" />
           </article>
         </div>
 
@@ -264,6 +264,7 @@ import {
   sharedMailboxTags,
 } from '@/request/shared-mailbox.js'
 import { emailSend } from '@/request/email.js'
+import { sharedMessageHtml } from '@/utils/shared-message-body.js'
 
 defineOptions({ name: 'mail-shared-inbox' })
 
@@ -418,13 +419,6 @@ function senderLabel(row) {
 function snippet(row) {
   const text = String(row.snippet || row.text || '').replace(/\s+/g, ' ').trim()
   return text.length > 90 ? `${text.slice(0, 90)}…` : text
-}
-
-function renderBody(msg) {
-  const html = msg.content || msg.html || ''
-  if (html) return html
-  const text = String(msg.text || '').replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))
-  return `<p>${text.replace(/\n/g, '<br>')}</p>`
 }
 
 function timeAgo(value) {

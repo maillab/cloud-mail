@@ -9,6 +9,7 @@ import constant from '../const/constant';
 import { userConst } from '../const/entity-const';
 import reqUtils from '../utils/req-utils';
 import userService from './user-service';
+import { encryptionKeys } from '../utils/secret-keys';
 import {
 	buildOtpAuthUri,
 	formatSecretForManualEntry,
@@ -40,14 +41,14 @@ const securityService = {
 	// ---------------------------------------------------------------------
 
 	secretKey(c) {
-		return c.env.jwt_secret;
+		return this.secretKeys(c)[0];
 	},
 
-	// Keep the previous deployment key available during a deliberate JWT key
-	// rotation. Authenticator seeds already encrypted in D1 must remain
-	// readable while sessions and newly enrolled secrets use the current key.
+	// The dedicated `encryption_key` (when configured) is used for every new
+	// write. The legacy jwt_secret values stay readable, so introducing the
+	// dedicated key (or rotating jwt_secret) never orphans a stored authenticator.
 	secretKeys(c) {
-		return [...new Set([c.env.jwt_secret, c.env.jwt_secret_previous].filter(Boolean))];
+		return encryptionKeys(c.env);
 	},
 
 	async encrypt(c, plaintext) {
@@ -55,17 +56,24 @@ const securityService = {
 	},
 
 	async decrypt(c, payload) {
-		if (!payload) return null;
-		for (const key of this.secretKeys(c)) {
+		return (await this.decryptWithKeyIndex(c, payload)).value;
+	},
+
+	// Same as decrypt, but also reports which key opened the value so callers
+	// can move it onto the current key (index 0).
+	async decryptWithKeyIndex(c, payload) {
+		if (!payload) return { value: null, keyIndex: -1 };
+		const keys = this.secretKeys(c);
+		for (let keyIndex = 0; keyIndex < keys.length; keyIndex++) {
 			try {
-				return await decryptSecret(payload, key);
+				return { value: await decryptSecret(payload, keys[keyIndex]), keyIndex };
 			} catch {
 				// Try the previous key during rotation before declaring the
 				// authenticator unreadable.
 			}
 		}
 		console.error('Failed to decrypt stored secret');
-		return null;
+		return { value: null, keyIndex: -1 };
 	},
 
 	// ---------------------------------------------------------------------
@@ -122,7 +130,25 @@ const securityService = {
 		const row = await orm(c).select({ mfaSecretEnc: user.mfaSecretEnc }).from(user)
 			.where(eq(user.userId, userId)).get();
 		if (!row?.mfaSecretEnc) return null;
-		return this.decrypt(c, row.mfaSecretEnc);
+		const { value, keyIndex } = await this.decryptWithKeyIndex(c, row.mfaSecretEnc);
+		if (value && keyIndex > 0) {
+			await this.reencryptMfaSecret(c, userId, row.mfaSecretEnc, value);
+		}
+		return value;
+	},
+
+	// Move an authenticator seed encrypted under an older key onto the current
+	// one. Compare-and-set on the old ciphertext, so a concurrent enrolment or
+	// reset is never overwritten. Failure is harmless: the old value still decrypts.
+	async reencryptMfaSecret(c, userId, oldCiphertext, plaintext) {
+		try {
+			const fresh = await this.encrypt(c, plaintext);
+			await c.env.db.prepare(
+				`UPDATE user SET mfa_secret_enc = ? WHERE user_id = ? AND mfa_secret_enc = ?`
+			).bind(fresh, userId, oldCiphertext).run();
+		} catch (error) {
+			console.error('Could not re-encrypt authenticator secret', error);
+		}
 	},
 
 	async hasMfa(c, userId) {

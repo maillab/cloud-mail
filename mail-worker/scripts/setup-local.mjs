@@ -26,16 +26,19 @@ const variableLines = contents
 	.split(/\r?\n/)
 	.map(line => line.trim())
 	.filter(line => line && !line.startsWith('#'));
-if (variableLines.some(line => !/^jwt_secret\s*=/.test(line))) {
-	throw new Error('Only the generated local jwt_secret is allowed in .dev.vars; remove additional values before starting.');
+const generated = ['jwt_secret', 'init_secret'];
+const has = (name, line) => new RegExp(`^${name}\\s*=`).test(line);
+if (variableLines.some(line => !generated.some(name => has(name, line)))) {
+	throw new Error('Only the generated local secrets (jwt_secret, init_secret) are allowed in .dev.vars; remove additional values before starting.');
 }
 
-if (variableLines.some(line => /^jwt_secret\s*=/.test(line))) {
-	console.log('Local Worker secret is already configured in mail-worker/.dev.vars.');
+const missing = generated.filter(name => !variableLines.some(line => has(name, line)));
+if (!missing.length) {
+	console.log('Local Worker secrets are already configured in mail-worker/.dev.vars.');
 	process.exit(0);
 }
 
-const line = `jwt_secret=${randomBytes(32).toString('hex')}`;
+const line = missing.map(name => `${name}=${randomBytes(32).toString('hex')}`).join('\n');
 const updated = contents ? `${contents.trimEnd()}\n${line}\n` : `${marker}\n${line}\n`;
 await writeFile(varsPath, updated, { mode: 0o600 });
 console.log('Generated a private local Worker secret in ignored mail-worker/.dev.vars.');

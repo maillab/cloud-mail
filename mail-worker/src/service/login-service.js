@@ -20,6 +20,7 @@ import { toUtc } from '../utils/date-uitil';
 import { t } from '../i18n/i18n.js';
 import verifyRecordService from './verify-record-service';
 import securityService from './security-service';
+import { revokeSessionToken } from '../utils/session-revocation';
 import preAuthService from '../security/preauth';
 import totpUtils from '../utils/totp-utils';
 
@@ -364,7 +365,7 @@ const loginService = {
 		const scope = needsOnboarding ? 'onboarding' : 'full';
 
 		const uuid = uuidv4();
-		const jwt = await JwtUtils.generateToken(c,{ userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
+		const jwt = await JwtUtils.generateSessionToken(c, { userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
 
 		let authInfoRaw = await c.env.kv.get(KvConst.AUTH_INFO + userRow.userId);
 		let authInfo = authInfoRaw ? JSON.parse(authInfoRaw) : null;
@@ -571,7 +572,7 @@ const loginService = {
 		// MFA verification reaches this shared issuer, so omitting it here made a
 		// correct authenticator sign-in look immediately expired on its first API
 		// request (most visible on mobile after the redirect to the workspace).
-		const jwt = await JwtUtils.generateToken(c, { userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
+		const jwt = await JwtUtils.generateSessionToken(c, { userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
 
 		let authInfoRaw = await c.env.kv.get(KvConst.AUTH_INFO + userRow.userId);
 		let authInfo = authInfoRaw ? JSON.parse(authInfoRaw) : null;
@@ -620,6 +621,8 @@ const loginService = {
 
 	async logout(c, userId) {
 		const token = await userContext.getToken(c);
+		// End the session durably first; the KV list below is only a cache.
+		await revokeSessionToken(c, userId, token, 'logout');
 		const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
 		if (!authInfo) {
 			return;
