@@ -31,7 +31,7 @@
           v-if="showNooneShortcut"
           type="button"
           class="noone-shortcut-card glass-card"
-          :class="{ 'item-choose': emailStore.inboxTab === 'noone' }"
+          :class="{ 'item-choose': nooneSelected }"
           @click="selectNoone"
         >
           <span class="noone-shortcut-icon">
@@ -54,16 +54,13 @@
         <div
           class="account-card glass-card"
           :class="{ 'item-choose': isAccountSelected(item) }"
+          :style="mailboxColors(item.accountId)"
           v-for="(item, index) in accounts"
           :key="item.accountId"
           @click="changeAccount(item)"
         >
           <div class="card-main">
-            <div
-              class="account-avatar"
-              :class="{ active: isAccountSelected(item) }"
-              :style="isAccountSelected(item) ? null : avatarStyle(item.email)"
-            >
+            <div class="account-avatar">
               {{ (item.email?.[0] || '@').toUpperCase() }}
             </div>
             <div class="account-meta">
@@ -249,6 +246,7 @@ import {hasPerm} from "@/perm/perm.js"
 import {useI18n} from "vue-i18n";
 import {useRoute, useRouter} from "vue-router";
 import {AccountAllReceiveEnum} from "@/enums/account-enum.js";
+import { nooneColors, useMailboxColors } from './colors.js'
 
 const {t} = useI18n();
 const route = useRoute();
@@ -264,33 +262,6 @@ const showNooneShortcut = computed(() => {
   return route.meta.name === 'email' || (route.meta.name === 'content' && route.params.mailbox === 'inbox')
 })
 
-const AVATAR_TONES_LIGHT = [
-  { bg: 'rgba(37, 99, 235, 0.13)', fg: '#2563EB' },
-  { bg: 'rgba(14, 165, 233, 0.14)', fg: '#0284C7' },
-  { bg: 'rgba(16, 185, 129, 0.13)', fg: '#059669' },
-  { bg: 'rgba(139, 92, 246, 0.13)', fg: '#7C3AED' },
-  { bg: 'rgba(236, 72, 153, 0.13)', fg: '#DB2777' },
-]
-
-const AVATAR_TONES_DARK = [
-  { bg: 'rgba(59, 130, 246, 0.26)', fg: '#93C5FD' },
-  { bg: 'rgba(14, 165, 233, 0.26)', fg: '#7DD3FC' },
-  { bg: 'rgba(16, 185, 129, 0.26)', fg: '#6EE7B7' },
-  { bg: 'rgba(139, 92, 246, 0.26)', fg: '#D8B4FE' },
-  { bg: 'rgba(236, 72, 153, 0.26)', fg: '#F9A8D4' },
-]
-
-function avatarStyle(seed) {
-  const str = String(seed || 'M')
-  let hash = 0
-  for (let i = 0; i < str.length; i++) {
-    hash = (hash * 31 + str.charCodeAt(i)) >>> 0
-  }
-  const tones = uiStore.dark ? AVATAR_TONES_DARK : AVATAR_TONES_LIGHT
-  const tone = tones[hash % tones.length]
-  return { backgroundColor: tone.bg, color: tone.fg }
-}
-
 function splitEmail(email) {
   const raw = String(email || '')
   const at = raw.indexOf('@')
@@ -298,13 +269,18 @@ function splitEmail(email) {
   return { local: raw.slice(0, at), domain: raw.slice(at) }
 }
 
+const nooneSelected = computed(() => showNooneShortcut.value && emailStore.inboxTab === 'noone')
+
 function isAccountSelected(item) {
-  return accountStore.currentAccountId === item.accountId && !(showNooneShortcut.value && emailStore.inboxTab === 'noone')
+  return accountStore.currentAccountId === item.accountId && !nooneSelected.value
 }
 const showAdd = ref(false)
 const addLoading = ref(false);
 const domainList = computed(() => settingStore.domainList)
 const accounts = reactive([])
+const mailboxColors = useMailboxColors(accounts, userStore.user.account?.accountId)
+const activeColors = computed(() => nooneSelected.value ? nooneColors : mailboxColors(accountStore.currentAccountId))
+defineExpose({ activeColors })
 const noLoading = ref(false)
 const loading = ref(false)
 const followLoading = ref(false);
@@ -642,6 +618,9 @@ function submit() {
 }
 
 .head-opt {
+  --accent-ink: var(--mailbox-ink);
+  --brand-primary-soft: var(--mailbox-soft);
+  --brand-primary: var(--mailbox-base);
   height: 48px;
   background: var(--glass-strip);
   padding: 0 14px 0 16px;
@@ -884,6 +863,19 @@ function submit() {
 }
 
 .account-card {
+  --card-start: var(--mailbox-from);
+  --card-end: var(--mailbox-to);
+  --card-ink: color-mix(in srgb, var(--mailbox-to) 82%, #121436);
+  --card-muted: color-mix(in srgb, var(--mailbox-from) 15%, #ffffffce);
+  --card-rim: color-mix(in srgb, var(--mailbox-from) 80%, white);
+  --card-rim-end: color-mix(in srgb, var(--mailbox-to) 60%, white);
+  --card-pale: color-mix(in srgb, var(--mailbox-from) 18%, white);
+  --card-soft: color-mix(in srgb, var(--mailbox-from) 8%, white);
+  --card-haze: color-mix(in srgb, var(--mailbox-to) 20%, white);
+  --card-glow: color-mix(in srgb, var(--mailbox-from) 27%, transparent);
+  --card-shine: inset 0 1px 0 #ffffffcc;
+  --card-lift: 0 4px 13px -4px var(--card-glow);
+
   position: relative;
   padding: 15px 14px 13px;
   cursor: pointer;
@@ -898,15 +890,15 @@ function submit() {
     bottom: 15px;
     width: 3px;
     border-radius: 0 99px 99px 0;
-    background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+    background: linear-gradient(180deg, var(--card-start), var(--card-end));
     opacity: 0;
     transform: scaleY(0.5);
     transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   &:hover {
-    border-color: var(--border-strong);
-    box-shadow: var(--card-shadow-hover);
+    border-color: color-mix(in srgb, var(--mailbox-from) 47%, var(--glass-edge));
+    box-shadow: var(--glass-card-shadow), var(--card-lift);
     transform: translateY(-1px);
 
     .corner-more-btn {
@@ -919,9 +911,20 @@ function submit() {
   }
 
   &.item-choose {
-    background: linear-gradient(125deg, #f8feffed, #e5f4fff5 55%, #f5fcffcb);
-    border-color: #4d88fbb3;
-    box-shadow: 0 4px 14px -4px rgba(37, 99, 235, 0.16), var(--glass-card-shadow);
+    border-color: transparent;
+    background:
+      linear-gradient(118deg, var(--card-pale), var(--card-soft) 48%, var(--card-haze)) padding-box,
+      linear-gradient(118deg, var(--card-rim), color-mix(in srgb, var(--card-rim) 46%, var(--card-soft)) 49%, var(--card-rim-end)) border-box;
+    box-shadow: var(--card-shine), var(--card-lift);
+
+    .card-footer {
+      border-top-color: color-mix(in srgb, var(--mailbox-from) 19%, transparent);
+    }
+
+    .scope-pill:not(.enabled):not(:hover), .copy-pill-btn:not(.copied):not(:hover) {
+      background: var(--glass-tool);
+      border-color: transparent;
+    }
 
     &::before {
       opacity: 1;
@@ -950,20 +953,44 @@ function submit() {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: var(--surface-muted);
-  color: var(--text-secondary);
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(138deg, var(--card-muted), color-mix(in srgb, var(--mailbox-to) 14%, var(--card-muted)));
+  color: var(--card-ink);
+  box-shadow: inset 0 1px 1px #ffffff38;
   font-size: 15.5px;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  transition: color 0.18s ease, box-shadow 0.18s ease;
 
-  &.active {
-    background: var(--accent-fill);
-    color: #ffffff;
-    box-shadow: var(--accent-shadow);
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background:
+      radial-gradient(90% 80% at 18% -8%, #ffffff56, transparent 85%),
+      linear-gradient(135deg, var(--mailbox-from) 3%, var(--mailbox-base) 55%, var(--mailbox-to));
+    opacity: 0;
+    transition: opacity .18s;
+  }
+
+  .item-choose & {
+    color: white;
+    text-shadow: 0 1px 2px #17123f23;
+    box-shadow: inset 0 1px 1px #ffffff80, 0 3px 8px var(--card-glow);
+
+    &::before { opacity: 1; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-card, .account-card::before, .account-avatar, .account-avatar::before {
+    transition: none;
   }
 }
 
@@ -1000,9 +1027,9 @@ function submit() {
   font-size: 10px;
   font-weight: 600;
   line-height: 1.5;
-  background: var(--brand-primary-soft);
-  border: 1px solid rgba(37, 99, 235, 0.16);
-  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--mailbox-from) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mailbox-from) 25%, transparent);
+  color: var(--card-ink);
 }
 
 .account-domain {
@@ -1104,8 +1131,8 @@ function submit() {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--brand-primary);
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+    background: var(--mailbox-from);
+    box-shadow: 0 0 0 3px var(--card-glow);
     flex-shrink: 0;
   }
 
@@ -1120,13 +1147,11 @@ function submit() {
   }
 
   &.enabled {
-    color: var(--accent-ink);
-    background: var(--brand-primary-soft);
-    border-color: rgba(37, 99, 235, 0.2);
+    color: var(--card-ink);
+    background: var(--card-muted);
+    border-color: var(--card-rim-end);
 
-    &:hover {
-      border-color: rgba(37, 99, 235, 0.38);
-    }
+    &:hover { border-color: var(--card-ink); }
   }
 }
 
@@ -1245,33 +1270,27 @@ function submit() {
     }
   }
 
-  .account-card.item-choose {
-    background: linear-gradient(120deg, #3063bdbd, #2864a556);
-    border-color: #70b9ffd6;
-    box-shadow: inset 0 1px 0 #ffffff35, 0 6px 18px #061e553d;
-
-    &::before { background: #85d9ff; }
-  }
-
-  .primary-badge {
-    background: rgba(59, 130, 246, 0.24);
-    border-color: rgba(96, 165, 250, 0.32);
-    color: #c1eaff;
+  .account-card {
+    --card-start: var(--card-rim);
+    --card-end: var(--card-rim-end);
+    --card-ink: color-mix(in srgb, var(--mailbox-from) 36%, white);
+    --card-muted: color-mix(in srgb, var(--mailbox-from) 25%, #16223bb5);
+    --card-rim: color-mix(in srgb, var(--mailbox-from) 58%, white);
+    --card-rim-end: color-mix(in srgb, var(--mailbox-to) 66%, white);
+    --card-pale: color-mix(in srgb, var(--mailbox-from) 37%, #17243ce0);
+    --card-soft: color-mix(in srgb, var(--mailbox-from) 14%, #172641e0);
+    --card-haze: color-mix(in srgb, var(--mailbox-to) 44%, #18233ade);
+    --card-shine: inset 0 1px 0 #ffffff25;
+    --card-lift: 0 5px 14px -5px #000c2c68;
   }
 
   .card-footer {
     border-top-color: rgba(148, 163, 184, 0.14);
   }
 
-  .scope-pill {
+  .scope-pill:not(.enabled) {
     background: rgba(38, 52, 82, 0.65);
     color: #cbd5e1;
-
-    &.enabled {
-      background: rgba(59, 130, 246, 0.24);
-      border-color: rgba(96, 165, 250, 0.35);
-      color: #c1eaff;
-    }
   }
 
   .copy-pill-btn {

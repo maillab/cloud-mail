@@ -1,5 +1,5 @@
 <template>
-  <div class="email-container glass-pane">
+  <div class="email-container glass-pane" :class="{ 'mailbox-colors': showAccountIcon }">
     <div class="header-actions">
       <div class="header-left-wrap">
         <el-checkbox
@@ -490,8 +490,10 @@ function avatarStyle(seed) {
     hash = (hash * 31 + str.charCodeAt(i)) >>> 0
   }
   const tones = uiStore.dark ? AVATAR_TONES_DARK : AVATAR_TONES_LIGHT
-  const tone = tones[hash % tones.length]
-  return { backgroundColor: tone.bg, color: tone.fg }
+  const index = hash % tones.length
+  // Blue and cyan senders use the current mailbox accent.
+  if (props.showAccountIcon && index < 2) return null
+  return { '--sender-bg': tones[index].bg, '--sender-ink': tones[index].fg }
 }
 
 function avatarInitial(item) {
@@ -1344,6 +1346,8 @@ function renderHighlight(value) {
   }
 
   .sender-avatar {
+    background: var(--sender-bg, var(--mailbox-chip));
+    color: var(--sender-ink, var(--mailbox-ink));
     width: 32px;
     height: 32px;
     border-radius: 10px;
@@ -1487,7 +1491,7 @@ function renderHighlight(value) {
         transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 
         &:hover {
-          background: rgba(37, 99, 235, 0.18);
+          background: var(--code-hover, rgba(37, 99, 235, 0.18));
         }
 
         &:active {
@@ -1710,6 +1714,94 @@ function renderHighlight(value) {
 
 .email-time {
   display: inline-block;
+}
+
+/* Only lists with an account selector follow the current mailbox. */
+.mailbox-colors {
+  --accent-ink: var(--mailbox-ink);
+  --brand-primary: var(--mailbox-base);
+  --mailbox-chip: linear-gradient(110deg, var(--mailbox-soft), color-mix(in srgb, var(--mailbox-to) 7%, var(--mailbox-soft)));
+  --brand-primary-soft: var(--mailbox-chip);
+  --glass-code: var(--mailbox-chip);
+  --code-hover: color-mix(in srgb, var(--mailbox-soft) 88%, var(--mailbox-from));
+  --mailbox-hover: linear-gradient(105deg,
+    color-mix(in srgb, var(--mailbox-from) 18%, transparent),
+    color-mix(in srgb, var(--mailbox-from) 9%, transparent) 44%,
+    color-mix(in srgb, var(--mailbox-to) 11%, transparent));
+
+  .dark & {
+    --brand-primary: color-mix(in srgb, var(--mailbox-from) 70%, white);
+    --mailbox-hover: linear-gradient(105deg,
+      color-mix(in srgb, var(--mailbox-from) 26%, transparent),
+      color-mix(in srgb, var(--mailbox-from) 12%, transparent) 46%,
+      color-mix(in srgb, var(--mailbox-to) 19%, transparent));
+  }
+
+  .toolbar-btn.active, .selected-pill, .code-tag:not(.is-copied) {
+    box-shadow: inset 0 0 0 1px var(--mailbox-edge);
+    transition-property: transform;
+  }
+
+  .toolbar-btn:not(.danger):hover {
+    color: var(--mailbox-ink);
+    background: var(--mailbox-soft);
+  }
+
+  :deep(.el-checkbox__input) {
+    &:not(.is-checked, .is-indeterminate, .is-disabled) .el-checkbox__inner {
+      border-color: color-mix(in srgb, var(--brand-primary) 32%, #94a3b870);
+    }
+
+    &:is(.is-checked, .is-indeterminate) .el-checkbox__inner {
+      background: linear-gradient(135deg, var(--mailbox-from), var(--mailbox-base) 70%, var(--mailbox-to));
+      border-color: var(--mailbox-base);
+    }
+
+    &:hover .el-checkbox__inner { border-color: var(--brand-primary); }
+  }
+
+  .unread-dot {
+    background: linear-gradient(150deg, var(--mailbox-start), var(--mailbox-end));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mailbox-from) 12%, transparent);
+  }
+
+  /* The overlay leaves read, unread and checked backgrounds intact. */
+  :deep(.email-row) {
+    isolation: isolate;
+    --email-hover-background: transparent;
+
+    &.is-unread { --email-hover-background: var(--glass-unread); }
+
+    &::before {
+      background: linear-gradient(180deg, var(--mailbox-start), var(--mailbox-end));
+      opacity: 0;
+      transition: none;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: var(--mailbox-hover);
+        opacity: 0;
+      }
+
+      &:hover::after, &:hover::before {
+        opacity: 1;
+        @media (prefers-reduced-motion: no-preference) {
+          transition: opacity .14s ease;
+        }
+      }
+
+      &:hover .sender-avatar {
+        color: var(--mailbox-ink);
+        background: var(--mailbox-chip);
+      }
+    }
+  }
 }
 
 :deep(.el-scrollbar__view) {

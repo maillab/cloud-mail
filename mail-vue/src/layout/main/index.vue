@@ -1,7 +1,8 @@
 <template>
-  <div :class="accountShow && hasPerm('account:query') ? 'main-box-show' : 'main-box-hide'">
+  <div :class="accountShow && hasPerm('account:query') ? 'main-box-show' : 'main-box-hide'"
+       :style="accountRail?.activeColors">
     <div :class="accountShow && hasPerm('account:query') ? 'block-show' : 'block-hide'" @click="uiStore.accountShow = false"></div>
-    <account :class="accountShow && hasPerm('account:query') ? 'show' : 'hide'" />
+    <account ref="accountRail" :class="accountShow && hasPerm('account:query') ? 'show' : 'hide'" />
     <router-view class="main-view" v-slot="{ Component, route }">
       <Transition name="page-fade" mode="out-in">
         <keep-alive :include="['email','all-email','send','sys-setting','star','analysis','draft']">
@@ -16,12 +17,13 @@
 import account from '@/layout/account/index.vue'
 import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
-import {computed, onBeforeUnmount, onMounted} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 import { useRoute } from 'vue-router'
 import { hasPerm } from "@/perm/perm.js"
 
 const settingStore = useSettingStore()
 const uiStore = useUiStore();
+const accountRail = ref(null)
 const route = useRoute()
 let innerWidth = window.innerWidth
 
@@ -49,6 +51,44 @@ const handleResize = () => {
 </script>
 
 <style lang="scss" scoped>
+@property --mailbox-from {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #946bff;
+}
+
+@property --mailbox-base {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #7341cf;
+}
+
+@property --mailbox-to {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #b638bb;
+}
+
+.main-box-show, .main-box-hide {
+  --mailbox-ink: color-mix(in srgb, var(--mailbox-base) 78%, #141633);
+  --mailbox-soft: color-mix(in srgb, var(--mailbox-from) 16%, #ffffffbd);
+  --mailbox-edge: color-mix(in srgb, var(--mailbox-base) 21%, transparent);
+  --mailbox-start: var(--mailbox-from);
+  --mailbox-end: var(--mailbox-to);
+
+  .dark & {
+    --mailbox-ink: color-mix(in srgb, var(--mailbox-from) 44%, white);
+    --mailbox-soft: color-mix(in srgb, var(--mailbox-from) 25%, #172542db);
+    --mailbox-edge: color-mix(in srgb, var(--mailbox-from) 28%, transparent);
+    --mailbox-start: color-mix(in srgb, var(--mailbox-from) 58%, white);
+    --mailbox-end: color-mix(in srgb, var(--mailbox-to) 70%, white);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: --mailbox-from .18s, --mailbox-base .18s, --mailbox-to .18s;
+  }
+}
+
 .block-show {
   position: fixed;
   @media (max-width: 767px) {
