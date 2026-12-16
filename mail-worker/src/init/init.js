@@ -1,35 +1,19 @@
-import settingService from '../service/setting-service';
 import userService from '../service/user-service';
-import cryptoUtils from '../utils/crypto-utils';
 import { ensureSchema } from './schema-migrations';
 
 const dbInit = {
 	async init(c) {
-
-		const secret = c.req.param('secret');
-
-		if (!c.env?.jwt_secret || !cryptoUtils.timingSafeEqualStr(secret, String(c.env.jwt_secret))) {
-			return c.text('❌ JWT secret mismatch');
-		}
-
 		await this.intDB(c);
-		await ensureSchema(c, { force: true });
 		await this.normalizeLegacySettings(c);
 		await userService.initAdmin(c);
-		await settingService.refresh(c);
-		return c.text('success');
 	},
 
 	async normalizeLegacySettings(c) {
-		try {
-			// 保留当前的 1（关闭）和 2（开启），只转换旧版的关闭值和刷新间隔。
-			await c.env.db.prepare(`
-				UPDATE setting SET auto_refresh = CASE WHEN auto_refresh = 0 THEN 1 ELSE 2 END
-				WHERE auto_refresh NOT IN (1, 2)
-			`).run();
-		} catch (e) {
-			console.warn(`sql skip:${e.message}`);
-		}
+		// 保留当前的 1（关闭）和 2（开启），只转换旧版的关闭值和刷新间隔。
+		await c.env.db.prepare(`
+			UPDATE setting SET auto_refresh = CASE WHEN auto_refresh = 0 THEN 1 ELSE 2 END
+			WHERE auto_refresh NOT IN (1, 2)
+		`).run();
 	},
 
 	async v3_5DB(c) {
@@ -241,7 +225,7 @@ const dbInit = {
 
 	},
 
-	// 2.0 及之前：最终表结构一次 batch 建好，不再逐步 ALTER
+	// 建表、迁移、填充默认值均可重试。
 	async intDB(c) {
 		const noticeContent = 'This project is for learning and communication only. Illegal use is prohibited.<br>Please comply with local laws. The author assumes no legal liability.' +
 			'<br><br>' +
@@ -418,7 +402,12 @@ const dbInit = {
 						expire_time DATETIME,
 						create_time DATETIME DEFAULT CURRENT_TIMESTAMP
 					)
-				`),
+				`)
+			]);
+
+			// 先补齐旧表字段，避免索引和默认值引用尚不存在的列。
+			await ensureSchema(c, { force: true });
+			await c.env.db.batch([
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_id_account_id ON email(user_id, account_id)`),
 				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_account_email_nocase ON account (email COLLATE NOCASE)`),
 				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_user_email_nocase ON user (email COLLATE NOCASE)`),
@@ -496,9 +485,10 @@ const dbInit = {
 					WHERE NOT EXISTS (SELECT 1 FROM role)
 				`)
 			]);
-		} catch (e) {
-			console.warn(`sql skip:${e.message}`);
+		} catch (error) {
+			throw new Error('Failed to initialize the mail database', { cause: error });
 		}
 	},
 };
+
 export { dbInit };

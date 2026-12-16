@@ -65,13 +65,13 @@ Cloudflare ダッシュボードからフォークした GitHub リポジトリ�
    - **詳細設定 → 非本番ブランチのデプロイコマンド**：`npx wrangler versions upload`
    - **詳細設定 → パス（Root directory）**：**`/mail-worker`**（⚠️ **必須**：`wrangler.toml` は `mail-worker/` 配下にあります）
 3. 初回デプロイ後、Worker の **設定 → バインディング** で `db`（D1）・`kv`（KV）・任意の `r2`（R2）・任意の `email`（Send Email）を追加し、**変数とシークレット** に `domain`（例: `["example.com"]`）・`admin`・`jwt_secret`（`? % # / \` は不可）・任意の `password` を設定します（`keep_vars = true` により再デプロイ時も上書きされません）。
-4. ブラウザで `https://<ドメイン>/api/init/<jwt_secret>` に一度アクセスし、`success` が返れば初期化完了です。
+4. サイトを開くと、最初の API リクエストで D1 のテーブルが自動的に作成・更新されます。既存のメールとアカウントは保持されます。`jwt_secret` を URL に入力する必要はありません。
 
 ---
 
 ### 方法 2：GitHub Actions 自動デプロイ
 
-同梱のワークフロー（[.github/workflows/deploy-cloudflare.yml](.github/workflows/deploy-cloudflare.yml)）により、ビルド・D1/KV 準備・Worker デプロイ・DB 初期化まで自動実行できます。
+[デプロイ用ワークフロー](.github/workflows/deploy-cloudflare.yml) はフロントエンドのビルド、D1 と KV の準備、Worker のデプロイを行います。最初の API リクエスト、メール受信、定期実行のいずれかでデータベースが自動的に初期化されます。
 
 1. 本リポジトリを自分の GitHub アカウントへ **Fork** します。
 2. Cloudflare ダッシュボードから **Account ID** を控え、**Edit Cloudflare Workers** テンプレートを使って **API Token**（Workers Scripts / KV / D1 / R2 / Workers Routes 編集権限付き）を作成します。
@@ -87,9 +87,9 @@ Cloudflare ダッシュボードからフォークした GitHub リポジトリ�
    | `JWT_SECRET` | JWT/初期化用シークレット（`? % # / \` は使用不可） | `my_random_secret_string_2026` |
 
    **任意項目**：
-   - `CUSTOM_DOMAIN`（Web UI 用の独自ドメイン。自動初期化にも利用）、`PASSWORD`（初期パスワード。未設定時はログイン画面で初回のみ登録可能）、`NAME`（既定 `cloud-mail`）、`D1_DATABASE_ID`、`KV_NAMESPACE_ID`（未設定時は自動作成）、`R2_BUCKET_NAME`、`AI_MODEL`、`ANALYSIS_CACHE`、`EMAIL`、`PROJECT_LINK`。
+   - `CUSTOM_DOMAIN`（Web UI 用の独自ドメイン）、`PASSWORD`（初期パスワード。未設定時はログイン画面で初回のみ登録可能）、`NAME`（既定 `cloud-mail`）、`D1_DATABASE_ID`、`KV_NAMESPACE_ID`（未設定時は自動作成）、`R2_BUCKET_NAME`、`AI_MODEL`、`ANALYSIS_CACHE`、`EMAIL`、`PROJECT_LINK`。
 
-4. **Actions → 🚀 Deploy cloud-mail to Cloudflare Workers → Run workflow** を実行すると、デプロイと `/api/init/<JWT_SECRET>` の呼び出しが自動完了します。
+4. **Actions → 🚀 Deploy cloud-mail to Cloudflare Workers → Run workflow** を実行し、デプロイが完了したらサイトを開いてください。
 
 ### 方法 3：Wrangler CLI による手動デプロイ
 
@@ -107,7 +107,7 @@ npx wrangler d1 create cloud-mail
 npx wrangler kv namespace create cloud-mail
 ```
 
-[mail-worker/wrangler.toml](mail-worker/wrangler.toml) に作成した `db`（D1）・`kv`（KV）および `[vars]`（`domain`、`admin`、`jwt_secret`、任意の `password`）を設定し、以下を実行したあとブラウザで `https://<ドメイン>/api/init/<jwt_secret>` にアクセスして `success` を確認してください：
+[mail-worker/wrangler.toml](mail-worker/wrangler.toml) に `db`（D1）・`kv`（KV）および `[vars]`（`domain`、`admin`、`jwt_secret`、任意の `password`）を設定します。以下のコマンドを実行した後、サイトを開くと自動的に初期化されます。
 
 ```bash
 npx wrangler deploy

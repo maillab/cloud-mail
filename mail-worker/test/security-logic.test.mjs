@@ -1,4 +1,5 @@
-import test from 'node:test';
+import { env as bindings } from 'cloudflare:workers';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
 import aiService from '../src/service/ai-service.js';
@@ -44,6 +45,37 @@ test('aiService supports PostalMime objects (html + from.address) and multipart 
 		aiCodeFilter: 'other.com'
 	});
 	assert.equal(skipped, '');
+});
+
+test('signed image requests use image headers and return only the status on upstream errors', async () => {
+	const env = { jwt_secret: 'image-proxy-test' };
+	const key = await proxyService.signingKey(env);
+	const expires = String(Math.floor(Date.now() / 1000) + 600);
+	const path = await proxyService.toProxyPath('https://images.example.com/unavailable.png', expires, key);
+	const { searchParams } = new URL(path, 'https://mail.example.com');
+	const originalFetch = globalThis.fetch;
+	let request;
+	globalThis.fetch = async (url, options) => {
+		request = options;
+		return new Response('private origin response', { status: 429, headers: { 'X-Origin': 'private' } });
+	};
+	try {
+		const invalid = new URLSearchParams(searchParams);
+		invalid.delete('sig');
+		assert.equal((await proxyService.fetchImage(env, invalid)).status, 403);
+		assert.equal(request, undefined);
+		const res = await proxyService.fetchImage(env, searchParams);
+		const headers = new Headers(request.headers);
+		assert.match(headers.get('User-Agent'), /Mozilla/);
+		assert.match(headers.get('Accept'), /image\//);
+		assert.ok(request.signal);
+		assert.equal(res.status, 429);
+		assert.equal(res.headers.get('Cache-Control'), 'no-store');
+		assert.equal(res.headers.get('X-Origin'), null);
+		assert.equal(await res.text(), '');
+	} finally {
+		globalThis.fetch = originalFetch;
+	}
 });
 
 test('proxyService HEAD request handles Content-Encoding without TDZ ReferenceError', async () => {
@@ -175,28 +207,13 @@ test('forwardMime strips CRLF from attachment contentType and contentId headers'
 });
 
 test('worker /attachments/* rejects unauthenticated requests with 403 and allows signed URLs with private cache headers', async () => {
-	const kvStore = new Map([
-		['setting:', JSON.stringify({ bucket: '', endpoint: '', s3AccessKey: '', s3SecretKey: '' })]
-	]);
-	kvStore.set('attachments/secret.png', new TextEncoder().encode('PNGDATA').buffer);
 	const env = {
+		db: bindings.db,
+		kv: bindings.kv,
 		jwt_secret: 'worker-entry-test-secret',
-		domain: ['example.com'],
-		kv: {
-			async get(key) {
-				const v = kvStore.get(key);
-				return typeof v === 'string' ? JSON.parse(v) : v ?? null;
-			},
-			async getWithMetadata(key) {
-				const value = kvStore.get(key);
-				if (!value) return { value: null, metadata: null };
-				return {
-					value,
-					metadata: { contentType: 'image/png', contentDisposition: 'inline; filename="secret.png"' }
-				};
-			}
-		}
+		domain: ['example.com']
 	};
+	await env.kv.put('attachments/secret.png', 'PNGDATA', { metadata: { contentType: 'image/png' } });
 
 	const unauthRes = await worker.fetch(new Request('https://mail.example.com/attachments/secret.png'), env, {});
 	assert.equal(unauthRes.status, 403);

@@ -1,6 +1,12 @@
 import app from '../hono/hono';
-import { dbInit } from '../init/init';
+import settingService from '../service/setting-service';
+import cryptoUtils from '../utils/crypto-utils';
 
-app.get('/init/:secret', (c) => {
-	return dbInit.init(c);
-})
+// Compatibility for existing deployment scripts. New deployments initialize on first use.
+app.get('/init/:secret', async (c) => {
+	if (!c.env.jwt_secret || !cryptoUtils.timingSafeEqualStr(c.req.param('secret'), String(c.env.jwt_secret))) {
+		return c.text('❌ JWT secret mismatch', 403);
+	}
+	await settingService.initialize(c);
+	return c.text('success');
+});

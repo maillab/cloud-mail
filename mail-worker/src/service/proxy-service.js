@@ -239,6 +239,9 @@ const proxyService = {
 				signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
 				// 使用文档保留地址覆盖可修改的访客 IP 头。
 				headers: {
+					'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+					'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+					'Accept-Encoding': 'gzip, deflate, br, zstd',
 					'X-Real-IP': PROXY_IP_PLACEHOLDER,
 					'CF-Connecting-IP': PROXY_IP_PLACEHOLDER
 				}
@@ -261,7 +264,9 @@ const proxyService = {
 
 			if (!res.ok) {
 				await res.body?.cancel();
-				return new Response(null, { status: 502 });
+				// Keep image-host errors diagnosable without relaying their body or headers.
+				const status = res.status >= 400 && res.status < 600 ? res.status : 502;
+				return new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
 			}
 
 			let type = res.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();

@@ -85,18 +85,15 @@ Connect your forked GitHub repository directly inside the Cloudflare Dashboard:
      | `jwt_secret` | Random secret for JWT & init (**avoid** `? % # / \`) | `my_random_secret_string_2026` |
      | `password` | Optional; auto-creates admin on init (omit to register via `/login`) | `StrongPass123!` |
      | `analysis_cache` | Optional; cache ECharts analytics in KV (`true` / `false`) | `false` |
-5. **Attach Custom Domain & Initialize Database (Required)**:
+5. **Attach your custom domain and open the inbox**
    - Under **Settings → Domains & Routes**, add your custom domain (e.g. `mail.example.com`).
-   - Open the initialization URL once in your browser (returns `success`):
-     ```text
-     https://<your-worker-or-custom-domain>/api/init/<your-jwt_secret>
-     ```
+   - Open the site. The first API request creates or upgrades the D1 tables and preserves existing accounts and messages. Keep `jwt_secret` out of the URL.
 
 ---
 
 ### Option 2: GitHub Actions One-Click Deployment
 
-The built-in workflow ([.github/workflows/deploy-cloudflare.yml](.github/workflows/deploy-cloudflare.yml)) builds the frontend, provisions or binds KV/D1 resources, deploys the Worker + `MailHub` Durable Object, and initializes the database schema automatically.
+The [deployment workflow](.github/workflows/deploy-cloudflare.yml) builds the frontend, provisions or binds KV and D1, and deploys the Worker and its `MailHub` Durable Object. The first API request, incoming message, or scheduled task initializes the database.
 
 1. **Fork this repository** to your GitHub account.
 2. **Collect Cloudflare credentials**:
@@ -116,7 +113,7 @@ The built-in workflow ([.github/workflows/deploy-cloudflare.yml](.github/workflo
    **Optional**:
    | Name | Description | Default / Example |
    |---|---|---|
-   | `CUSTOM_DOMAIN` | Custom domain for your webmail UI (recommended so Actions can run `/api/init/...`) | `mail.example.com` |
+   | `CUSTOM_DOMAIN` | Webmail domain, recommended when `workers.dev` is disabled | `mail.example.com` |
    | `PASSWORD` | Initial admin password; if omitted, register the sole admin once on `/login` | `StrongPass123!` |
    | `NAME` | Worker service name (also used for auto-created D1/KV) | `cloud-mail` |
    | `D1_DATABASE_ID` | Existing D1 UUID (auto-created if omitted) | `xxxxxxxx-xxxx-...` |
@@ -128,7 +125,7 @@ The built-in workflow ([.github/workflows/deploy-cloudflare.yml](.github/workflo
    | `PROJECT_LINK` | Show GitHub link icon on the login page | `true` |
 
 4. **Run Deployment**:
-   Open **Actions → 🚀 Deploy cloud-mail to Cloudflare Workers → Run workflow** (or push to `main`). The workflow deploys everything and invokes `/api/init/<JWT_SECRET>` automatically.
+   Open **Actions → 🚀 Deploy cloud-mail to Cloudflare Workers → Run workflow** or push to `main`. Once deployment succeeds, open the inbox to initialize the database automatically.
 
 ---
 
@@ -166,11 +163,11 @@ The built-in workflow ([.github/workflows/deploy-cloudflare.yml](.github/workflo
      ```
    - Keep `[[durable_objects.bindings]]` (`ws` / `MailHub`), `[[migrations]]`, `[ai]`, `[assets]`, and `[triggers]` unchanged.
 
-4. **Deploy & initialize**:
+4. **Deploy the Worker**
    ```bash
    npx wrangler deploy
    ```
-   Then visit `https://<your-worker-or-custom-domain>/api/init/<your-jwt_secret>` in your browser (wait for `success`).
+   Open the site to initialize or upgrade the database automatically. If you omitted `password`, register the first administrator on the login page.
 
 ---
 

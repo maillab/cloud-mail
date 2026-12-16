@@ -5,6 +5,7 @@ import cryptoUtils from '../utils/crypto-utils';
 import KvConst from '../const/kv-const';
 import dayjs from 'dayjs';
 import userService from '../service/user-service';
+import settingService from '../service/setting-service';
 import permService from '../service/perm-service';
 import emailUtils from '../utils/email-utils';
 import { t } from '../i18n/i18n';
@@ -65,6 +66,7 @@ function matchesPathPrefix(path, prefix) {
 app.use('*', async (c, next) => {
 
 	const path = c.req.path;
+	if (!matchesPathPrefix(path, '/init')) await settingService.ensureReady(c);
 
 	if (exclude.some(item => matchesPathPrefix(path, item))) {
 		return await next();
