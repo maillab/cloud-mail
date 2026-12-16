@@ -74,6 +74,8 @@ const vi = {
 	notAdmin: 'Email đã nhập không phải là email quản trị viên',
 	emailExistDatabase: 'Email đã tồn tại trong cơ sở dữ liệu',
 	notConfigOss: 'Chưa cấu hình lưu trữ đối tượng (Object Storage)',
+	onlyInternalGroupSend: 'Chỉ các địa chỉ tên miền nội bộ mới được gửi tới nhóm ({{group}}).',
+	noGroupSendPerm: 'Bạn không có quyền gửi email tới nhóm {{group}}.',
 	perms: {
 		"邮件": "Email",
 		"邮件发送": "Gửi email",
