@@ -527,9 +527,7 @@ async function sendEmail() {
   }).then(result => {
     const emailList = Array.isArray(result) ? result : result.emails
     const email = emailList[0]
-    emailList.forEach(item => {
-      emailStore.sendScroll?.addItem(item)
-    })
+    emailStore.sendScroll?.addItems(emailList)
 
     userStore.refreshUserInfo();
     addRecipientRecord();

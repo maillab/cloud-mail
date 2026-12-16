@@ -102,7 +102,6 @@ const INDEX_SQLS = [
 	'CREATE INDEX IF NOT EXISTS idx_star_email_user ON star(email_id, user_id)',
 	'CREATE INDEX IF NOT EXISTS idx_email_name_nocase ON email(name COLLATE NOCASE)',
 	'CREATE INDEX IF NOT EXISTS idx_email_subject_nocase ON email(subject COLLATE NOCASE)',
-	'CREATE INDEX IF NOT EXISTS idx_user_email_nocase ON user(email COLLATE NOCASE)',
 	'CREATE INDEX IF NOT EXISTS idx_email_to_email_nocase ON email(to_email COLLATE NOCASE)',
 	'CREATE INDEX IF NOT EXISTS idx_email_send_email_nocase ON email(send_email COLLATE NOCASE)',
 	'CREATE INDEX IF NOT EXISTS idx_email_noone_id ON email(email_id) WHERE status = 7',
@@ -124,65 +123,34 @@ export function isMissingColumnError(err) {
 	return msg.includes('no such column');
 }
 
-function isIgnorableMigrationError(err) {
-	const msg = String(err?.message || err || '').toLowerCase();
-	return (
-		msg.includes('duplicate column') ||
-		msg.includes('already exists') ||
-		msg.includes('no such table') ||
-		msg.includes('no such column')
-	);
-}
+async function ensureColumnsForTable(db, tableName, columnDefs, { renameFrom, retry = true } = {}) {
+	const { results } = await db.prepare(`PRAGMA table_info('${tableName}')`).all();
+	const cols = new Set(results.map(row => row.name));
+	if (!cols.size) throw new Error(`Missing database table: ${tableName}`);
 
-async function runSafeSql(db, sql) {
-	try {
-		await db.prepare(sql).run();
-	} catch (err) {
-		if (!isIgnorableMigrationError(err)) {
-			console.warn('Schema migration statement warning:', sql, err?.message || err);
-		}
-	}
-}
-
-async function getTableColumns(db, tableName) {
-	try {
-		const res = await db.prepare(`PRAGMA table_info('${tableName}')`).all();
-		const rows = Array.isArray(res?.results) ? res.results : Array.isArray(res) ? res : [];
-		return new Set(rows.map(row => row?.name).filter(Boolean));
-	} catch {
-		return null;
-	}
-}
-
-async function ensureColumnsForTable(db, tableName, columnDefs, options = {}) {
-	const cols = await getTableColumns(db, tableName);
-
-	// Table does not exist yet (e.g. brand new uninitialized DB); skip ALTER.
-	if (cols && cols.size === 0) {
-		return cols;
+	const statements = [];
+	if (renameFrom && cols.has(renameFrom.from) && !cols.has(renameFrom.to)) {
+		statements.push(db.prepare(`ALTER TABLE ${tableName} RENAME COLUMN ${renameFrom.from} TO ${renameFrom.to}`));
+		cols.add(renameFrom.to);
 	}
 
-	if (options.renameFrom && cols && cols.has(options.renameFrom.from) && !cols.has(options.renameFrom.to)) {
-		await runSafeSql(db, `ALTER TABLE ${tableName} RENAME COLUMN ${options.renameFrom.from} TO ${options.renameFrom.to}`);
-		cols.delete(options.renameFrom.from);
-		cols.add(options.renameFrom.to);
-	}
-
-	let addedEmailUnread = false;
-	for (const [colName, colDef] of columnDefs) {
-		if (!cols || !cols.has(colName)) {
-			await runSafeSql(db, `ALTER TABLE ${tableName} ADD COLUMN ${colName} ${colDef}`);
-			if (tableName === 'email' && colName === 'unread' && cols) {
-				addedEmailUnread = true;
+	for (const [name, def] of columnDefs) {
+		if (!cols.has(name)) {
+			statements.push(db.prepare(`ALTER TABLE ${tableName} ADD COLUMN ${name} ${def}`));
+			if (tableName === 'email' && name === 'unread') {
+				statements.push(db.prepare('UPDATE email SET unread = 1'));
 			}
 		}
 	}
 
-	if (addedEmailUnread) {
-		await runSafeSql(db, 'UPDATE email SET unread = 1');
+	if (!statements.length) return;
+	try {
+		await db.batch(statements);
+	} catch (err) {
+		// Another Worker may have migrated this table between PRAGMA and batch.
+		if (!retry || !/duplicate column|no such column/i.test(err.message)) throw err;
+		await ensureColumnsForTable(db, tableName, columnDefs, { renameFrom, retry: false });
 	}
-
-	return cols;
 }
 
 export async function ensureSchema(c, { force = false } = {}) {
@@ -202,15 +170,13 @@ export async function ensureSchema(c, { force = false } = {}) {
 
 	const migrationPromise = (async () => {
 		try {
-			await runSafeSql(db, OAUTH_TABLE_SQL);
+			await db.prepare(OAUTH_TABLE_SQL).run();
 			await ensureColumnsForTable(db, 'setting', SETTING_COLUMN_DEFS, {
 				renameFrom: { from: 'auto_refresh_time', to: 'auto_refresh' }
 			});
 			await ensureColumnsForTable(db, 'email', EMAIL_COLUMN_DEFS);
 			await ensureColumnsForTable(db, 'account', ACCOUNT_COLUMN_DEFS);
-			for (const indexSql of INDEX_SQLS) {
-				await runSafeSql(db, indexSql);
-			}
+			await db.batch(INDEX_SQLS.map(sql => db.prepare(sql)));
 			ensuredDbs.add(db);
 		} finally {
 			inFlightMigrations.delete(db);

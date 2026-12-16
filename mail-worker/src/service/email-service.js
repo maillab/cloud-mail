@@ -2,7 +2,7 @@ import orm from '../entity/orm';
 import email from '../entity/email';
 import { emailListColumns, emailBriefColumns, EMAIL_LIST_TEXT_LEN } from '../lib/email-list-columns';
 import { attConst, emailConst, isDel, settingConst, userConst } from '../const/entity-const';
-import { and, desc, eq, gt, inArray, notInArray, lt, count, asc, sql, ne, or, like, lte, gte } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lt, count, asc, sql, ne, or, like, lte, gte } from 'drizzle-orm';
 import { star } from '../entity/star';
 import settingService from './setting-service';
 import accountService from './account-service';
@@ -15,12 +15,9 @@ import { parseHTML } from 'linkedom';
 import userService from './user-service';
 import roleService from './role-service';
 import user from '../entity/user';
-import starService from './star-service';
-import dayjs from 'dayjs';
 import { t } from '../i18n/i18n';
 import domainUtils from '../utils/domain-uitls';
 import account from "../entity/account";
-import { att } from '../entity/att';
 import telegramService from './telegram-service';
 import webhookService from './webhook-service';
 import forwardMime from '../utils/forward-mime';
@@ -30,6 +27,31 @@ import proxyService from './proxy-service';
 import { withSchemaRecovery } from '../init/schema-migrations';
 import { toUtc } from '../utils/date-uitil';
 import { signAttList, signContentAssets } from '../utils/asset-sign';
+
+// 可选补拉模式按游标之后最早的 50 封分批取，响应仍按最新在前排列。
+function latestPage(query, params) {
+	const catchUp = Number(params.full) === 0 && Number(params.catchUp) === 1;
+	return query.orderBy(catchUp ? asc(email.emailId) : desc(email.emailId))
+		.limit(50).all().then(rows => catchUp ? rows.reverse() : rows);
+}
+
+// 在同一个 D1 批次内删除邮件、星标和附件关联，提交成功后才清理存储对象。
+async function deleteMailRows(c, column, ids) {
+	if (!Array.isArray(ids) || !ids.length) return;
+	if (column !== 'user_id' && column !== 'email_id') throw new Error('Invalid mail column');
+	for (let i = 0; i < ids.length; i += 95) {
+		const chunk = ids.slice(i, i + 95);
+		const where = ' WHERE ' + column + ' IN (' + chunk.map(() => '?').join(', ') + ')';
+		const statement = query => c.env.db.prepare(query + where).bind(...chunk);
+		const [keys] = await c.env.db.batch([
+			statement('SELECT DISTINCT key FROM attachments'),
+			statement('DELETE FROM attachments'),
+			statement('DELETE FROM star'),
+			statement('DELETE FROM email')
+		]);
+		await attService.removeUnreferenced(c, keys.results.map(row => row.key));
+	}
+}
 
 const emailService = {
 
@@ -134,6 +156,13 @@ const emailService = {
 		}
 
 		const listQuery = query.limit(size).all();
+
+		// The UI already has the total and live cursor from page one.
+		if (!full && emailId > 0 && Number(params.pageOnly) === 1) {
+			const list = await listQuery;
+			for (const item of list) item.isStar = item.starId != null ? 1 : 0;
+			return { list: this.applyListText(list) };
+		}
 
 		const totalQuery = orm(c).select({ total: count() }).from(email)
 			.innerJoin(
@@ -392,7 +421,9 @@ const emailService = {
 
 	receive(c, params, cidAttList, r2domain) {
 		params.content = this.imgReplace(params.content, cidAttList, r2domain)
-		return withSchemaRecovery(c, () => orm(c).insert(email).values({ ...params }).returning().get());
+		return withSchemaRecovery(c, () => orm(c).insert(email).values({ ...params }).returning({
+			emailId: email.emailId, userId: email.userId, accountId: email.accountId
+		}).get());
 	},
 
 	normalizeAddressList(value) {
@@ -436,6 +467,7 @@ const emailService = {
 			attachments = [] //附件
 		} = params;
 
+		if (!Array.isArray(attachments) || attachments.length > 10) throw new BizError(t('attLimit'));
 		receiveEmail = this.normalizeAddressList(receiveEmail);
 		if (!receiveEmail.length) {
 			throw new BizError(t('notEmail'));
@@ -570,13 +602,6 @@ const emailService = {
 			messageId: emailRow.messageId
 		};
 
-		if (imageDataList.length > 10) {
-			throw new BizError(t('imageAttLimit'));
-		}
-		if (attachments.length > 10) {
-			throw new BizError(t('attLimit'));
-		}
-
 		if (!allInternal) {
 			const perMessageCount = (separate ? 1 : receiveEmail.length) + copyCount;
 			if (perMessageCount > 50) {
@@ -593,7 +618,7 @@ const emailService = {
 				ccEmail, bccEmail,
 				messageId: emailRow.messageId,
 				sendType, useCloudflareEmail, roleRow, r2Domain,
-				imageDataList, attachments
+				imageDataList, attachments, storedAttachments: new Map(), briefResult: params.briefResult === true
 			}
 		};
 
@@ -617,6 +642,9 @@ const emailService = {
 				break;
 			}
 
+			if (params.briefResult === true) {
+				this.applyListText(delivery.emails);
+			}
 			emailResults.push(...delivery.emails);
 		}
 
@@ -644,7 +672,7 @@ const emailService = {
 		for (const receiveEmail of recipientGroups) {
 			const emailResult = await this.saveSentEmail(c, { ...saveParams, receiveEmail });
 			const inboxAddresses = [...receiveEmail, ...sendParams.ccEmail, ...sendParams.bccEmail];
-			const emailRowList = await this.HandleOnSiteEmail(c, inboxAddresses, emailResult, emailResult.attList);
+			const emailRowList = await this.HandleOnSiteEmail(c, inboxAddresses, emailResult, sendParams.attachments.length > 0);
 			await this.forwardOnSiteEmail(c, emailRowList, { sendParams: { ...sendParams, receiveEmail } });
 			yield { emails: [emailResult] };
 		}
@@ -716,7 +744,7 @@ const emailService = {
 			accountId, userId, name, subject, text, html, sendEmail, receiveEmail,
 			ccEmail = [], bccEmail = [],
 			providerId, messageId, sendType, useCloudflareEmail,
-			roleRow, r2Domain, attachments
+			roleRow, r2Domain, attachments, storedAttachments
 		} = params;
 		const imageDataList = params.imageDataList.map(item => ({
 			...item, contentId: `<${item.contentId.replace(/^<|>$/g, '')}>`
@@ -743,16 +771,18 @@ const emailService = {
 		const emailResult = await orm(c).insert(email).values(emailData).returning().get();
 
 		if (imageDataList.length > 0) {
-			await attService.saveArticleAtt(c, imageDataList, userId, accountId, emailResult.emailId);
+			await attService.saveArticleAtt(c, imageDataList, userId, accountId, emailResult.emailId, storedAttachments);
 		}
 
 		if (attachments?.length > 0) {
-			await attService.saveSendAtt(c, attachments, userId, accountId, emailResult.emailId);
+			await attService.saveSendAtt(c, attachments, userId, accountId, emailResult.emailId, storedAttachments);
 		}
 
-		const attList = await attService.selectByEmailIds(c, [emailResult.emailId]);
-		await signAttList(c.env, attList, r2Domain);
-		emailResult.attList = attList;
+		if (!params.briefResult) {
+			const attList = attachments?.length ? await attService.selectByEmailIds(c, [emailResult.emailId]) : [];
+			await signAttList(c.env, attList, r2Domain);
+			emailResult.attList = attList;
+		}
 
 		return emailResult;
 	},
@@ -962,7 +992,7 @@ const emailService = {
 	},
 
 	//处理站内邮件发送
-	async HandleOnSiteEmail(c, receiveEmail, sendEmailData, attList) {
+	async HandleOnSiteEmail(c, receiveEmail, sendEmailData, hasAttachments) {
 
 		const { noRecipient  } = await settingService.query(c);
 
@@ -1081,22 +1111,16 @@ const emailService = {
 
 		for (const emailData of receiveEmailList) {
 
-			const emailRow = await orm(c).insert(email).values(emailData).returning().get();
+			const saved = await orm(c).insert(email).values(emailData).returning({
+				emailId: email.emailId, createTime: email.createTime
+			}).get();
+			const emailRow = { ...emailData, ...saved };
+			if (hasAttachments) {
+				await attService.copyForRecipient(c, sendEmailData.emailId, emailRow);
+			}
 			emailRowList.push(emailRow);
 			// 站内信同样：有 userId 推收件箱，无人收件只推全部邮件。
 			notifyMailWsFromContext(c, emailRow);
-
-			// 批量保存该收件人的附件关联
-			if (attList?.length > 0) {
-				const attValuesList = attList.map(({ url: _url, ...attRow }) => ({
-					...attRow,
-					attId: null,
-					emailId: emailRow.emailId,
-					accountId: emailRow.accountId,
-					userId: emailRow.userId
-				}));
-				await attService.insertRows(c, attValuesList);
-			}
 
 		}
 
@@ -1305,7 +1329,7 @@ const emailService = {
 		}
 
 		const columns = isBrief ? emailBriefColumns : emailListColumns;
-		const list = await orm(c).select({ ...columns }).from(email)
+		const list = await latestPage(orm(c).select({ ...columns }).from(email)
 			.innerJoin(
 				account,
 				eq(account.accountId, email.accountId)
@@ -1318,9 +1342,7 @@ const emailService = {
 					eq(account.isDel, isDel.NORMAL),
 					allReceive ? undefined : eq(email.accountId, accountId),
 					eq(email.type, emailConst.type.RECEIVE)
-				))
-			.orderBy(desc(email.emailId))
-			.limit(50);
+				)), params);
 
 		if (isBrief) {
 			this.applyListText(list);
@@ -1335,22 +1357,11 @@ const emailService = {
 
 	async physicsDelete(c, params) {
 		const rawIds = String(params?.emailIds || '').split(',').map(Number).filter(id => Number.isInteger(id) && id > 0);
-		if (!rawIds.length) return;
-		await attService.removeByEmailIds(c, rawIds);
-		await starService.removeByEmailIds(c, rawIds);
-		for (let i = 0; i < rawIds.length; i += 90) {
-			const chunk = rawIds.slice(i, i + 90);
-			await orm(c).delete(email).where(inArray(email.emailId, chunk)).run();
-		}
+		await deleteMailRows(c, 'email_id', rawIds);
 	},
 
 	async physicsDeleteUserIds(c, userIds) {
-		if (!Array.isArray(userIds) || !userIds.length) return;
-		await attService.removeByUserIds(c, userIds);
-		for (let i = 0; i < userIds.length; i += 90) {
-			const chunk = userIds.slice(i, i + 90);
-			await orm(c).delete(email).where(inArray(email.userId, chunk)).run();
-		}
+		await deleteMailRows(c, 'user_id', userIds);
 	},
 
 	updateEmailStatus(c, params) {
@@ -1433,13 +1444,16 @@ const emailService = {
 		}
 
 		const listQuery = query.limit(size).all();
+		if (!full && emailId > 0 && Number(params.pageOnly) === 1) {
+			return { list: this.applyListText(await listQuery) };
+		}
 		const totalQuery = queryCount.get();
 		const latestEmailQuery = orm(c).select({
 			emailId: email.emailId,
 			accountId: email.accountId,
 			userId: email.userId,
 		}).from(email)
-			.where(eq(email.type, emailConst.type.RECEIVE))
+			.where(and(eq(email.type, emailConst.type.RECEIVE), ne(email.status, emailConst.status.SAVING)))
 			.orderBy(desc(email.emailId)).limit(1).get();
 
 		let [list, totalRow, latestEmail] = await Promise.all([listQuery, totalQuery, latestEmailQuery]);
@@ -1467,16 +1481,14 @@ const emailService = {
 		const isBrief = Number(full) === 0;
 		const columns = isBrief ? emailBriefColumns : emailListColumns;
 
-		let list = await orm(c).select({ ...columns, userEmail: user.email }).from(email)
+		const list = await latestPage(orm(c).select({ ...columns, userEmail: user.email }).from(email)
 			.leftJoin(user, eq(email.userId, user.userId))
 			.where(
 				and(
 					gt(email.emailId, emailId),
 					eq(email.type, emailConst.type.RECEIVE),
 					ne(email.status, emailConst.status.SAVING)
-				))
-			.orderBy(desc(email.emailId))
-			.limit(50);
+				)), params);
 
 		if (isBrief) {
 			this.applyListText(list);
@@ -1491,28 +1503,22 @@ const emailService = {
 
 	async emailAddAtt(c, list) {
 
-		const emailIds = list.map(item => item.emailId);
+		if (!list.length) return;
 		const { r2Domain } = await settingService.query(c);
-
-		if (emailIds.length > 0) {
-
-			const attList = await attService.selectByEmailIds(c, emailIds);
-			await signAttList(c.env, attList, r2Domain);
-
-			list.forEach(emailRow => {
-				const atts = attList.filter(attRow => attRow.emailId === emailRow.emailId);
-				emailRow.attList = atts;
-			});
+		const attList = await attService.selectByEmailIds(c, list.map(item => item.emailId));
+		await signAttList(c.env, attList, r2Domain);
+		const byEmail = new Map();
+		for (const att of attList) {
+			if (!byEmail.has(att.emailId)) byEmail.set(att.emailId, []);
+			byEmail.get(att.emailId).push(att);
 		}
 
-		// 完整邮件查询：给附件后，把正文外链图改成 /proxy?url=，并对本站私有附件路径签名。
 		await proxyService.rewriteList(c, list);
-		if (!r2Domain && list?.length) {
-			await Promise.all(list.map(async item => {
-				if (item.content) {
-					item.content = await signContentAssets(c.env, item.content, r2Domain);
-				}
-			}));
+		for (const item of list) {
+			item.attList = byEmail.get(item.emailId) || [];
+			if (!r2Domain && item.content) {
+				item.content = await signContentAssets(c.env, item.content, r2Domain);
+			}
 		}
 	},
 
@@ -1556,27 +1562,21 @@ const emailService = {
 			.map(item => item.trim())
 			.filter(Boolean);
 
-		let excludeUserIds = [];
-		for (let i = 0; i < excludeEmails.length; i += 90) {
-			const chunk = excludeEmails.slice(i, i + 90);
-			const rows = await orm(c)
-				.select({ userId: user.userId })
-				.from(user)
-				.where(sql`${user.email} COLLATE NOCASE IN (${sql.join(chunk.map(e => sql`${e}`), sql`, `)})`)
-				.all();
-			excludeUserIds.push(...rows.map(row => row.userId));
+		const conditions = [lt(email.createTime, cutoff)];
+		if (excludeEmails.length) {
+			// Bind the list once, even if there are more than 100 excluded addresses.
+			conditions.push(sql`${email.userId} NOT IN (
+				SELECT user_id FROM user WHERE email COLLATE NOCASE IN (
+					SELECT value FROM json_each(${JSON.stringify(excludeEmails)})
+				)
+			)`);
 		}
-		excludeUserIds = [...new Set(excludeUserIds)];
 
 		const batchSize = 95;
-		const maxBatches = 30;
+		// Leave capacity for attachment lookups, storage operations and other hourly tasks.
+		const maxBatches = 6;
 
 		for (let i = 0; i < maxBatches; i++) {
-			const conditions = [lt(email.createTime, cutoff)];
-			if (excludeUserIds.length) {
-				conditions.push(notInArray(email.userId, excludeUserIds));
-			}
-
 			const rows = await orm(c)
 				.select({ emailId: email.emailId })
 				.from(email)
@@ -1648,13 +1648,15 @@ const emailService = {
 	},
 
 	async physicsDeleteByAccountId(c, accountId) {
-		const emailRows = await orm(c).select({ emailId: email.emailId }).from(email).where(eq(email.accountId, accountId)).all();
-		const emailIds = emailRows.map(row => row.emailId);
-		if (emailIds.length > 0) {
-			await starService.removeByEmailIds(c, emailIds);
-		}
-		await attService.removeByAccountId(c, accountId);
-		await orm(c).delete(email).where(eq(email.accountId, accountId)).run();
+		// Do not load every message id for a large mailbox into JavaScript.
+		const db = c.env.db;
+		const [keys] = await db.batch([
+			db.prepare('SELECT DISTINCT key FROM attachments WHERE account_id = ?').bind(accountId),
+			db.prepare('DELETE FROM attachments WHERE account_id = ?').bind(accountId),
+			db.prepare('DELETE FROM star WHERE email_id IN (SELECT email_id FROM email WHERE account_id = ?)').bind(accountId),
+			db.prepare('DELETE FROM email WHERE account_id = ?').bind(accountId)
+		]);
+		await attService.removeUnreferenced(c, keys.results.map(row => row.key));
 	},
 
 	async read(c, params, userId) {

@@ -1,4 +1,4 @@
-const MAX_EDGE_CACHE_BYTES = 10 * 1024 * 1024;
+const MAX_EDGE_CACHE_BYTES = 2 * 1024 * 1024;
 
 export function isPublicAssetKey(key) {
 	if (!key || typeof key !== 'string') return false;
@@ -22,7 +22,7 @@ export async function matchAssetCache(req, cacheKey) {
 	const cache = getEdgeCache();
 	if (!cache || (req.method !== 'GET' && req.method !== 'HEAD')) return null;
 
-	const cached = await cache.match(cacheKey);
+	const cached = await cache.match(cacheKey).catch(() => null);
 	if (!cached) return null;
 
 	const ifNoneMatch = req.headers.get('If-None-Match');
@@ -42,12 +42,16 @@ export function putEdgeCache(ctx, cacheKey, resp, maxBytes = MAX_EDGE_CACHE_BYTE
 	const cache = getEdgeCache();
 	if (!cache || !resp || !resp.ok || resp.status !== 200) return;
 
-	const lenHeader = resp.headers.get('Content-Length');
-	if (lenHeader && Number(lenHeader) > maxBytes) return;
+	// Cloning a large or unbounded stream can queue the whole body for a slow reader.
+	const length = resp.headers.get('Content-Length');
+	if (!length || !/^\d+$/.test(length) || Number(length) > Math.min(maxBytes, MAX_EDGE_CACHE_BYTES)) return;
+	if (resp.headers.has('Set-Cookie') || /\b(?:no-store|private)\b/i.test(resp.headers.get('Cache-Control'))) return;
+	if (!ctx?.waitUntil || !resp.body || resp.bodyUsed) return;
 
-	const task = cache.put(cacheKey, resp.clone()).catch(() => {});
-	if (ctx && typeof ctx.waitUntil === 'function') {
-		ctx.waitUntil(task);
+	try {
+		ctx.waitUntil(cache.put(cacheKey, resp.clone()).catch(() => {}));
+	} catch {
+		// Serve the original response even if the optional cache is unavailable.
 	}
 }
 

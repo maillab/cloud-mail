@@ -15,10 +15,6 @@ import cryptoUtils from '../utils/crypto-utils';
 import roleService from './role-service';
 import dayjs from 'dayjs';
 import { t } from '../i18n/i18n.js';
-import orm from '../entity/orm';
-import user from '../entity/user';
-import account from '../entity/account';
-import { count, eq } from 'drizzle-orm';
 import reqUtils from '../utils/req-utils';
 import { revokeUserWs } from '../websocket/notify';
 
@@ -90,26 +86,9 @@ const loginService = {
 			throw new BizError(t('noDomainPermReg'), 403);
 		}
 
-		const { salt, hash } = await cryptoUtils.hashPassword(password);
-
-		const userId = await userService.insert(c, { email, regKeyId: 0, password: hash, salt, type: defType });
-
-		// 并发竞态防护：若多请求同时通过前置检查导致用户数 > 1，保留最先创建的 user 并回滚后者
-		const totalRow = await orm(c).select({ total: count() }).from(user).get();
-		if (Number(totalRow?.total || 0) > 1) {
-			await orm(c).delete(user).where(eq(user.userId, userId)).run();
-			throw new BizError(t('regDisabled'));
+		if (!await userService.createFirstAdmin(c, email, password, defType)) {
+			throw new BizError(t('regDisabled', null, c));
 		}
-
-		try {
-			await accountService.insert(c, { userId, email, name: emailUtils.getName(email) });
-		} catch (e) {
-			await orm(c).delete(account).where(eq(account.userId, userId)).run();
-			await orm(c).delete(user).where(eq(user.userId, userId)).run();
-			throw e;
-		}
-
-		await userService.updateUserInfo(c, userId, true);
 
 		return { regVerifyOpen: false };
 

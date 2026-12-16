@@ -18,7 +18,6 @@ import reqUtils from '../utils/req-utils';
 import {oauth} from "../entity/oauth";
 import oauthService from "./oauth-service";
 import settingService from './setting-service';
-import starService from './star-service';
 import userContext from '../security/user-context';
 import { revokeUserWs } from '../websocket/notify';
 
@@ -140,7 +139,6 @@ const userService = {
 	async physicsDelete(c, params) {
 		let { userIds } = params;
 		userIds = userIds.split(',').map(Number);
-		await starService.removeByUserIds(c, userIds);
 		await accountService.physicsDeleteByUserIds(c, userIds);
 		await oauthService.deleteByUserIds(c, userIds);
 		await orm(c).delete(user).where(inArray(user.userId, userIds)).run();
@@ -353,36 +351,33 @@ const userService = {
 			.run();
 	},
 
+	// D1 executes a batch atomically. Only the first successful insert creates a mailbox.
+	async createFirstAdmin(c, email, password, type) {
+		const { salt, hash } = await cryptoUtils.hashPassword(password);
+		const ip = c.req ? reqUtils.getIp(c) : 'Unknown';
+		const { os, browser, device } = c.req ? reqUtils.getUserAgent(c) : { os: '', browser: '', device: 'Desktop' };
+		const db = c.env.db;
+		const [created] = await db.batch([
+			db.prepare(`
+				INSERT INTO user (email, password, salt, type, active_time, create_ip, active_ip, os, browser, device)
+				SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+				WHERE NOT EXISTS (SELECT 1 FROM user)
+			`).bind(email, hash, salt, type, dayjs().format('YYYY-MM-DD HH:mm:ss'), ip, ip, os, browser, device),
+			db.prepare(`
+				INSERT INTO account (user_id, email, name)
+				SELECT last_insert_rowid(), ?, ? WHERE changes() = 1
+			`).bind(email, emailUtils.getName(email))
+		]);
+		return created.meta.changes === 1;
+	},
+
 	async initAdmin(c) {
 		const email = String(c.env.admin || '').trim();
 		const password = String(c.env.password || '');
-
-		if (!email || !password) {
-			return;
-		}
-
-		const [exist, hasUser] = await Promise.all([
-			userService.selectByEmailIncludeDel(c, email),
-			userService.hasAnyUser(c)
-		]);
-		if (exist || hasUser) {
-			return;
-		}
+		if (!email || !password || await this.hasAnyUser(c)) return;
 
 		const role = await roleService.selectDefaultRole(c);
-		const { salt, hash } = await cryptoUtils.hashPassword(password);
-		const userId = await userService.insert(c, {
-			email,
-			password: hash,
-			salt,
-			type: role?.roleId || 1
-		});
-		await userService.updateUserInfo(c, userId, true);
-		await accountService.insert(c, {
-			userId,
-			email,
-			name: emailUtils.getName(email)
-		});
+		await this.createFirstAdmin(c, email, password, role?.roleId || 1);
 	},
 
 	async add(c, params) {

@@ -276,7 +276,7 @@ async function ensureDetailLoaded() {
     if (alive) router.replace({ name: 'email' })
     return
   }
-  if (emailStore.detailMap[id]) return
+  if (emailStore.cachedDetail(id)) return
   try {
     const res = await emailStore.loadDetail(id, emailStore.contentData.delType === 'physics')
     if (alive && !res && email.value?.emailId === id && !email.value?.content && !email.value?.text) {
@@ -431,7 +431,7 @@ const handleDelete = () => {
       type: 'success',
       plain: true,
     })
-    delete emailStore.detailMap[deletedId]
+    emailStore.forgetDetail(deletedId)
     emailStore.contentData.email = null
     emailStore.contentMeta.emailId = 0
     emailStore.deleteIds = [deletedId]

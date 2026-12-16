@@ -1,9 +1,9 @@
 import app from './hono/webs';
 import { email } from './email/email';
 import emailService from './service/email-service';
+import settingService from './service/setting-service';
 import r2Service from './service/r2-service';
 import oauthService from './service/oauth-service';
-import analysisService from './service/analysis-service';
 import { handleWsUpgrade } from './websocket/connect';
 import { getWsUser } from './websocket/auth';
 import proxyService from './service/proxy-service';
@@ -113,9 +113,9 @@ export default {
 	email: email,
 	async scheduled(c, env, ctx) {
 		const invocationCtx = { env };
+		await settingService.ensureReady(invocationCtx);
 		await emailService.completeReceiveAll(invocationCtx)
 		await emailService.autoClean(invocationCtx)
-		await analysisService.refreshEchartsCache(invocationCtx)
 		await oauthService.clearNoBindOathUser(invocationCtx)
 	},
 };

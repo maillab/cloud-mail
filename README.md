@@ -85,18 +85,15 @@ Cloud Mail 是一个可完整运行在 Cloudflare 边缘网络上的**个人云�
      | `jwt_secret` | JWT 与初始化签名密钥（**禁止包含** `? % # / \`） | `my_random_secret_string_2026` |
      | `password` | 可选；设置后初始化自动创建管理员，留空则在登录页注册 | `StrongPass123!` |
      | `analysis_cache` | 可选；是否将统计数据缓存至 KV（`true` / `false`） | `false` |
-5. **绑定自定义域名并初始化数据库（必须）**：
+5. **绑定自定义域名并打开邮箱**
    - 在 Worker → **设置 → 域和路由** 绑定自定义域名（例如 `mail.example.com`）。
-   - 用浏览器访问一次初始化接口（将尖括号内容替换为实际值，页面显示 `success` 即成功）：
-     ```text
-     https://<你的Worker域名或自定义域名>/api/init/<你设置的jwt_secret>
-     ```
+   - 打开邮箱时，首次 API 请求会自动创建或升级 D1 表结构，保留已有邮件和账号。无需将 `jwt_secret` 填入网址。
 
 ---
 
 ### 方式二：GitHub Actions 一键自动部署
 
-仓库内置了完整的自动化部署工作流（[.github/workflows/deploy-cloudflare.yml](.github/workflows/deploy-cloudflare.yml)），会自动完成前端编译、KV / D1 资源创建或绑定、Worker 部署以及数据库表结构初始化。
+仓库内置的[部署工作流](.github/workflows/deploy-cloudflare.yml)会编译前端、创建或绑定 KV / D1 并部署 Worker。首次 API 请求、收信或定时任务会触发数据库初始化。
 
 1. **Fork 本仓库**到你自己的 GitHub 账号。
 2. **获取 Cloudflare 凭证**：
@@ -117,7 +114,7 @@ Cloud Mail 是一个可完整运行在 Cloudflare 边缘网络上的**个人云�
    **可选项（建议按需设置）**：
    | 变量名 | 说明 | 默认值 / 示例 |
    |---|---|---|
-   | `CUSTOM_DOMAIN` | 绑定自定义访问域名（未启用 `workers.dev` 时建议填写，以便自动初始化） | `mail.example.com` |
+   | `CUSTOM_DOMAIN` | 邮箱网页的自定义访问域名，未启用 `workers.dev` 时建议填写 | `mail.example.com` |
    | `PASSWORD` | 管理员初始密码；留空则首次打开网页在登录页注册管理员 | `StrongPass123!` |
    | `NAME` | Worker 服务名（同时用作自动创建的 D1/KV 名称） | `cloud-mail` |
    | `D1_DATABASE_ID` | 已有 D1 数据库 UUID；留空则自动查找或创建 | `xxxxxxxx-xxxx-...` |
@@ -129,7 +126,7 @@ Cloud Mail 是一个可完整运行在 Cloudflare 边缘网络上的**个人云�
    | `PROJECT_LINK` | 登录页右下角是否显示 GitHub 图标入口 | `true` |
 
 4. **触发部署**：
-   进入 GitHub 仓库的 **Actions** → 选择 **🚀 Deploy cloud-mail to Cloudflare Workers** → 点击 **Run workflow**（后续每次推送 `main` 分支也会自动触发）。工作流运行成功后即已完成部署与数据库初始化。
+   进入 GitHub 仓库的 **Actions** → 选择 **🚀 Deploy cloud-mail to Cloudflare Workers** → 点击 **Run workflow**。后续推送到 `main` 也会触发部署。部署成功后，打开邮箱即可自动初始化数据库。
 
 ---
 
@@ -168,14 +165,11 @@ Cloud Mail 是一个可完整运行在 Cloudflare 边缘网络上的**个人云�
      ```
    - 请保留默认的 `[[durable_objects.bindings]]`（`ws` / `MailHub`）、`[[migrations]]`、`[ai]`、`[assets]` 与 `[triggers]` 配置，不要改动绑定名称。
 
-4. **部署 Worker 并初始化数据库**：
+4. **部署 Worker**
    ```bash
    npx wrangler deploy
    ```
-   部署完成后，在浏览器访问以下地址执行初始化（返回 `success` 即成功）：
-   ```text
-   https://<你的Worker域名或自定义域名>/api/init/<你配置的jwt_secret>
-   ```
+   部署完成后打开邮箱，Worker 会自动初始化或升级数据库。如果没有设置 `password`，请在登录页完成首次管理员注册。
 
 ---
 

@@ -3,7 +3,10 @@ import { IMMUTABLE_CACHE_CONTROL, publicFileHeaders } from '../utils/att-headers
 const kvObjService = {
 
 	async putObj(c, key, content, metadata) {
-		await c.env.kv.put(key, content, { metadata: metadata });
+		const size = content?.byteLength;
+		await c.env.kv.put(key, content, {
+			metadata: Number.isSafeInteger(size) ? { ...metadata, contentLength: size } : metadata
+		});
 	},
 
 	async deleteObj(c, keys) {
@@ -25,7 +28,7 @@ const kvObjService = {
 	},
 
 	async getObj(c, key) {
-		const obj = await c.env.kv.getWithMetadata(key, { type: "arrayBuffer" });
+		const obj = await c.env.kv.getWithMetadata(key, { type: 'stream' });
 		if (!obj.value) {
 			return null;
 		}
@@ -37,7 +40,7 @@ const kvObjService = {
 				contentDisposition: obj.metadata?.contentDisposition,
 				cacheControl: obj.metadata?.cacheControl || (isContentHashed ? IMMUTABLE_CACHE_CONTROL : undefined),
 				etag: `"kv-${key}"`,
-				contentLength: obj.value?.byteLength
+				contentLength: obj.metadata?.contentLength
 			})
 		});
 	},

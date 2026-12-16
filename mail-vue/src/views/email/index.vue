@@ -29,7 +29,6 @@ import { allEmailList, allEmailDelete, allEmailLatest } from "@/request/all-emai
 import { starAdd, starCancel } from "@/request/star.js";
 import { hasPerm } from "@/perm/perm.js";
 import { computed, defineOptions, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue";
-import { sleep } from "@/utils/time-utils.js";
 import router from "@/router/index.js";
 import {
   allEmailWs,
@@ -47,7 +46,6 @@ const emailStore = useEmailStore();
 const accountStore = useAccountStore();
 const settingStore = useSettingStore();
 const scroll = ref({});
-const existIds = new Set();
 const viewActive = ref(true);
 let pullTimer = null;
 let unsubInbox = null;
@@ -107,7 +105,6 @@ onBeforeUnmount(() => {
 watch(
   [() => emailStore.inboxTab, () => accountStore.currentAccountId],
   () => {
-    existIds.clear();
     inboxWs.sync();
     allEmailWs.sync();
     scroll.value.refreshList?.();
@@ -182,74 +179,25 @@ async function pullLatest() {
     return;
   }
 
-  if (scroll.value.firstLoad) {
-    return;
-  }
-
-  if (isNoone.value) {
-    const latestId = scroll.value.latestEmail?.emailId;
-    if (!latestId && latestId !== 0) return;
-
-    try {
-      const list = await allEmailLatest(latestId);
-      if (!isNoone.value || !viewActive.value) return;
-      const nooneList = (list || []).filter(item => item.status === EMAIL_STATUS_NOONE);
-      if (nooneList.length > 0) {
-        for (let email of nooneList) {
-          if (!isNoone.value || !viewActive.value) break;
-          if (!existIds.has(email.emailId)) {
-            if (existIds.size > 500) existIds.clear();
-            existIds.add(email.emailId);
-            scroll.value.addItem(email);
-            await sleep(50);
-          }
-        }
-      }
-    } catch (e) {
-      if (e.code === 401 || e.code === 403) {
-        settingStore.settings.autoRefresh = 1;
-        allEmailWs.sync();
-      }
-      console.error(e);
-    }
-    return;
-  }
-
-  const latestId = scroll.value.latestEmail?.emailId;
+  const cursor = scroll.value?.latestEmail;
+  if (!viewActive.value || !cursor || scroll.value.firstLoad) return;
+  const noone = isNoone.value;
   const accountId = accountStore.currentAccountId;
-  const allReceive = scroll.value.latestEmail?.allReceive;
-
-  if (accountId !== scroll.value.latestEmail?.reqAccountId) {
-    return;
-  }
+  if (!noone && cursor.reqAccountId !== accountId) return;
 
   try {
-    const list = await emailLatest(latestId, accountId, allReceive);
-
-    if (isNoone.value || !viewActive.value || accountId !== accountStore.currentAccountId || allReceive !== accountStore.currentAccount.allReceive) {
-      return;
-    }
-
-    if (list.length > 0) {
-      for (let email of list) {
-        if (isNoone.value || !viewActive.value || accountId !== accountStore.currentAccountId || allReceive !== accountStore.currentAccount.allReceive) {
-          break;
-        }
-        email.reqAccountId = accountId;
-        email.allReceive = allReceive;
-
-        if (!existIds.has(email.emailId)) {
-          if (existIds.size > 500) existIds.clear();
-          existIds.add(email.emailId);
-          scroll.value.addItem(email);
-          await sleep(50);
-        }
-      }
-    }
+    const list = noone
+      ? await allEmailLatest(cursor.emailId)
+      : await emailLatest(cursor.emailId, accountId, cursor.allReceive);
+    if (!viewActive.value || noone !== isNoone.value || accountId !== accountStore.currentAccountId) return;
+    if (!noone && cursor.allReceive !== accountStore.currentAccount.allReceive) return;
+    const filter = noone ? item => item.status === EMAIL_STATUS_NOONE : null;
+    if (scroll.value.addLatest(cursor, list, filter)) schedulePullLatest();
   } catch (e) {
     if (e.code === 401 || e.code === 403) {
       settingStore.settings.autoRefresh = 1;
-      inboxWs.sync();
+      if (noone) allEmailWs.sync();
+      else inboxWs.sync();
     }
     console.error(e);
   }
@@ -284,8 +232,10 @@ function getEmailList(emailId, size) {
   return emailStore.fetchList(full =>
     emailList(accountId, allReceive, emailId, 0, size, 0, full, emailStore.searchParams)
   ).then(data => {
-    data.latestEmail.reqAccountId = accountId;
-    data.latestEmail.allReceive = allReceive;
+    if (data.latestEmail) {
+      data.latestEmail.reqAccountId = accountId;
+      data.latestEmail.allReceive = allReceive;
+    }
     return data;
   });
 }

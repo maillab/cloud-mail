@@ -1,3 +1,4 @@
+import { replaceAsync } from '../utils/bounded-replace';
 import settingService from './setting-service';
 import { buildProxyCacheKey, getEdgeCache, putEdgeCache } from '../utils/edge-cache';
 
@@ -27,7 +28,7 @@ const PROXY_MAX_REDIRECTS = 5;
 const PROXY_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const PROXY_TIMEOUT_MS = 10_000;
 const PROXY_MAX_BYTES = 10 * 1024 * 1024;
-const PROXY_CACHE_MAX_BYTES = 5 * 1024 * 1024;
+const PROXY_CACHE_MAX_BYTES = 1024 * 1024;
 const encoder = new TextEncoder();
 const signingKeyCache = new Map();
 
@@ -126,18 +127,6 @@ function encodeAttrValue(val, quote) {
 	return out;
 }
 
-async function replaceAsync(str, regex, asyncFn) {
-	const matches = [];
-	str.replace(regex, (...args) => {
-		matches.push(args);
-		return args[0];
-	});
-	if (!matches.length) return str;
-	const replacements = await Promise.all(matches.map(args => asyncFn(...args)));
-	let idx = 0;
-	return str.replace(regex, () => replacements[idx++]);
-}
-
 function extractCssProp(style, propName) {
 	if (!style) return '';
 	const m = style.match(new RegExp(`(?:^|;)\\s*${propName}\\s*:\\s*([^;]+)`, 'i'));
@@ -224,7 +213,7 @@ const proxyService = {
 			const cache = getEdgeCache();
 			const cacheKey = cache ? buildProxyCacheKey(target.href) : null;
 			if (cache && cacheKey && (!req || req.method === 'GET' || req.method === 'HEAD')) {
-				const cached = await cache.match(cacheKey);
+				const cached = await cache.match(cacheKey).catch(() => null);
 				if (cached) {
 					if (req?.method === 'HEAD') {
 						void cached.body?.cancel?.();
@@ -239,6 +228,9 @@ const proxyService = {
 				signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
 				// 使用文档保留地址覆盖可修改的访客 IP 头。
 				headers: {
+					'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+					'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+					'Accept-Encoding': 'gzip, deflate, br, zstd',
 					'X-Real-IP': PROXY_IP_PLACEHOLDER,
 					'CF-Connecting-IP': PROXY_IP_PLACEHOLDER
 				}
@@ -261,7 +253,9 @@ const proxyService = {
 
 			if (!res.ok) {
 				await res.body?.cancel();
-				return new Response(null, { status: 502 });
+				// Keep image-host errors diagnosable without relaying their body or headers.
+				const status = res.status >= 400 && res.status < 600 ? res.status : 502;
+				return new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
 			}
 
 			let type = res.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
@@ -296,6 +290,10 @@ const proxyService = {
 				headers.set('Content-Disposition', disposition.replace(/[\r\n\0]/g, ''));
 			}
 
+			const cacheable = !res.headers.has('Set-Cookie') &&
+				!/\b(?:no-cache|no-store|private)\b/i.test(res.headers.get('Cache-Control'));
+			if (!cacheable) headers.set('Cache-Control', 'private, no-store');
+
 			const encoding = res.headers.get('Content-Encoding')?.toLowerCase();
 
 			if (req?.method === 'HEAD') {
@@ -314,7 +312,7 @@ const proxyService = {
 			}
 
 			const response = new Response(body, { status: res.status, headers });
-			if (cache && cacheKey && (!req || req.method === 'GET')) {
+			if (cache && cacheKey && cacheable && (!req || req.method === 'GET')) {
 				putEdgeCache(ctx, cacheKey, response, PROXY_CACHE_MAX_BYTES);
 			}
 			return response;
@@ -389,7 +387,7 @@ const proxyService = {
 			let pending = cache.get(url);
 			if (!pending) {
 				pending = this.toProxyPath(url, exp, key);
-				cache.set(url, pending);
+				if (cache.size < 256 && url.length <= 4096) cache.set(url, pending);
 			}
 			return pending;
 		};
@@ -648,15 +646,13 @@ const proxyService = {
 
 	// 改写 srcset 里每一段 URL，保留 1x / 2x 等描述符。
 	async rewriteSrcset(srcset, rewriteUrl) {
-		const parts = await Promise.all(String(srcset).split(',').map(async part => {
+		return replaceAsync(String(srcset), /[^,]+/g, async part => {
 			const bits = part.trim().split(/\s+/);
 			const path = await rewriteUrl(bits[0]);
-			if (path) {
-				bits[0] = path;
-			}
+			if (!path) return part;
+			bits[0] = path;
 			return bits.join(' ');
-		}));
-		return parts.join(', ');
+		}, 4);
 	},
 
 	// 还原 srcset 里每一段代理地址。
@@ -678,11 +674,8 @@ const proxyService = {
 		}
 		let next = css;
 		if (/url\s*\(/i.test(next)) {
-			const matches = Array.from(next.matchAll(CSS_URL_REGEX));
-			const paths = await Promise.all(matches.map(match => rewriteUrl(match[1] ?? match[2] ?? match[3] ?? '')));
-			let index = 0;
-			next = next.replace(CSS_URL_REGEX, (match, dq, sq) => {
-				const path = paths[index++];
+			next = await replaceAsync(next, CSS_URL_REGEX, async (match, dq, sq, uq) => {
+				const path = await rewriteUrl(dq ?? sq ?? uq ?? '');
 				const quote = dq !== undefined ? '"' : (sq !== undefined ? "'" : '');
 				return path ? 'url(' + quote + path + quote + ')' : match;
 			});

@@ -9,12 +9,17 @@ import r2Service from './r2-service';
 import constant from '../const/constant';
 import BizError from '../error/biz-error';
 import { t } from '../i18n/i18n';
+import { dbInit } from '../init/init';
 import { withSchemaRecovery } from '../init/schema-migrations';
 import userContext from '../security/user-context';
 import jwtUtils from '../utils/jwt-utils';
 import domainUtils from '../utils/domain-uitls';
 import { IMMUTABLE_CACHE_CONTROL, sanitizeDispositionFilename } from '../utils/att-headers';
 
+// Bump after schema changes so stale KV snapshots trigger one idempotent migration.
+const SETTING_VERSION = 1;
+const initializing = new WeakMap();
+const ready = new WeakSet();
 const perCtxSettingCache = new WeakMap();
 const MAX_BG_BASE64_LEN = 20 * 1024 * 1024; // ~15MB binary limit
 
@@ -58,32 +63,49 @@ function maskSecret(val, showChars = 6) {
 
 const settingService = {
 
-	async refresh(c) {
-		const settingRow = await withSchemaRecovery(c, () => orm(c).select().from(setting).get());
-		settingRow.resendTokens = JSON.parse(settingRow.resendTokens || '{}');
-		settingRow.r2Domain = '';
-		if (c && typeof c === 'object') {
-			c.set?.('setting', settingRow);
-			perCtxSettingCache.set(c, settingRow);
+	// Share only the raw DB snapshot. Each request normalizes its own copy.
+	async initialize(c) {
+		const db = c.env.db;
+		if (!db) throw new BizError('D1 database not bound', 502);
+		let pending = initializing.get(db);
+		if (!pending) {
+			pending = dbInit.init(c)
+				.then(() => this.cacheSettings(c))
+				.finally(() => initializing.delete(db));
+			initializing.set(db, pending);
 		}
-		await c.env.kv.put(KvConst.SETTING, JSON.stringify(settingRow));
+		return this.load(c, await pending);
+	},
+
+	async ensureReady(c) {
+		if (!ready.has(c.env.db)) await this.query(c);
+	},
+
+	async cacheSettings(c) {
+		const row = await withSchemaRecovery(c, () => orm(c).select().from(setting).get());
+		if (!row) throw new BizError('Database not initialized.', 502);
+		row.resendTokens = JSON.parse(row.resendTokens || '{}');
+		row.r2Domain = '';
+		row.schemaVersion = SETTING_VERSION;
+		await c.env.kv.put(KvConst.SETTING, JSON.stringify(row));
+		return row;
+	},
+
+	async refresh(c) {
+		return this.load(c, await this.cacheSettings(c));
 	},
 
 	async query(c) {
+		const current = c.get?.('setting') || perCtxSettingCache.get(c);
+		if (current?.schemaVersion === SETTING_VERSION) return current;
 
-		if (c?.get?.('setting')) {
-			return c.get('setting');
-		}
-		if (c && typeof c === 'object' && perCtxSettingCache.has(c)) {
-			return perCtxSettingCache.get(c);
-		}
+		const cached = await c.env.kv.get(KvConst.SETTING, { type: 'json' });
+		if (cached?.schemaVersion !== SETTING_VERSION) return this.initialize(c);
+		return this.load(c, cached);
+	},
 
-		const settingData = await c.env.kv.get(KvConst.SETTING, { type: 'json' });
-
-		if (!settingData) {
-			throw new BizError('数据库未初始化 Database not initialized.');
-		}
-
+	load(c, snapshot) {
+		const settingData = { ...snapshot };
 		const domainList = domainUtils.getDomainList(c.env.domain);
 
 		if (!domainList) {
@@ -112,6 +134,7 @@ const settingService = {
 		settingData.autoRefresh = Number(settingData.autoRefresh) === 1 ? 1 : 2; // 1 关闭，2 开启
 		settingData.resendTokens = settingData.resendTokens && typeof settingData.resendTokens === 'object' ? settingData.resendTokens : {};
 
+		ready.add(c.env.db);
 		c?.set?.('setting', settingData);
 		if (c && typeof c === 'object') {
 			perCtxSettingCache.set(c, settingData);
@@ -199,24 +222,12 @@ const settingService = {
 			return;
 		}
 
-		await withSchemaRecovery(c, () => orm(c).update(setting).set(updateData).returning().get());
+		await withSchemaRecovery(c, () => orm(c).update(setting).set(updateData).run());
 		await this.refresh(c);
 	},
 
 	async deleteBackground(c) {
-
-		const { background } = await this.query(c);
-		if (!background) return;
-
-		if (/^https?:\/\//i.test(background)) {
-			await withSchemaRecovery(c, () => orm(c).update(setting).set({ background: '' }).run());
-			await this.refresh(c);
-			return;
-		}
-
-		await r2Service.delete(c, background);
-		await withSchemaRecovery(c, () => orm(c).update(setting).set({ background: '' }).run());
-		await this.refresh(c);
+		await this.setBackground(c, { background: '' });
 	},
 
 	async setBackground(c, params) {
@@ -231,6 +242,7 @@ const settingService = {
 			throw new BizError('Background image is too large', 413);
 		}
 
+		const { background: previous } = await this.query(c);
 		const isRemoteUrl = Boolean(background && /^https?:\/\//i.test(background.trim()));
 		if (isRemoteUrl) {
 			background = background.trim();
@@ -239,16 +251,15 @@ const settingService = {
 			}
 		} else if (background) {
 			let file;
-			let arrayBuffer;
 			try {
-				file = fileUtils.base64ToFile(background);
-				arrayBuffer = await file.arrayBuffer();
+				file = fileUtils.decodeDataUrl(background);
 			} catch {
 				throw new BizError('Invalid background image', 400);
 			}
 			const safeFilename = sanitizeDispositionFilename(file.name);
-			const key = constant.BACKGROUND_PREFIX + await fileUtils.getBuffHash(arrayBuffer) + fileUtils.getExtFileName(safeFilename);
-			await r2Service.putObj(c, key, arrayBuffer, {
+			const key = constant.BACKGROUND_PREFIX + await fileUtils.getBuffHash(file.bytes) + fileUtils.getExtFileName(safeFilename);
+			if (key === previous) return key;
+			await r2Service.putObj(c, key, file.bytes, {
 				contentType: file.type,
 				cacheControl: IMMUTABLE_CACHE_CONTROL,
 				contentDisposition: `inline; filename="${safeFilename}"`
@@ -256,10 +267,18 @@ const settingService = {
 			background = key;
 		}
 
-		await this.deleteBackground(c);
+		if ((previous || '') === (background || '')) return background || '';
 
 		await withSchemaRecovery(c, () => orm(c).update(setting).set({ background: background || '' }).run());
 		await this.refresh(c);
+		// Keep the previous file until the replacement has been saved and published.
+		if (previous?.startsWith(constant.BACKGROUND_PREFIX)) {
+			try {
+				await r2Service.delete(c, previous);
+			} catch {
+				console.warn('Previous background cleanup deferred');
+			}
+		}
 		return background || '';
 	},
 
@@ -283,10 +302,8 @@ const settingService = {
 
 	async websiteConfig(c) {
 
-		const [settingRow, userCountRow] = await Promise.all([
-			this.get(c),
-			orm(c).select({ total: count() }).from(user).get()
-		]);
+		const settingRow = await this.get(c);
+		const userCountRow = await orm(c).select({ total: count() }).from(user).get();
 		const hasUsers = Number(userCountRow?.total || 0) > 0;
 		const authed = settingRow.loginDomain === 1 ? await this.hasActiveSession(c) : true;
 
