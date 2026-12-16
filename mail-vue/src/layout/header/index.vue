@@ -1,7 +1,7 @@
 <template>
   <div class="top-chrome" ref="chromeRef">
     <!-- Dedicated glass backdrop layer so child popovers/drawers keep independent GPU backdrop-filter -->
-    <div class="header-glass-layer" aria-hidden="true"></div>
+    <div class="header-glass-layer glass-pane" aria-hidden="true"></div>
 
     <!-- Single-Row Top Bar -->
     <div class="header-bar">
@@ -18,7 +18,7 @@
         <!-- Hidden Menu Trigger Pill -->
         <button
           type="button"
-          class="menu-trigger"
+          class="menu-trigger glass-control"
           :class="{ open: navMenuOpen }"
           :aria-expanded="navMenuOpen"
           :aria-label="$t('navMenu')"
@@ -66,7 +66,7 @@
 
         <button
           type="button"
-          class="icon-action-btn"
+          class="icon-action-btn glass-control"
           :title="uiStore.dark ? $t('lightTheme') : $t('darkTheme')"
           :aria-label="uiStore.dark ? $t('lightTheme') : $t('darkTheme')"
           @click="toggleTheme"
@@ -81,7 +81,7 @@
           popper-class="detail-dropdown"
           @visible-change="userCardVisible = $event"
         >
-          <button type="button" class="user-trigger">
+          <button type="button" class="user-trigger glass-control">
             <div class="avatar-badge">
               {{ formatName(userStore.user?.email || '') }}
             </div>
@@ -512,18 +512,19 @@ onBeforeUnmount(() => {
 .header-glass-layer {
   position: absolute;
   inset: 0;
-  background: var(--header-glass);
-  backdrop-filter: saturate(185%) blur(var(--ws-blur, 18px));
-  -webkit-backdrop-filter: saturate(185%) blur(var(--ws-blur, 18px));
-  border-bottom: 1px solid var(--border-subtle);
+  background: linear-gradient(112deg,
+    rgb(var(--glass-header-rgb) / calc(var(--header-alpha) + .1)),
+    rgb(var(--glass-header-rgb) / calc(var(--header-alpha) - .08 * (1 - var(--header-alpha)))),
+    rgb(var(--glass-header-rgb) / calc(var(--header-alpha) + .08)));
+  border-radius: min(17px, var(--pane-radius));
   pointer-events: none;
   z-index: 81;
 }
 
 .header-bar {
   position: relative;
-  height: 56px;
-  padding: 0 24px;
+  height: var(--header-height);
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -532,9 +533,8 @@ onBeforeUnmount(() => {
   z-index: 82;
 
   @media (max-width: 767px) {
-    height: 52px;
-    padding: 0 12px;
-    gap: 8px;
+    padding: 0 9px;
+    gap: 6px;
   }
 }
 
@@ -543,7 +543,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   min-width: 0;
-  flex-shrink: 0;
+  flex-shrink: 1;
 
   @media (max-width: 767px) {
     gap: 6px;
@@ -558,15 +558,15 @@ onBeforeUnmount(() => {
   border: none;
   background: transparent;
   cursor: pointer;
-  flex-shrink: 0;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .brand-logo-wrap {
+  flex-shrink: 0;
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -574,18 +574,18 @@ onBeforeUnmount(() => {
 }
 
 .brand-logo {
-  width: 18px;
-  height: 18px;
+  width: 29px;
+  height: 29px;
   object-fit: contain;
 }
 
 .brand-title {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.025em;
   color: var(--text-primary);
   white-space: nowrap;
-  max-width: 160px;
+  max-width: min(160px, 17vw);
   overflow: hidden;
   text-overflow: ellipsis;
 
@@ -595,7 +595,8 @@ onBeforeUnmount(() => {
 }
 
 .header-slash {
-  color: var(--border-strong);
+  color: var(--text-muted);
+  opacity: .55;
   font-size: 16px;
   font-weight: 300;
   line-height: 1;
@@ -606,11 +607,10 @@ onBeforeUnmount(() => {
 }
 
 .menu-trigger {
-  height: 34px;
+  min-width: 0;
+  height: 35px;
   padding: 0 11px 0 10px;
   border-radius: 9px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-subtle);
   color: var(--text-primary);
   font-size: 13.5px;
   font-weight: 600;
@@ -621,18 +621,30 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 
+  .trigger-route-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (max-width: 360px) {
+    padding: 0 6px;
+    gap: 4px;
+    .trigger-route-icon { display: none; }
+  }
+
   .trigger-route-icon {
-    color: var(--brand-primary);
+    color: var(--accent-ink);
     flex-shrink: 0;
   }
 
   .trigger-caret {
+    flex-shrink: 0;
     color: var(--text-muted);
     transition: transform 180ms ease;
 
     &.open {
       transform: rotate(180deg);
-      color: var(--brand-primary);
+      color: var(--accent-ink);
     }
   }
 
@@ -646,16 +658,16 @@ onBeforeUnmount(() => {
   }
 
   &.open {
-    border-color: var(--brand-primary);
+    border-color: var(--accent-ink);
     background: var(--brand-primary-soft);
-    color: var(--brand-primary);
+    color: var(--accent-ink);
     box-shadow: 0 0 0 3px var(--brand-primary-soft);
   }
 }
 
 .header-search-slot {
   flex: 1;
-  min-width: 0;
+  min-width: 110px;
   display: flex;
   justify-content: center;
   max-width: 460px;
@@ -663,6 +675,7 @@ onBeforeUnmount(() => {
   @media (max-width: 767px) {
     justify-content: flex-end;
     max-width: none;
+    min-width: 34px;
   }
 }
 
@@ -675,23 +688,27 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+
+  @media (max-width: 360px) {
+    gap: 4px;
+  }
 }
 
 .compose-cta {
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 999px;
+  height: 35px;
+  padding: 0 17px;
+  border-radius: 11px;
   border: none;
-  background: var(--brand-primary);
+  background: var(--accent-fill);
   color: #ffffff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: 0 1px 4px rgba(37, 99, 235, 0.3);
+  box-shadow: var(--accent-shadow);
   transition: background-color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
 
   &:hover {
@@ -716,10 +733,8 @@ onBeforeUnmount(() => {
 
 .icon-action-btn {
   width: 34px;
-  height: 34px;
+  height: 35px;
   border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-subtle);
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
@@ -747,11 +762,9 @@ onBeforeUnmount(() => {
 }
 
 .user-trigger {
-  height: 34px;
+  height: 35px;
   padding: 3px 10px 3px 4px;
   border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-subtle);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -777,7 +790,8 @@ onBeforeUnmount(() => {
   width: 26px;
   height: 26px;
   border-radius: 999px;
-  background: var(--brand-primary);
+  background: var(--accent-fill);
+  box-shadow: var(--accent-shadow);
   color: #ffffff;
   font-size: 12px;
   font-weight: 700;
@@ -812,40 +826,35 @@ onBeforeUnmount(() => {
 /* Hidden Collapsible Top Menu Drawer */
 .nav-backdrop {
   position: fixed;
-  top: 56px;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(15, 23, 42, 0.28);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  inset: calc(var(--header-height) + var(--workspace-gap)) 0 0;
+  background: var(--glass-veil);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
   z-index: 79;
-
-  @media (max-width: 767px) {
-    top: 52px;
-  }
 }
 
 .floating-nav-drawer {
   position: absolute;
-  top: 100%;
+  top: calc(100% + var(--workspace-gap));
+  max-height: calc(100dvh - var(--header-height) - 3 * var(--workspace-gap));
+  overflow-y: auto;
+  border-radius: var(--pane-radius);
   left: 0;
   right: 0;
   background: var(--surface-popover);
   backdrop-filter: blur(32px) saturate(190%);
   -webkit-backdrop-filter: blur(32px) saturate(190%);
-  border-bottom: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--glass-edge);
+  border-top-color: var(--glass-highlight);
+  box-shadow: var(--glass-shadow), var(--shadow-md);
   z-index: 80;
 }
 
 .drawer-inner {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 18px 24px 22px;
+  padding: 22px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 
   @media (max-width: 767px) {
     padding: 14px 14px 18px;
@@ -865,7 +874,7 @@ onBeforeUnmount(() => {
 }
 
 .drawer-group-label {
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -876,17 +885,18 @@ onBeforeUnmount(() => {
 .drawer-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
 }
 
 .drawer-nav-item {
   height: 38px;
-  padding: 0 14px 0 11px;
+  padding: 0 clamp(10px, 1.5vw, 20px);
   border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-elevated);
+  border: 1px solid var(--glass-edge);
+  background: var(--glass-card);
+  box-shadow: var(--glass-card-shadow);
   color: var(--text-secondary);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
@@ -919,13 +929,13 @@ onBeforeUnmount(() => {
   }
 
   &.active {
-    background: var(--brand-primary-soft);
-    border-color: var(--brand-primary);
-    color: var(--brand-primary);
+    background: var(--accent-fill);
+    border-color: #fff;
+    color: #fff;
     font-weight: 600;
 
     .drawer-icon {
-      color: var(--brand-primary);
+      color: var(--accent-ink);
     }
   }
 
@@ -980,7 +990,7 @@ onBeforeUnmount(() => {
   height: 38px;
   border-radius: 10px;
   background: var(--brand-primary-soft);
-  color: var(--brand-primary);
+  color: var(--accent-ink);
   font-size: 15px;
   font-weight: 700;
   display: flex;
@@ -1020,7 +1030,7 @@ onBeforeUnmount(() => {
   }
 
   &:hover {
-    color: var(--brand-primary);
+    color: var(--accent-ink);
   }
 }
 

@@ -65,7 +65,7 @@
           <!-- Interactive 3D Glass Console Preview -->
           <div class="showcase-stage">
             <div class="showcase-glow" aria-hidden="true"></div>
-            <div class="preview-card" :style="previewTiltStyle">
+            <div class="preview-card glass-pane" :style="previewTiltStyle">
               <div class="preview-card-bar">
                 <div class="preview-dots">
                   <i class="dot-red"></i>
@@ -142,7 +142,7 @@
       <!-- Luminous Prism Auth Card Column -->
       <div class="auth-pane">
         <div class="auth-card-frame">
-          <div class="auth-card">
+          <div class="auth-card glass-pane">
             <div class="card-brand">
               <div class="card-logo-box">
                 <img :src="logoUrl" alt="Logo" class="card-logo"/>
@@ -949,12 +949,6 @@ function submitRegister() {
   cursor: pointer;
   transition: transform 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 
-  :global(.dark) & {
-    background: rgba(15, 23, 42, 0.68);
-    border-color: rgba(255, 255, 255, 0.12);
-    box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  }
-
   &.icon-only {
     width: 36px;
     padding: 0;
@@ -1032,13 +1026,6 @@ function submitRegister() {
     background-clip: text;
     color: transparent;
     animation: gradientFlow 7s ease infinite;
-
-    :global(.dark) & {
-      background: linear-gradient(120deg, #60a5fa 0%, #22d3ee 36%, #a78bfa 70%, #60a5fa 100%);
-      background-size: 220% auto;
-      -webkit-background-clip: text;
-      background-clip: text;
-    }
   }
 }
 
@@ -1075,12 +1062,6 @@ function submitRegister() {
   svg {
     color: var(--brand-primary);
   }
-
-  :global(.dark) & {
-    background: rgba(15, 23, 42, 0.56);
-    border-color: rgba(255, 255, 255, 0.1);
-    color: #cbd5e1;
-  }
 }
 
 /* Interactive 3D Showcase Stage */
@@ -1098,36 +1079,15 @@ function submitRegister() {
   z-index: 0;
   opacity: 0.85;
   pointer-events: none;
-
-  :global(.dark) & {
-    opacity: 0.65;
-  }
 }
 
 .preview-card {
   position: relative;
   z-index: 1;
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 18px;
-  box-shadow:
-    0 20px 44px -16px rgba(15, 23, 42, 0.16),
-    0 0 0 1px rgba(37, 99, 235, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --pane-alpha: .75;
   overflow: hidden;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
-
-  :global(.dark) & {
-    background: rgba(13, 19, 34, 0.78);
-    border-color: rgba(255, 255, 255, 0.12);
-    box-shadow:
-      0 24px 52px -16px rgba(0, 0, 0, 0.65),
-      0 0 0 1px rgba(96, 165, 250, 0.14),
-      inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  }
 }
 
 .preview-card-bar {
@@ -1138,11 +1098,6 @@ function submitRegister() {
   padding: 11px 16px;
   background: rgba(248, 250, 252, 0.68);
   border-bottom: 1px solid rgba(15, 23, 42, 0.06);
-
-  :global(.dark) & {
-    background: rgba(255, 255, 255, 0.03);
-    border-bottom-color: rgba(255, 255, 255, 0.07);
-  }
 }
 
 .preview-dots {
@@ -1168,10 +1123,6 @@ function submitRegister() {
   padding: 2px 10px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.045);
-
-  :global(.dark) & {
-    background: rgba(255, 255, 255, 0.06);
-  }
 }
 
 .preview-live {
@@ -1182,10 +1133,6 @@ function submitRegister() {
   font-weight: 700;
   letter-spacing: 0.05em;
   color: #059669;
-
-  :global(.dark) & {
-    color: #34d399;
-  }
 
   i {
     width: 6px;
@@ -1204,10 +1151,6 @@ function submitRegister() {
   border-bottom: 1px solid rgba(15, 23, 42, 0.055);
   transition: background-color 0.16s ease;
 
-  :global(.dark) & {
-    border-bottom-color: rgba(255, 255, 255, 0.06);
-  }
-
   &:last-child {
     border-bottom: none;
   }
@@ -1224,10 +1167,6 @@ function submitRegister() {
       width: 3px;
       border-radius: 0 99px 99px 0;
       background: linear-gradient(180deg, #3b82f6, #06b6d4);
-    }
-
-    :global(.dark) & {
-      background: linear-gradient(90deg, rgba(59, 130, 246, 0.16) 0%, rgba(6, 182, 212, 0.04) 100%);
     }
 
     .preview-sender,
@@ -1258,21 +1197,11 @@ function submitRegister() {
   &.amber {
     background: rgba(245, 158, 11, 0.14);
     color: #d97706;
-
-    :global(.dark) & {
-      background: rgba(245, 158, 11, 0.2);
-      color: #fbbf24;
-    }
   }
 
   &.violet {
     background: rgba(139, 92, 246, 0.14);
     color: #7c3aed;
-
-    :global(.dark) & {
-      background: rgba(139, 92, 246, 0.22);
-      color: #c4b5fd;
-    }
   }
 }
 
@@ -1343,10 +1272,6 @@ function submitRegister() {
     background: rgba(16, 185, 129, 0.15);
     border-color: rgba(16, 185, 129, 0.35);
     color: #059669;
-
-    :global(.dark) & {
-      color: #34d399;
-    }
   }
 }
 
@@ -1370,12 +1295,6 @@ function submitRegister() {
     0 0 0 1px rgba(37, 99, 235, 0.12);
   animation: cardFloat 4.6s ease-in-out infinite;
   pointer-events: none;
-
-  :global(.dark) & {
-    background: rgba(15, 23, 42, 0.9);
-    border-color: rgba(96, 165, 250, 0.28);
-    box-shadow: 0 14px 32px -8px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(56, 189, 248, 0.18);
-  }
 
   .toast-icon {
     width: 22px;
@@ -1414,66 +1333,18 @@ function submitRegister() {
 
 .auth-card-frame {
   position: relative;
-  padding: 1.5px;
   border-radius: 24px;
-  background: linear-gradient(
-    135deg,
-    rgba(59, 130, 246, 0.5) 0%,
-    rgba(6, 182, 212, 0.34) 35%,
-    rgba(255, 255, 255, 0.85) 65%,
-    rgba(99, 102, 241, 0.48) 100%
-  );
-  box-shadow:
-    0 28px 60px -18px rgba(37, 99, 235, 0.24),
-    0 12px 26px -10px rgba(15, 23, 42, 0.12);
-
-  :global(.dark) & {
-    background: linear-gradient(
-      135deg,
-      rgba(96, 165, 250, 0.5) 0%,
-      rgba(34, 211, 238, 0.28) 38%,
-      rgba(255, 255, 255, 0.1) 66%,
-      rgba(139, 92, 246, 0.5) 100%
-    );
-    box-shadow:
-      0 32px 68px -18px rgba(0, 0, 0, 0.78),
-      0 0 42px -12px rgba(37, 99, 235, 0.32);
-  }
-
-  &::before {
-    content: "";
-    position: absolute;
-    inset: -10px;
-    border-radius: 32px;
-    background: linear-gradient(135deg, rgba(37, 99, 235, 0.22), rgba(6, 182, 212, 0.14), rgba(99, 102, 241, 0.2));
-    filter: blur(28px);
-    z-index: -1;
-    opacity: 0.72;
-    pointer-events: none;
-  }
-
-  @media (max-width: 480px) {
-    border-radius: 20px;
-  }
+  box-shadow: 0 28px 60px -24px rgba(21, 71, 148, .28);
 }
 
 .auth-card {
   width: 100%;
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(26px) saturate(185%);
-  -webkit-backdrop-filter: blur(26px) saturate(185%);
-  border-radius: 22.5px;
+  border-radius: inherit;
   padding: 36px 32px 26px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
-
-  :global(.dark) & {
-    background: rgba(12, 18, 32, 0.84);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  }
 
   @media (max-width: 480px) {
     padding: 28px 22px 22px;
-    border-radius: 18.5px;
+    border-radius: var(--pane-radius);
   }
 }
 
@@ -1495,12 +1366,6 @@ function submitRegister() {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-
-  :global(.dark) & {
-    background: linear-gradient(145deg, rgba(59, 130, 246, 0.22) 0%, rgba(6, 182, 212, 0.18) 100%);
-    border-color: rgba(96, 165, 250, 0.26);
-    box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  }
 }
 
 .card-logo {
@@ -1537,10 +1402,6 @@ function submitRegister() {
   border-radius: 12px;
   background: rgba(15, 23, 42, 0.05);
   margin-bottom: 22px;
-
-  :global(.dark) & {
-    background: rgba(255, 255, 255, 0.06);
-  }
 }
 
 .mode-tab {
@@ -1581,11 +1442,6 @@ function submitRegister() {
   box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.09) inset !important;
   transition: box-shadow 0.18s ease, background-color 0.18s ease !important;
 
-  :global(.dark) & {
-    background: rgba(15, 23, 42, 0.72) !important;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1) inset !important;
-  }
-
   &:hover {
     box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.34) inset !important;
   }
@@ -1612,11 +1468,6 @@ function submitRegister() {
   background: rgba(241, 245, 249, 0.9) !important;
   box-shadow: 0 1px 0 0 rgba(15, 23, 42, 0.09) inset, 0 -1px 0 0 rgba(15, 23, 42, 0.09) inset, -1px 0 0 0 rgba(15, 23, 42, 0.09) inset !important;
   cursor: pointer;
-
-  :global(.dark) & {
-    background: rgba(30, 41, 59, 0.75) !important;
-    box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.1) inset, 0 -1px 0 0 rgba(255, 255, 255, 0.1) inset, -1px 0 0 0 rgba(255, 255, 255, 0.1) inset !important;
-  }
 }
 
 .domain-trigger {
@@ -1661,7 +1512,7 @@ function submitRegister() {
   font-weight: 650;
   letter-spacing: 0.01em;
   margin-top: 4px;
-  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 52%, #0ea5e9 100%) !important;
+  background: var(--accent-fill) !important;
   box-shadow:
     0 10px 24px -6px rgba(37, 99, 235, 0.52),
     inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
@@ -1752,11 +1603,6 @@ function submitRegister() {
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
 
-  :global(.dark) & {
-    background: rgba(255, 255, 255, 0.04);
-    border-color: rgba(255, 255, 255, 0.1);
-  }
-
   &:hover {
     background: var(--surface-elevated);
     border-color: rgba(37, 99, 235, 0.35);
@@ -1799,10 +1645,6 @@ function submitRegister() {
   font-weight: 500;
   color: var(--text-muted);
 
-  :global(.dark) & {
-    border-top-color: rgba(255, 255, 255, 0.07);
-  }
-
   .card-foot-icon {
     color: #10b981;
     flex-shrink: 0;
@@ -1840,12 +1682,6 @@ function submitRegister() {
   border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.16);
   transition: transform 0.16s ease, color 0.16s ease, border-color 0.16s ease;
-
-  :global(.dark) & {
-    background: rgba(15, 23, 42, 0.72);
-    border-color: rgba(255, 255, 255, 0.12);
-    box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.55);
-  }
 
   &:hover {
     color: var(--text-primary);
@@ -1889,7 +1725,7 @@ function submitRegister() {
   }
 }
 
-/* Deep Space Obsidian Aurora — Dark Mode Overrides */
+/* Dark login controls */
 .login-page.is-dark {
   .control-pill {
     background: rgba(15, 23, 42, 0.72);
@@ -1927,15 +1763,6 @@ function submitRegister() {
 
   .showcase-glow {
     opacity: 0.7;
-  }
-
-  .preview-card {
-    background: rgba(13, 19, 34, 0.82);
-    border-color: rgba(255, 255, 255, 0.12);
-    box-shadow:
-      0 26px 54px -16px rgba(0, 0, 0, 0.72),
-      0 0 0 1px rgba(96, 165, 250, 0.16),
-      inset 0 1px 0 rgba(255, 255, 255, 0.1);
   }
 
   .preview-card-bar {
@@ -1987,21 +1814,7 @@ function submitRegister() {
   }
 
   .auth-card-frame {
-    background: linear-gradient(
-      135deg,
-      rgba(96, 165, 250, 0.55) 0%,
-      rgba(34, 211, 238, 0.32) 38%,
-      rgba(255, 255, 255, 0.1) 66%,
-      rgba(139, 92, 246, 0.55) 100%
-    );
-    box-shadow:
-      0 32px 68px -18px rgba(0, 0, 0, 0.8),
-      0 0 46px -10px rgba(37, 99, 235, 0.36);
-  }
-
-  .auth-card {
-    background: rgba(11, 17, 32, 0.88);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    box-shadow: 0 32px 68px -22px rgba(0, 0, 0, .58);
   }
 
   .card-logo-box {

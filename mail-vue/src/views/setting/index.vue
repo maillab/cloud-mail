@@ -1,5 +1,5 @@
 <template>
-  <div class="settings-page">
+  <div class="settings-page glass-pane">
     <el-scrollbar height="100%">
       <div class="settings-shell">
         <header class="page-header">
@@ -11,7 +11,7 @@
         <div class="settings-grid">
           <!-- Left Column: Profile Hero & Quotas + Danger Zone -->
           <aside class="profile-col">
-            <div class="profile-hero-card">
+            <div class="profile-hero-card glass-card">
               <div class="hero-cover" aria-hidden="true"></div>
               <div class="hero-body">
                 <div class="hero-avatar">
@@ -67,7 +67,7 @@
             </div>
 
             <!-- Danger Zone -->
-            <section class="danger-card" v-perm="'my:delete'">
+            <section class="danger-card glass-card" v-perm="'my:delete'">
               <div class="danger-head">
                 <span class="card-icon card-icon--danger">
                   <Icon icon="lucide:trash-2" width="15" height="15" />
@@ -84,7 +84,7 @@
           <!-- Right Column: Account Settings + Appearance & Language -->
           <main class="main-col">
             <!-- Profile & Security -->
-            <section class="panel-card">
+            <section class="panel-card glass-card">
               <div class="panel-head">
                 <span class="card-icon card-icon--blue">
                   <Icon icon="lucide:users" width="16" height="16" />
@@ -143,7 +143,7 @@
             </section>
 
             <!-- Appearance & Language -->
-            <section class="panel-card">
+            <section class="panel-card glass-card">
               <div class="panel-head">
                 <span class="card-icon card-icon--violet">
                   <Icon icon="lucide:palette" width="16" height="16" />
@@ -408,7 +408,6 @@ function submitPwd() {
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  background: var(--app-canvas);
 }
 
 .settings-shell {
@@ -461,12 +460,6 @@ function submitPwd() {
 
 /* Profile Hero Card */
 .profile-hero-card {
-  background: var(--surface-elevated);
-  backdrop-filter: blur(var(--ws-blur, 20px)) saturate(175%);
-  -webkit-backdrop-filter: blur(var(--ws-blur, 20px)) saturate(175%);
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  box-shadow: var(--card-shadow);
   overflow: hidden;
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
@@ -489,7 +482,7 @@ function submitPwd() {
   width: 58px;
   height: 58px;
   border-radius: 16px;
-  background: var(--brand-primary);
+  background: var(--accent-fill);
   color: #ffffff;
   font-size: 22px;
   font-weight: 700;
@@ -497,7 +490,7 @@ function submitPwd() {
   align-items: center;
   justify-content: center;
   border: 3px solid var(--surface-elevated);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--accent-shadow);
 }
 
 .hero-identity {
@@ -541,7 +534,7 @@ function submitPwd() {
   }
 
   &:hover {
-    color: var(--brand-primary);
+    color: var(--accent-ink);
   }
 }
 
@@ -593,13 +586,8 @@ function submitPwd() {
 
 /* Danger Zone Card */
 .danger-card {
-  background: var(--surface-elevated);
-  backdrop-filter: blur(var(--ws-blur, 20px)) saturate(175%);
-  -webkit-backdrop-filter: blur(var(--ws-blur, 20px)) saturate(175%);
   border: 1px solid rgba(239, 68, 68, 0.28);
-  border-radius: 16px;
   padding: 18px 20px;
-  box-shadow: var(--card-shadow);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -630,12 +618,6 @@ function submitPwd() {
 
 /* Main Right Cards */
 .panel-card {
-  background: var(--surface-elevated);
-  backdrop-filter: blur(var(--ws-blur, 20px)) saturate(175%);
-  -webkit-backdrop-filter: blur(var(--ws-blur, 20px)) saturate(175%);
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  box-shadow: var(--card-shadow);
   overflow: hidden;
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
@@ -666,7 +648,7 @@ function submitPwd() {
 
   &--blue {
     background: var(--brand-primary-soft);
-    color: var(--brand-primary);
+    color: var(--accent-ink);
   }
 
   &--violet {

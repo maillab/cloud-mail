@@ -1,7 +1,7 @@
 <template>
   <Transition name="compose-modal">
     <div class="send" v-show="show">
-      <div class="write-box">
+      <div class="write-box glass-pane">
       <div class="title">
         <div class="title-left">
           <span class="title-badge">
@@ -864,11 +864,9 @@ function close() {
 }
 
 .write-box {
-  background: var(--surface-elevated);
+  --pane-alpha: .94;
   width: min(1200px, calc(100% - 64px));
-  box-shadow: var(--shadow-lg);
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
+  box-shadow: var(--glass-shadow), var(--shadow-lg);
   display: grid;
   grid-template-rows: auto 1fr;
   overflow: hidden;
@@ -891,7 +889,7 @@ function close() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--surface-subtle);
+  background: var(--glass-strip);
   border-bottom: 1px solid var(--border-subtle);
 
   .title-left {

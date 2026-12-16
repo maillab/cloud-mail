@@ -42,7 +42,7 @@ const handleResize = () => {
   if (innerWidth !== window.innerWidth) {
     innerWidth = window.innerWidth;
     if (['content','email','send'].includes(route.meta.name)) {
-      uiStore.accountShow = window.innerWidth >= 767;
+      uiStore.accountShow = window.innerWidth > 767;
     }
   }
 }
@@ -52,8 +52,7 @@ const handleResize = () => {
 .block-show {
   position: fixed;
   @media (max-width: 767px) {
-    position: fixed;
-    top: 52px;
+    top: calc(var(--header-height) + 2 * var(--workspace-gap));
     left: 0;
     right: 0;
     bottom: 0;
@@ -73,9 +72,10 @@ const handleResize = () => {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   @media (max-width: 767px) {
     position: fixed;
-    top: 52px;
-    left: 0;
-    height: calc(100% - 52px);
+    top: calc(var(--header-height) + 2 * var(--workspace-gap));
+    bottom: var(--workspace-gap);
+    left: var(--workspace-gap);
+    height: auto;
     z-index: 100;
     width: min(308px, 86vw);
     box-shadow: var(--shadow-lg);
@@ -85,7 +85,7 @@ const handleResize = () => {
 .hide {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s ease;
   position: fixed;
-  transform: translateX(-100%);
+  transform: translateX(calc(-100% - var(--workspace-gap)));
   opacity: 0;
   pointer-events: none;
   @media (max-width: 1024px) {
@@ -96,7 +96,8 @@ const handleResize = () => {
 
 .main-box-show {
   display: grid;
-  grid-template-columns: 308px 1fr;
+  grid-template-columns: 308px minmax(0, 1fr);
+  gap: var(--workspace-gap);
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -114,7 +115,6 @@ const handleResize = () => {
 }
 
 .main-view {
-  background: transparent;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
