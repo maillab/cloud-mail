@@ -1,5 +1,5 @@
 <template>
-  <div class="detail-page">
+  <div class="detail-page glass-pane">
     <div class="header-actions">
       <div class="actions-left">
         <button type="button" class="action-pill" @click="handleBack">
@@ -53,7 +53,7 @@
       <div class="container">
         <h1 class="email-title">{{ email.subject || '(' + $t('noSubject') + ')' }}</h1>
 
-        <div class="meta-card">
+        <div class="meta-card glass-card">
           <div class="sender-row">
             <div class="sender-avatar">
               {{ (email.name || email.sendEmail || 'M')[0]?.toUpperCase() }}
@@ -90,7 +90,7 @@
           <el-alert v-if="email.status === 5" :closable="false" :title="$t('delayed')" class="email-msg" type="warning" show-icon />
         </div>
 
-        <div class="body-card" :class="{ 'has-attachments': email.attList?.length > 0 }">
+        <div class="body-card glass-card" :class="{ 'has-attachments': email.attList?.length > 0 }">
           <div v-if="isDetailLoading" class="detail-loading">
             <loading />
           </div>
@@ -100,7 +100,7 @@
           </el-scrollbar>
         </div>
 
-        <div class="att" v-if="email.attList?.length > 0">
+        <div class="att glass-card" v-if="email.attList?.length > 0">
           <div class="att-header">
             <div class="att-title">
               <Icon icon="lucide:paperclip" width="15" height="15" />
@@ -446,7 +446,6 @@ const handleDelete = () => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--app-canvas);
 }
 
 .header-actions {
@@ -455,9 +454,7 @@ const handleDelete = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--surface-primary);
-  backdrop-filter: blur(var(--ws-blur, 20px)) saturate(165%);
-  -webkit-backdrop-filter: blur(var(--ws-blur, 20px)) saturate(165%);
+  background: var(--glass-strip);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
@@ -560,13 +557,7 @@ const handleDelete = () => {
 }
 
 .meta-card {
-  background: var(--surface-elevated);
-  backdrop-filter: blur(var(--ws-blur, 20px)) saturate(170%);
-  -webkit-backdrop-filter: blur(var(--ws-blur, 20px)) saturate(170%);
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
   padding: 16px 18px;
-  box-shadow: var(--card-shadow);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -583,7 +574,7 @@ const handleDelete = () => {
   height: 38px;
   border-radius: 11px;
   background: var(--brand-primary-soft);
-  color: var(--brand-primary);
+  color: var(--accent-ink);
   font-size: 15px;
   font-weight: 700;
   display: flex;
@@ -675,13 +666,7 @@ const handleDelete = () => {
 }
 
 .body-card {
-  background: var(--surface-elevated);
-  backdrop-filter: blur(var(--ws-blur, 20px)) saturate(170%);
-  -webkit-backdrop-filter: blur(var(--ws-blur, 20px)) saturate(170%);
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
   padding: 20px;
-  box-shadow: var(--card-shadow);
   overflow: hidden;
 
   @media (max-width: 767px) {
@@ -721,13 +706,7 @@ const handleDelete = () => {
 }
 
 .att {
-  background: var(--surface-elevated);
-  backdrop-filter: blur(var(--ws-blur, 20px)) saturate(170%);
-  -webkit-backdrop-filter: blur(var(--ws-blur, 20px)) saturate(170%);
-  border: 1px solid var(--border-subtle);
   padding: 16px 18px;
-  border-radius: 14px;
-  box-shadow: var(--card-shadow);
 }
 
 .att-header {
@@ -822,7 +801,7 @@ const handleDelete = () => {
 
   &:hover {
     background: var(--surface-muted);
-    color: var(--brand-primary);
+    color: var(--accent-ink);
   }
 }
 </style>

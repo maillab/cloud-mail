@@ -1,5 +1,5 @@
 <template>
-  <div class="aurora-backdrop" :class="{ 'is-calm': calmer, 'is-paused': paused }" :style="backdropVars" aria-hidden="true">
+  <div class="aurora-backdrop" :class="{ 'is-arctic': themeId === 'arctic', 'is-dark': dark, 'is-calm': calmer, 'is-paused': paused }" :style="backdropVars" aria-hidden="true">
     <div class="aurora-canvas"></div>
     <div class="aurora-orb orb-1"></div>
     <div class="aurora-orb orb-2"></div>
@@ -69,6 +69,57 @@ const backdropVars = computed(() => {
   inset: 0;
   background: var(--au-canvas);
   transition: background 0.45s ease;
+}
+
+/* Glacier wallpaper. The other five palettes still supply their own
+   canvas, beams, orbs and grid through the theme picker. */
+.is-arctic {
+  --ice-base: linear-gradient(128deg, #caddff, #d7f7fc 56%, #d0cefc);
+  --ice-left: #5c8efc;
+  --ice-top: #52def4;
+  --ice-right: #9983fa;
+  --ice-fold: #598cfe;
+  --ice-rim: #fbfeffdb;
+  --ice-flare: #ffffffa6;
+
+  &.is-dark {
+    --ice-base: linear-gradient(128deg, #0d2345, #0c1d3a 56%, #181936);
+    --ice-left: #204bbb;
+    --ice-top: #027797;
+    --ice-right: #6340c2;
+    --ice-fold: #335bd4;
+    --ice-rim: #d0fbff4a;
+    --ice-flare: #aad9ff42;
+  }
+
+  .aurora-canvas {
+    background:
+      radial-gradient(ellipse 43% 90% at -7% 60%, var(--ice-left), transparent 88%),
+      radial-gradient(ellipse 48% 66% at 54% -23%, var(--ice-top), transparent 95%),
+      radial-gradient(ellipse 42% 88% at 94% 35%, var(--ice-right), transparent 86%),
+      var(--ice-base);
+  }
+
+  .aurora-canvas::before,
+  .aurora-canvas::after {
+    content: '';
+    position: absolute;
+    inset: -12%;
+    background: radial-gradient(ellipse 66% 44% at 27% 38%,
+      transparent 76%, var(--ice-flare) 99.3%, var(--ice-rim) 100%, var(--ice-fold) 100.35%, transparent 117%);
+    transform: rotate(-30deg) scale(1.47) translate(-12%, -27%);
+    opacity: .82;
+  }
+
+  .aurora-canvas::after {
+    transform: rotate(-34deg) scale(1.42) translate(-2%, -16%);
+    opacity: .62;
+  }
+
+  .aurora-orb { opacity: .25; }
+  .aurora-grid { display: none; }
+  &.is-calm .aurora-beam { opacity: .14; }
+  &:not(.is-calm) .aurora-canvas { opacity: .62; }
 }
 
 .aurora-orb {

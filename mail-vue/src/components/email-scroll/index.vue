@@ -1,5 +1,5 @@
 <template>
-  <div class="email-container">
+  <div class="email-container glass-pane">
     <div class="header-actions">
       <div class="header-left-wrap">
         <el-checkbox
@@ -417,7 +417,7 @@ let latestReqSeq = 0
 let paginationInFlight = false
 let isMobile = ref(innerWidth < 1367)
 let skeletonRows = 0
-const timePaddingRight = ref('');
+const timePaddingRight = ref('16px');
 const keyCount = ref(0);
 const dropdownRef = ref(null);
 const dropdownCloseLock = ref(false);
@@ -1146,9 +1146,15 @@ function renderHighlight(value) {
   color: var(--text-primary);
   overflow: hidden;
   height: 100%;
-  background: var(--surface-primary);
-  backdrop-filter: blur(var(--ws-blur, 20px)) saturate(165%);
-  -webkit-backdrop-filter: blur(var(--ws-blur, 20px)) saturate(165%);
+}
+
+:deep(.el-checkbox__inner) {
+  border-radius: 4px;
+}
+
+:deep(.el-checkbox__input:not(.is-checked, .is-indeterminate, .is-disabled) .el-checkbox__inner) {
+  border-color: #a8bbcf;
+  background: var(--glass-strip);
 }
 
 .header-actions {
@@ -1159,7 +1165,7 @@ function renderHighlight(value) {
   gap: 12px;
   padding: 0 14px 0 16px;
   border-bottom: 1px solid var(--border-subtle);
-  background: transparent;
+  background: var(--glass-strip);
 }
 
 .header-left-wrap {
@@ -1202,7 +1208,7 @@ function renderHighlight(value) {
 
   &.active {
     background: var(--brand-primary-soft);
-    color: var(--brand-primary);
+    color: var(--accent-ink);
   }
 }
 
@@ -1219,7 +1225,7 @@ function renderHighlight(value) {
   padding: 0 8px;
   border-radius: 999px;
   background: var(--brand-primary-soft);
-  color: var(--brand-primary);
+  color: var(--accent-ink);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1234,10 +1240,10 @@ function renderHighlight(value) {
   flex-shrink: 0;
 
   .email-count {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     white-space: nowrap;
   }
 }
@@ -1315,7 +1321,7 @@ function renderHighlight(value) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--text-muted);
+    color: var(--glass-icon);
     cursor: pointer;
     transition: background-color 0.14s ease, color 0.14s ease, transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1);
 
@@ -1357,7 +1363,7 @@ function renderHighlight(value) {
     flex: 1;
     min-width: 0;
     display: grid;
-    grid-template-columns: 210px 1fr;
+    grid-template-columns: 162px minmax(0, 1fr);
     align-items: center;
     gap: 14px;
 
@@ -1400,7 +1406,7 @@ function renderHighlight(value) {
           overflow: hidden;
           white-space: nowrap;
           text-overflow: ellipsis;
-          font-size: 13.5px;
+          font-size: 14.5px;
         }
 
         .mobile-star-badge {
@@ -1439,7 +1445,7 @@ function renderHighlight(value) {
     .email-text {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 14px;
       min-width: 0;
 
       @media (max-width: 1366px) {
@@ -1465,16 +1471,17 @@ function renderHighlight(value) {
 
       .code-tag {
         flex: 0 0 auto;
-        height: 22px;
+        height: 24px;
         padding: 0 8px;
-        border-radius: 6px;
+        border-radius: 7px;
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        background: var(--brand-primary-soft);
-        color: var(--brand-primary);
+        background: var(--glass-code);
+        color: var(--accent-ink);
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 12px;
+        font-size: 13px;
+        letter-spacing: .35px;
         font-weight: 600;
         cursor: pointer;
         transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
@@ -1491,7 +1498,7 @@ function renderHighlight(value) {
           background: rgba(16, 185, 129, 0.14);
           color: #059669;
 
-          :global(.dark) & {
+          .dark & {
             background: rgba(16, 185, 129, 0.2);
             color: #34d399;
           }
@@ -1503,7 +1510,7 @@ function renderHighlight(value) {
         white-space: nowrap;
         text-overflow: ellipsis;
         min-width: 0;
-        font-size: 13.5px;
+        font-size: 14.5px;
       }
 
       .email-content {
@@ -1512,7 +1519,7 @@ function renderHighlight(value) {
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
-        font-size: 13px;
+        font-size: 13.5px;
         color: var(--text-muted);
 
         @media (max-width: 1366px) {
@@ -1552,7 +1559,7 @@ function renderHighlight(value) {
           border-color: rgba(245, 158, 11, 0.28);
           color: #b45309;
 
-          :global(.dark) & {
+          .dark & {
             color: #fbbf24;
             background: rgba(245, 158, 11, 0.16);
             border-color: rgba(245, 158, 11, 0.34);
@@ -1568,9 +1575,9 @@ function renderHighlight(value) {
     align-items: center;
     justify-content: flex-end;
     min-width: 72px;
-    padding-right: v-bind(timePaddingRight);
+    padding-right: calc(v-bind(timePaddingRight) + 9px);
     text-align: right;
-    font-size: 12px;
+    font-size: 12.5px;
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
     white-space: nowrap;
@@ -1592,7 +1599,7 @@ function renderHighlight(value) {
 
     .row-quick-actions {
       position: absolute;
-      right: v-bind(timePaddingRight);
+      right: calc(v-bind(timePaddingRight) + 9px);
       top: 50%;
       transform: translate(4px, -50%);
       display: inline-flex;
@@ -1662,6 +1669,8 @@ function renderHighlight(value) {
   }
 
   &.is-unread {
+    background: var(--glass-unread);
+
     .email-sender {
       color: var(--text-primary);
       font-weight: 600;
@@ -1670,7 +1679,7 @@ function renderHighlight(value) {
       font-weight: 600;
     }
     .email-right {
-      color: var(--brand-primary);
+      color: var(--accent-ink);
       font-weight: 600;
     }
   }

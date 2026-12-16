@@ -122,8 +122,8 @@ function initEditor() {
          --scrollbar-thumb-color: ${uiStore.dark ? '#475569' : '#CBD5E1'};
     }
     body {
-      background-color: ${uiStore.dark ? '#171B24' : '#FFFFFF'};
-      color: ${uiStore.dark ? '#F1F5F9' : '#0F172A'};
+      background-color: ${uiStore.dark ? '#102039' : '#FFFFFF'};
+      color: ${uiStore.dark ? '#F0F6FF' : '#0D2140'};
       font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
     }`,
     plugins: 'link image advlist lists  emoticons fullscreen  table preview code',
@@ -243,8 +243,9 @@ function destroyEditor() {
   padding: 2px 0 !important;
 }
 
-:deep(.tox-toolbar-overlord),
-:deep(.tox-toolbar__primary) {
+:deep(.tox .tox-toolbar),
+:deep(.tox .tox-toolbar-overlord),
+:deep(.tox .tox-toolbar__primary) {
   background: transparent !important;
 }
 
@@ -256,6 +257,19 @@ function destroyEditor() {
 :deep(.tox-tbtn) {
   margin: 0 1px !important;
   border-radius: 6px !important;
+}
+
+:deep(.tox .tox-toolbar .tox-tbtn:not(.tox-tbtn--enabled, .tox-tbtn--active, [aria-pressed="true"])) {
+  background: transparent;
+
+  &:hover:not(.tox-tbtn--disabled) {
+    background: var(--surface-hover);
+  }
+}
+
+:deep(.tox .tox-toolbar .tox-tbtn--enabled),
+:deep(.tox .tox-toolbar .tox-tbtn--active) {
+  background: var(--brand-primary-soft);
 }
 
 :deep(.tox .tox-edit-area::before) {

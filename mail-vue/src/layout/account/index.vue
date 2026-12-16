@@ -1,5 +1,5 @@
 <template>
-  <div class="account-box" :class="{ 'is-dark': uiStore.dark }">
+  <div class="account-box glass-pane" :class="{ 'is-dark': uiStore.dark }">
     <div class="head-opt">
       <div class="head-title">
         <span class="head-title-icon">
@@ -19,7 +19,7 @@
           <Icon icon="lucide:plus" width="14" height="14" />
           <span>{{ $t('add') }}</span>
         </button>
-        <button type="button" class="rail-icon-btn" @click="refresh" aria-label="Refresh">
+        <button type="button" class="rail-icon-btn glass-control" @click="refresh" aria-label="Refresh">
           <Icon icon="lucide:refresh-cw" width="14" height="14" :class="{ spinning: loading }" />
         </button>
       </div>
@@ -30,7 +30,7 @@
         <button
           v-if="showNooneShortcut"
           type="button"
-          class="noone-shortcut-card"
+          class="noone-shortcut-card glass-card"
           :class="{ 'item-choose': emailStore.inboxTab === 'noone' }"
           @click="selectNoone"
         >
@@ -52,7 +52,7 @@
         </div>
 
         <div
-          class="account-card"
+          class="account-card glass-card"
           :class="{ 'item-choose': isAccountSelected(item) }"
           v-for="(item, index) in accounts"
           :key="item.accountId"
@@ -136,7 +136,7 @@
 
         <!-- Initial Loading Skeleton -->
         <template v-if="loading">
-          <div class="account-card skeleton-card" v-for="i in skeletonRows" :key="i">
+          <div class="account-card skeleton-card glass-card" v-for="i in skeletonRows" :key="i">
             <el-skeleton animated>
               <template #template>
                 <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px">
@@ -157,7 +157,7 @@
 
         <!-- Follow Loading Skeleton -->
         <template v-if="accounts.length > 0 && !noLoading">
-          <div class="account-card skeleton-card">
+          <div class="account-card skeleton-card glass-card">
             <el-skeleton animated>
               <template #template>
                 <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px">
@@ -632,10 +632,10 @@ function submit() {
 .account-box {
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--border-subtle);
-  background-color: var(--surface-subtle);
-  backdrop-filter: blur(var(--ws-blur, 20px)) saturate(165%);
-  -webkit-backdrop-filter: blur(var(--ws-blur, 20px)) saturate(165%);
+  background: linear-gradient(152deg,
+    rgb(var(--glass-header-rgb) / calc(var(--rail-alpha) + .08)),
+    rgb(var(--glass-rail-rgb) / var(--rail-alpha)) 49%,
+    rgb(var(--glass-rail-rgb) / calc(var(--rail-alpha) - .18 * (1 - var(--rail-alpha)))));
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -643,6 +643,7 @@ function submit() {
 
 .head-opt {
   height: 48px;
+  background: var(--glass-strip);
   padding: 0 14px 0 16px;
   display: flex;
   align-items: center;
@@ -655,7 +656,7 @@ function submit() {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 650;
   color: var(--text-primary);
   letter-spacing: -0.01em;
@@ -666,7 +667,7 @@ function submit() {
   height: 24px;
   border-radius: 7px;
   background: var(--brand-primary-soft);
-  color: var(--brand-primary);
+  color: var(--accent-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -679,7 +680,7 @@ function submit() {
   font-size: 11.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  background: var(--surface-muted);
+  background: var(--glass-tool);
   color: var(--text-secondary);
 }
 
@@ -698,7 +699,7 @@ function submit() {
   gap: 4px;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--brand-primary);
+  color: var(--accent-ink);
   background: var(--brand-primary-soft);
   border: 1px solid transparent;
   cursor: pointer;
@@ -722,8 +723,6 @@ function submit() {
   align-items: center;
   justify-content: center;
   color: var(--text-secondary);
-  background: var(--surface-primary);
-  border: 1px solid var(--border-subtle);
   cursor: pointer;
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
 
@@ -755,7 +754,7 @@ function submit() {
   padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
 }
 
 .rail-section-label {
@@ -763,7 +762,7 @@ function submit() {
   align-items: center;
   justify-content: space-between;
   padding: 6px 4px 0;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-muted);
   letter-spacing: 0.02em;
@@ -779,10 +778,6 @@ function submit() {
   width: 100%;
   text-align: left;
   padding: 12px 13px;
-  border-radius: 13px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--card-shadow);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -851,7 +846,7 @@ function submit() {
   flex-shrink: 0;
   transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 
-  :global(.dark) & {
+  .dark & {
     color: #fbbf24;
     background: rgba(245, 158, 11, 0.18);
   }
@@ -866,14 +861,14 @@ function submit() {
 }
 
 .noone-shortcut-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-primary);
   line-height: 1.3;
 }
 
 .noone-shortcut-desc {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -890,11 +885,7 @@ function submit() {
 
 .account-card {
   position: relative;
-  padding: 13px 14px 11px;
-  border-radius: 14px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--card-shadow);
+  padding: 15px 14px 13px;
   cursor: pointer;
   overflow: hidden;
   transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, transform 0.16s ease;
@@ -928,9 +919,9 @@ function submit() {
   }
 
   &.item-choose {
-    background: linear-gradient(145deg, rgba(37, 99, 235, 0.06) 0%, var(--surface-elevated) 62%);
-    border-color: rgba(37, 99, 235, 0.38);
-    box-shadow: 0 4px 14px -4px rgba(37, 99, 235, 0.16), var(--card-shadow);
+    background: linear-gradient(125deg, #f8feffed, #e5f4fff5 55%, #f5fcffcb);
+    border-color: #4d88fbb3;
+    box-shadow: 0 4px 14px -4px rgba(37, 99, 235, 0.16), var(--glass-card-shadow);
 
     &::before {
       opacity: 1;
@@ -970,9 +961,9 @@ function submit() {
   transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 
   &.active {
-    background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+    background: var(--accent-fill);
     color: #ffffff;
-    box-shadow: 0 4px 12px -2px rgba(37, 99, 235, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    box-shadow: var(--accent-shadow);
   }
 }
 
@@ -992,7 +983,7 @@ function submit() {
 }
 
 .account-local {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.015em;
   color: var(--text-primary);
@@ -1011,7 +1002,7 @@ function submit() {
   line-height: 1.5;
   background: var(--brand-primary-soft);
   border: 1px solid rgba(37, 99, 235, 0.16);
-  color: var(--brand-primary);
+  color: var(--accent-ink);
 }
 
 .account-domain {
@@ -1019,7 +1010,7 @@ function submit() {
   align-items: center;
   gap: 4px;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.35;
   color: var(--text-secondary);
 
@@ -1061,7 +1052,7 @@ function submit() {
   background: transparent;
   border: 1px solid transparent;
   cursor: pointer;
-  opacity: 0.7;
+  opacity: 1;
   transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
 
   @media (hover: none) {
@@ -1090,12 +1081,8 @@ function submit() {
   justify-content: space-between;
   gap: 8px;
   margin-top: 10px;
-  padding-top: 9px;
-  border-top: 1px solid rgba(15, 23, 42, 0.06);
-
-  :global(.dark) & {
-    border-top-color: rgba(255, 255, 255, 0.06);
-  }
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .scope-pill {
@@ -1108,7 +1095,7 @@ function submit() {
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
-  background: var(--surface-subtle);
+  background: var(--glass-tool);
   border: 1px solid transparent;
   cursor: pointer;
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
@@ -1133,7 +1120,7 @@ function submit() {
   }
 
   &.enabled {
-    color: var(--brand-primary);
+    color: var(--accent-ink);
     background: var(--brand-primary-soft);
     border-color: rgba(37, 99, 235, 0.2);
 
@@ -1153,8 +1140,8 @@ function submit() {
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
-  background: transparent;
-  border: 1px solid var(--border-subtle);
+  background: var(--glass-tool);
+  border: 1px solid transparent;
   cursor: pointer;
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
 
@@ -1173,7 +1160,7 @@ function submit() {
     border-color: rgba(16, 185, 129, 0.3);
     color: #059669;
 
-    :global(.dark) & {
+    .dark & {
       color: #34d399;
       background: rgba(16, 185, 129, 0.18);
     }
@@ -1259,15 +1246,17 @@ function submit() {
   }
 
   .account-card.item-choose {
-    background: linear-gradient(145deg, rgba(59, 130, 246, 0.22) 0%, var(--surface-elevated) 70%);
-    border-color: rgba(96, 165, 250, 0.52);
-    box-shadow: 0 6px 20px -6px rgba(37, 99, 235, 0.35), var(--card-shadow);
+    background: linear-gradient(120deg, #3063bdbd, #2864a556);
+    border-color: #70b9ffd6;
+    box-shadow: inset 0 1px 0 #ffffff35, 0 6px 18px #061e553d;
+
+    &::before { background: #85d9ff; }
   }
 
   .primary-badge {
     background: rgba(59, 130, 246, 0.24);
     border-color: rgba(96, 165, 250, 0.32);
-    color: #93c5fd;
+    color: #c1eaff;
   }
 
   .card-footer {
@@ -1281,7 +1270,7 @@ function submit() {
     &.enabled {
       background: rgba(59, 130, 246, 0.24);
       border-color: rgba(96, 165, 250, 0.35);
-      color: #93c5fd;
+      color: #c1eaff;
     }
   }
 

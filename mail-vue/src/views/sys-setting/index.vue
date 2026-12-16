@@ -1,5 +1,5 @@
 <template>
-  <div class="settings-container">
+  <div class="settings-container glass-pane">
     <div class="loading" :class="firstLoading ? 'loading-show' : 'loading-hide'">
       <loading/>
     </div>
@@ -39,7 +39,7 @@
           <div v-if="activeTab === 'general'" key="general" class="settings-grid">
             <section class="setting-group">
               <h2 class="group-heading">{{ $t('sysSectionGeneral') }}</h2>
-              <div class="group-card">
+              <div class="group-card glass-card">
                 <div class="setting-row">
                   <div class="row-info">
                     <div class="row-label">{{ $t('websiteTitle') }}</div>
@@ -85,7 +85,7 @@
 
             <section class="setting-group">
               <h2 class="group-heading">{{ $t('sysSectionWorkspace') }}</h2>
-              <div class="group-card">
+              <div class="group-card glass-card">
                 <div class="setting-row setting-row--stack setting-row--fixed">
                   <div class="row-info">
                     <div class="row-label">{{ $t('auroraThemeTitle') }}</div>
@@ -157,7 +157,7 @@
           <div v-else-if="activeTab === 'mail'" key="mail" class="settings-grid">
             <section class="setting-group">
               <h2 class="group-heading">{{ $t('sysSectionMailCore') }}</h2>
-              <div class="group-card">
+              <div class="group-card glass-card">
                 <div class="setting-row">
                   <div class="row-info">
                     <div class="row-label">{{ $t('receiveEmail') }}</div>
@@ -201,7 +201,7 @@
 
             <section class="setting-group">
               <h2 class="group-heading">{{ $t('emailPush') }}</h2>
-              <div class="group-card">
+              <div class="group-card glass-card">
                 <div class="setting-row">
                   <div class="row-info">
                     <div class="row-label">{{ $t('tgBot') }}</div>
@@ -263,7 +263,7 @@
 
             <section class="setting-group">
               <h2 class="group-heading">{{ $t('sysSectionMailFilter') }}</h2>
-              <div class="group-card">
+              <div class="group-card glass-card">
                 <div class="setting-row">
                   <div class="row-info">
                     <div class="row-label">{{ setting.hasCfEmail ? $t('cloudflareEmailSending') : $t('resendToken') }}</div>
@@ -315,7 +315,7 @@
                   {{ setting.hasAi ? $t('aiBindingReady') : $t('aiBindingFallback') }}
                 </span>
               </div>
-              <div class="group-card">
+              <div class="group-card glass-card">
                 <div class="setting-row">
                   <div class="row-info">
                     <div class="row-label">{{ $t('codeRecognition') }}</div>
@@ -345,7 +345,7 @@
           <div v-else-if="activeTab === 'security'" key="security" class="settings-grid">
             <section class="setting-group">
               <h2 class="group-heading">{{ $t('oauthLogin') }}</h2>
-              <div class="group-card">
+              <div class="group-card glass-card">
                 <div class="setting-row" v-for="p in oauthPlatforms" :key="p.key">
                   <div class="row-info oauth-row-left">
                     <el-avatar v-if="p.iconType === 'image'" :src="p.icon" :size="20" class="oauth-icon-sm"/>
@@ -366,7 +366,7 @@
 
             <section class="setting-group">
               <h2 class="group-heading">{{ $t('oss') }}</h2>
-              <div class="group-card">
+              <div class="group-card glass-card">
                 <div class="setting-row">
                   <div class="row-info">
                     <div class="row-label">{{ $t('storageType') }}</div>
@@ -393,7 +393,7 @@
 
             <section class="setting-group setting-group--full">
               <h2 class="group-heading">{{ $t('about') }}</h2>
-              <div class="group-card">
+              <div class="group-card glass-card">
                 <div class="setting-row">
                   <div class="row-info">
                     <div class="row-label">{{ $t('version') }}</div>
@@ -1588,7 +1588,6 @@ function editSetting(settingForm, refreshStatus = true) {
 .settings-container {
   height: 100%;
   overflow: hidden;
-  background: var(--app-canvas) !important;
   position: relative;
 
   .loading {
@@ -1805,12 +1804,6 @@ function editSetting(settingForm, refreshStatus = true) {
   flex: 1;
   display: flex;
   flex-direction: column;
-  background-color: var(--surface-elevated);
-  backdrop-filter: blur(var(--ws-blur, 20px)) saturate(175%);
-  -webkit-backdrop-filter: blur(var(--ws-blur, 20px)) saturate(175%);
-  border-radius: 14px;
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--card-shadow);
   overflow: hidden;
   min-width: 0;
   transition: border-color 180ms ease, box-shadow 180ms ease;
@@ -1842,7 +1835,7 @@ function editSetting(settingForm, refreshStatus = true) {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   background: var(--brand-primary-soft);
-  color: var(--brand-primary);
+  color: var(--accent-ink);
 }
 
 .opacity-presets {
@@ -1876,7 +1869,7 @@ function editSetting(settingForm, refreshStatus = true) {
   &.active {
     background: var(--brand-primary-soft);
     border-color: rgba(37, 99, 235, 0.34);
-    color: var(--brand-primary);
+    color: var(--accent-ink);
     font-weight: 600;
   }
 }
@@ -1955,7 +1948,7 @@ function editSetting(settingForm, refreshStatus = true) {
 
   &--primary {
     background: var(--brand-primary);
-    border-color: var(--brand-primary);
+    border-color: var(--accent-ink);
     color: #ffffff;
 
     &:hover {
@@ -2047,9 +2040,9 @@ function editSetting(settingForm, refreshStatus = true) {
   transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease, transform 120ms ease;
 
   &:hover {
-    border-color: var(--brand-primary);
+    border-color: var(--accent-ink);
     background: var(--brand-primary-soft);
-    color: var(--brand-primary);
+    color: var(--accent-ink);
   }
 
   &:active {
@@ -2068,7 +2061,7 @@ function editSetting(settingForm, refreshStatus = true) {
 
   &--blue {
     background: var(--brand-primary-soft);
-    color: var(--brand-primary);
+    color: var(--accent-ink);
   }
 
   &--violet {
@@ -2281,7 +2274,7 @@ function editSetting(settingForm, refreshStatus = true) {
   &--primary {
     background: var(--brand-primary-soft);
     border-color: transparent;
-    color: var(--brand-primary);
+    color: var(--accent-ink);
 
     &:hover {
       background: var(--brand-primary);
@@ -2312,7 +2305,7 @@ function editSetting(settingForm, refreshStatus = true) {
 
   &.is-neutral {
     background: var(--brand-primary-soft);
-    color: var(--brand-primary);
+    color: var(--accent-ink);
   }
 }
 
@@ -2393,7 +2386,7 @@ function editSetting(settingForm, refreshStatus = true) {
   gap: 4px;
   cursor: pointer;
   user-select: none;
-  color: var(--brand-primary);
+  color: var(--accent-ink);
   font-size: 13px;
 }
 

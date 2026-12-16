@@ -1,11 +1,11 @@
 <template>
-  <div v-if="analysisLoading" class="analysis-loading">
+  <div v-if="analysisLoading" class="analysis-loading glass-pane">
     <loading/>
   </div>
-  <el-scrollbar v-else class="analysis-scroll">
+  <el-scrollbar v-else class="analysis-scroll glass-pane">
     <div class="analysis" :key="boxKey">
       <div class="number">
-        <div class="number-item">
+        <div class="number-item glass-card">
           <div class="top">
             <div class="left">
               <div class="metric-label">{{ $t('totalReceived') }}</div>
@@ -27,7 +27,7 @@
           </div>
         </div>
 
-        <div class="number-item">
+        <div class="number-item glass-card">
           <div class="top">
             <div class="left">
               <div class="metric-label">{{ $t('totalSent') }}</div>
@@ -49,7 +49,7 @@
           </div>
         </div>
 
-        <div class="number-item">
+        <div class="number-item glass-card">
           <div class="top">
             <div class="left">
               <div class="metric-label">{{ $t('totalMailboxes') }}</div>
@@ -73,13 +73,13 @@
       </div>
 
       <div class="picture">
-        <div class="chart-card">
+        <div class="chart-card glass-card">
           <div class="card-head">
             <span class="title">{{ $t('emailSource') }}</span>
           </div>
           <div class="sender-pie"></div>
         </div>
-        <div class="chart-card">
+        <div class="chart-card glass-card">
           <div class="card-head">
             <span class="title">{{ $t('sentToday') }}</span>
           </div>
@@ -88,7 +88,7 @@
       </div>
 
       <div class="picture-full">
-        <div class="chart-card">
+        <div class="chart-card glass-card">
           <div class="card-head">
             <span class="title">{{ $t('emailGrowth') }}</span>
           </div>
@@ -147,14 +147,14 @@ const emailColumnData = {
 
 const topic = computed(() => ({
   color: uiStore.dark ? '#F1F5F9' : '#0F172A',
-  background: uiStore.dark ? '#171B24' : '#FFFFFF',
-  borderColor: uiStore.dark ? '#11141B' : '#FFFFFF',
+  background: uiStore.dark ? '#162941' : '#F6FAFF',
+  borderColor: uiStore.dark ? '#32455F' : '#D5E3F7',
   scaleLineColor: uiStore.dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)',
   crossColor: uiStore.dark ? '#64748B' : '#94A3B8',
   axisColor: uiStore.dark ? '#94A3B8' : '#64748B',
   splitLineColor: uiStore.dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)',
   gaugeSplitLine: uiStore.dark ? '#94A3B8' : '#64748B',
-  containerBackground: uiStore.dark ? '#1E2430' : '#E2E8F0'
+  containerBackground: uiStore.dark ? '#293F5A' : '#DFECFF'
 }))
 
 let daySendTotal = 0
@@ -165,7 +165,6 @@ let sendGauge = null
 let initTimer = null
 let first = true
 let boxKey = ref(0)
-let senderPieLeft = window.innerWidth < 500 ? `${window.innerWidth - 110}` : '72%'
 let analysisDark = uiStore.dark
 
 const handleResize = () => {
@@ -259,7 +258,6 @@ function initPicture() {
 }
 
 function setStyle() {
-  senderPieLeft = window.innerWidth < 500 ? `${window.innerWidth - 110}` : '72%'
   emailColumnData.barWidth = window.innerWidth > 767 ? '40%' : '60%'
 }
 
@@ -287,6 +285,11 @@ function createSenderPie() {
     senderPie.dispose()
   }
   senderPie = echarts.init(el)
+  // Size the ring against its card, including room for the legend and hover.
+  const width = senderPie.getWidth()
+  const radius = Math.min(senderPie.getHeight() * 0.36, width * 0.25)
+  const centerX = Math.min(width * 0.72, width - radius - 12)
+  const legendWidth = Math.max(36, Math.min(140, centerX - radius - 60))
   let option = {
     tooltip: {
       trigger: 'item',
@@ -302,15 +305,15 @@ function createSenderPie() {
       left: '16',
       top: '16',
       textStyle: { color: topic.value.axisColor, fontSize: 12 },
-      formatter: name => truncateTextByWidth(name)
+      formatter: name => truncateTextByWidth(name, legendWidth)
     },
     series: [
       {
         data: senderData.value,
         name: '',
         type: 'pie',
-        radius: ['46%', '72%'],
-        center: [senderPieLeft, '48%'],
+        radius: [radius * 0.64, radius],
+        center: [centerX, '48%'],
         avoidLabelOverlap: false,
         itemStyle: {
           borderRadius: 6,
@@ -453,7 +456,6 @@ function createSendGauge() {
 .analysis-loading,
 .analysis-scroll {
   height: 100%;
-  background: var(--app-canvas);
 }
 
 .analysis-loading {
@@ -492,11 +494,7 @@ function createSendGauge() {
 }
 
 .number-item {
-  background: var(--surface-primary);
-  border-radius: 14px;
-  border: 1px solid var(--border-subtle);
   padding: 18px 20px;
-  box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -599,10 +597,6 @@ function createSendGauge() {
 }
 
 .chart-card {
-  background: var(--surface-primary);
-  border-radius: 14px;
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-xs);
   overflow: hidden;
 
   .card-head {

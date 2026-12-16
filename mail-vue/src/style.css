@@ -64,13 +64,13 @@ button, input, select, textarea {
     --aside-item-active: #FFFFFF;
     --aside-item-active-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.06);
 
-    --border-subtle: rgba(15, 23, 42, 0.08);
+    --border-subtle: rgba(32, 72, 127, 0.108);
     --border-strong: rgba(15, 23, 42, 0.14);
     --border-hairline: inset 0 -1px 0 0 rgba(15, 23, 42, 0.07);
 
-    --text-primary: #0F172A;
-    --text-secondary: #475569;
-    --text-muted: #94A3B8;
+    --text-primary: #0D2140;
+    --text-secondary: #2D4462;
+    --text-muted: #516886;
 
     --brand-primary: #2563EB;
     --brand-primary-hover: #1D4ED8;
@@ -84,8 +84,7 @@ button, input, select, textarea {
     --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 4px 14px -4px rgba(15, 23, 42, 0.05);
     --card-shadow-hover: 0 2px 6px rgba(15, 23, 42, 0.05), 0 10px 24px -8px rgba(15, 23, 42, 0.09);
     --row-hover-tint: rgba(15, 23, 42, 0.025);
-    --header-glass: rgba(255, 255, 255, 0.86);
-    --surface-popover: rgba(255, 255, 255, 0.97);
+    --surface-popover: rgba(245, 250, 255, 0.94);
     --ws-blur: 20px;
 
     --radius-sm: 6px;
@@ -164,13 +163,13 @@ button, input, select, textarea {
     --aside-item-active: #24324F;
     --aside-item-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 0 1px rgba(148, 163, 184, 0.16);
 
-    --border-subtle: rgba(148, 163, 184, 0.17);
+    --border-subtle: #B1CFF025;
     --border-strong: rgba(148, 163, 184, 0.30);
     --border-hairline: inset 0 -1px 0 0 rgba(148, 163, 184, 0.12);
 
-    --text-primary: #F8FAFC;
-    --text-secondary: #CBD5E1;
-    --text-muted: #94A3B8;
+    --text-primary: #F0F6FF;
+    --text-secondary: #D3E0F6;
+    --text-muted: #ABBDD6;
 
     --brand-primary: #3B82F6;
     --brand-primary-hover: #60A5FA;
@@ -184,8 +183,7 @@ button, input, select, textarea {
     --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 16px -4px rgba(0, 0, 0, 0.36);
     --card-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 10px 26px -6px rgba(0, 0, 0, 0.5);
     --row-hover-tint: rgba(148, 163, 184, 0.06);
-    --header-glass: rgba(20, 29, 50, 0.86);
-    --surface-popover: rgba(24, 34, 58, 0.97);
+    --surface-popover: rgba(19, 34, 56, 0.95);
 
     --scrollbar-thumb: rgba(148, 163, 184, 0.28);
 
@@ -234,6 +232,88 @@ button, input, select, textarea {
     --base-border-color: var(--border-subtle);
     --secondary-text-color: var(--text-muted);
     --message-block-color: rgba(17, 25, 44, 0.1);
+}
+
+/* Glass surfaces. Keep text accents separate from solid button fills. */
+:root {
+    --accent-ink: #1c58d3;
+    --accent-fill: linear-gradient(145deg, #3889ff, #165fed 66%, #1553d6);
+    --accent-shadow: inset 0 1px 1px #c7e5ffc4, 0 4px 9px #0756dd26;
+    --glass-edge: #ffffffb3;
+    --glass-highlight: #fffffff7;
+    --glass-shadow: inset 0 1px 0 #ffffff94, 0 5px 14px #2853840a, 0 14px 35px -16px #264b8b38;
+    --glass-card: linear-gradient(131deg, #ffffffa1, #f8fcff7a);
+    --glass-card-shadow: inset 0 1px 0 #ffffff81, 0 2px 4px #163e8807, 0 6px 12px #153d7108;
+    --glass-tool: #ffffff7d;
+    --glass-strip: #ffffff59;
+    --glass-unread: #658eff0a;
+    --glass-code: #e0edff;
+    --glass-icon: #7591b5;
+    --glass-pane-rgb: 255 255 255;
+    --glass-rail-rgb: 232 245 255;
+    --glass-header-rgb: 249 254 255;
+    --glass-veil: #16315d1a;
+    --pane-radius: 19px;
+    --workspace-gap: 12px;
+    --header-height: 56px;
+}
+
+.dark {
+    --accent-ink: #8ecaff;
+    --glass-edge: #dcf0ff33;
+    --glass-highlight: #d4efff55;
+    --glass-shadow: inset 0 1px 0 #ddffff18, 0 5px 18px #03153530, 0 15px 34px -18px #010a2075;
+    --glass-card: linear-gradient(132deg, #7893b234, #334c773d);
+    --glass-card-shadow: inset 0 1px 0 #ddffff0a, 0 5px 16px #00081911;
+    --glass-tool: #15284760;
+    --glass-strip: #aecbff0d;
+    --glass-unread: #85c9ff0b;
+    --glass-code: #397ccd3b;
+    --glass-icon: #89a0bb;
+    --glass-pane-rgb: 15 29 51;
+    --glass-rail-rgb: 18 35 66;
+    --glass-header-rgb: 24 44 75;
+    --glass-veil: #030d2440;
+}
+
+@media (max-width: 767px) {
+    :root {
+        --pane-radius: 14px;
+        --workspace-gap: 6px;
+        --header-height: 52px;
+    }
+}
+
+/* Use a single blur per pane. Controls and cards inside it only tint the surface. */
+.glass-pane {
+    background: linear-gradient(115deg,
+        rgb(var(--glass-pane-rgb) / var(--pane-alpha, .88)),
+        rgb(var(--glass-pane-rgb) / calc(var(--pane-alpha, .88) + .05)));
+    border: 1px solid var(--glass-edge);
+    border-top-color: var(--glass-highlight);
+    border-radius: var(--pane-radius);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(var(--ws-blur, 24px)) saturate(137%);
+    backdrop-filter: blur(var(--ws-blur, 24px)) saturate(137%);
+}
+
+.glass-card {
+    background: var(--glass-card);
+    border: 1px solid var(--glass-edge);
+    border-top-color: var(--glass-highlight);
+    border-radius: 14px;
+    box-shadow: var(--glass-card-shadow);
+}
+
+.glass-control {
+    background: var(--glass-tool);
+    border: 1px solid var(--glass-edge);
+    box-shadow: 0 1px 2px #23467a09, 0 0 0 1px #19377709;
+}
+
+:where(button, a, [role="button"]):focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
 }
 
 /* ===========================
@@ -296,9 +376,9 @@ button, input, select, textarea {
 }
 
 .el-button--primary:not(.is-link):not(.is-text):not(.is-plain) {
-    background: var(--brand-primary);
+    background: var(--accent-fill);
     border-color: var(--brand-primary);
-    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    box-shadow: var(--accent-shadow);
 }
 
 .el-button--primary:not(.is-link):not(.is-text):not(.is-plain):hover {
@@ -365,8 +445,9 @@ button, input, select, textarea {
     background: var(--surface-popover) !important;
     backdrop-filter: blur(28px) saturate(185%);
     -webkit-backdrop-filter: blur(28px) saturate(185%);
-    border: 1px solid var(--border-strong) !important;
-    box-shadow: var(--shadow-lg) !important;
+    border: 1px solid var(--glass-edge) !important;
+    border-top-color: var(--glass-highlight) !important;
+    box-shadow: var(--glass-shadow), var(--shadow-lg) !important;
     padding: 20px 22px !important;
 }
 
@@ -422,8 +503,9 @@ button, input, select, textarea {
     background: var(--surface-popover) !important;
     backdrop-filter: blur(28px) saturate(185%) !important;
     -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
-    border: 1px solid var(--border-strong) !important;
-    box-shadow: var(--shadow-lg) !important;
+    border: 1px solid var(--glass-edge) !important;
+    border-top-color: var(--glass-highlight) !important;
+    box-shadow: var(--glass-shadow), var(--shadow-lg) !important;
 }
 
 .el-popper.is-light .el-popper__arrow::before {

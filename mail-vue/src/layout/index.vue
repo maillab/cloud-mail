@@ -64,47 +64,21 @@ const customBgStyle = computed(() => {
 const workspaceThemeVars = computed(() => {
   const alpha = resolveOpacity(settingStore.settings.loginOpacity)
 
-  const isSolid = alpha >= 0.995
-  const blurPx = Math.round(14 + (1 - alpha) * 32)
-  // Keep cards readable with stronger frosted glass even at low slider values,
-  // while outer panes/rail become noticeably more translucent to showcase Aurora!
-  const cardAlpha = isSolid ? 0.98 : +(0.54 + alpha * 0.44).toFixed(3)
-  const primaryAlpha = isSolid ? 0.96 : +(0.24 + alpha * 0.68).toFixed(3)
-  const subtleAlpha = isSolid ? 0.92 : +(0.18 + alpha * 0.62).toFixed(3)
-  const headerAlpha = isSolid ? 0.94 : +(0.34 + alpha * 0.56).toFixed(3)
-
-  if (uiStore.dark) {
-    return {
-      '--app-canvas': 'transparent',
-      '--ws-blur': `${blurPx}px`,
-      '--surface-primary': `rgba(22, 31, 52, ${primaryAlpha})`,
-      '--surface-elevated': `rgba(28, 39, 64, ${cardAlpha})`,
-      '--surface-subtle': `rgba(19, 27, 46, ${subtleAlpha})`,
-      '--surface-muted': 'rgba(38, 52, 82, 0.72)',
-      '--surface-hover': 'rgba(148, 163, 184, 0.11)',
-      '--surface-popover': 'rgba(24, 34, 58, 0.97)',
-      '--header-glass': `rgba(20, 29, 50, ${headerAlpha})`,
-      '--email-hover-background': 'rgba(148, 163, 184, 0.09)',
-      '--border-subtle': 'rgba(148, 163, 184, 0.18)',
-      '--border-strong': 'rgba(148, 163, 184, 0.30)',
-      '--card-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 8px 24px -8px rgba(0, 0, 0, 0.48)',
-    }
-  }
+  // Keep the reading pane legible at low opacity. Fade every surface
+  // to solid in the last part of the slider's range.
+  const finish = Math.max(0, (alpha - 0.88) / 0.12)
+  const opacity = base => isSolidBackdrop.value ? 1 : base + (1 - base) * finish
+  const dark = uiStore.dark
+  const wallpaper = Boolean(settingStore.settings.background)
 
   return {
-    '--app-canvas': 'transparent',
-    '--ws-blur': `${blurPx}px`,
-    '--surface-primary': `rgba(255, 255, 255, ${primaryAlpha})`,
-    '--surface-elevated': `rgba(255, 255, 255, ${cardAlpha})`,
-    '--surface-subtle': `rgba(248, 251, 255, ${subtleAlpha})`,
-    '--surface-muted': 'rgba(226, 232, 240, 0.65)',
-    '--surface-hover': 'rgba(37, 99, 235, 0.06)',
-    '--surface-popover': 'rgba(255, 255, 255, 0.97)',
-    '--header-glass': `rgba(255, 255, 255, ${headerAlpha})`,
-    '--email-hover-background': 'rgba(37, 99, 235, 0.055)',
-    '--border-subtle': 'rgba(15, 23, 42, 0.09)',
-    '--border-strong': 'rgba(15, 23, 42, 0.16)',
-    '--card-shadow': '0 4px 16px -6px rgba(37, 99, 235, 0.10), 0 1px 2px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.85)',
+    '--ws-blur': isSolidBackdrop.value ? '0px' : Math.round(20 + (1 - alpha) * 32) + 'px',
+    '--pane-alpha': opacity(0.55 + alpha * (dark ? 0.41 : 0.37)),
+    '--rail-alpha': opacity(wallpaper ? 0.58 + alpha * 0.21 : 0.38 * alpha + (dark ? 0.24 : 0.05)),
+    '--header-alpha': opacity(wallpaper ? 0.6 + alpha * 0.22 : 0.48 * alpha + (dark ? 0.21 : 0.12)),
+    '--surface-primary': 'rgb(var(--glass-pane-rgb) / var(--pane-alpha))',
+    '--surface-elevated': 'rgb(var(--glass-pane-rgb) / calc(var(--pane-alpha) + .05))',
+    '--surface-subtle': 'rgb(var(--glass-rail-rgb) / var(--rail-alpha))',
   }
 })
 
@@ -127,6 +101,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding: var(--workspace-gap);
+  gap: var(--workspace-gap);
   background: transparent;
 }
 

@@ -1,6 +1,6 @@
 <template>
   <div ref="searchRef" class="all-email-search">
-    <button type="button" class="search-placeholder" @click="openSearch">
+    <button type="button" class="search-placeholder glass-control" @click="openSearch">
       <Icon icon="lucide:search" width="15" height="15" class="search-icon"/>
       <span class="search-placeholder-text" :class="{ 'has-search-text': savedSearchSummary }" :title="savedSearchSummary">
         {{ savedSearchSummary || t('searchMail') }}
@@ -324,13 +324,11 @@ onBeforeUnmount(() => {
 .search-placeholder {
   width: 100%;
   height: 36px;
-  padding: 0 12px;
-  border-radius: 10px;
+  padding: 0 10px 0 15px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
   color: var(--text-muted);
   text-align: left;
   white-space: nowrap;
@@ -352,7 +350,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .search-placeholder-text.has-search-text {
@@ -374,7 +372,7 @@ onBeforeUnmount(() => {
   padding: 0 5px;
   border-radius: 5px;
   border: 1px solid var(--border-subtle);
-  background: var(--surface-elevated);
+  background: var(--glass-tool);
   color: var(--text-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
@@ -440,8 +438,9 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(28px) saturate(185%);
   -webkit-backdrop-filter: blur(28px) saturate(185%);
   border-radius: 14px;
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--glass-edge);
+  border-top-color: var(--glass-highlight);
+  box-shadow: var(--glass-shadow), var(--shadow-md);
   overflow: hidden;
 }
 

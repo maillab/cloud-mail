@@ -1,6 +1,7 @@
 <template>
   <div class="box-404">
-    <div class="error-card">
+    <AuroraBackdrop :theme-id="uiStore.auroraTheme" :dark="uiStore.dark" calmer />
+    <div class="error-card glass-pane">
       <div class="error-badge">
         <Icon icon="lucide:mail" width="22" height="22" />
       </div>
@@ -16,7 +17,11 @@
 
 <script lang="js" setup>
 import { Icon } from '@iconify/vue'
+import AuroraBackdrop from '@/components/aurora-backdrop/index.vue'
+import { useUiStore } from '@/store/ui.js'
 import router from "@/router/index.js";
+
+const uiStore = useUiStore()
 </script>
 
 <style scoped lang="scss">
@@ -33,10 +38,7 @@ import router from "@/router/index.js";
 .error-card {
   width: min(400px, 100%);
   padding: 40px 32px;
-  border-radius: 18px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-md);
+  position: relative;
   text-align: center;
   display: flex;
   flex-direction: column;
