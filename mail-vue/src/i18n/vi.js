@@ -415,6 +415,7 @@ const vi = {
     importJsonSuccessMsg: 'Đã nạp {count} nhóm từ file. Bấm "Lưu cấu hình" để áp dụng!',
     importJsonErrorMsg: 'File JSON bị lỗi định dạng, không thể đọc.',
     saveGroupSuccessMsg: 'Đã lưu cấu hình nhóm email thành công!',
+    groupSettings: 'Cài đặt Nhóm Email'
 }
 
 export default vi
