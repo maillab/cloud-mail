@@ -392,6 +392,21 @@ const vi = {
     clientId: 'Client ID',
     clientSecret: 'Client Secret',
     notOwner: 'Email gốc không thuộc về bạn',
+    groupEmail: 'Nhóm Email',
+    groupEmailDesc: 'Tạo địa chỉ nhóm nội bộ để tự động phân phối thư đến các thành viên được chỉ định',
+    addGroup: 'Thêm nhóm',
+    editGroup: 'Sửa nhóm',
+    groupAddress: 'Địa chỉ nhóm',
+    groupAddressPlaceholder: 'Ví dụ: all@domain.com hoặc sale@domain.com',
+    groupMembers: 'Thành viên nhận thư',
+    groupMembersPlaceholder: 'Chọn thành viên hoặc chọn tất cả',
+    groupAllMembers: 'Tất cả thành viên trong tên miền (*)',
+    groupSenders: 'Người được phép gửi',
+    groupSendersPlaceholder: 'Chọn người được phép gửi hoặc để trống cho tất cả nội bộ',
+    groupAllSenders: 'Tất cả thành viên nội bộ (*)',
+    groupAddressRequired: 'Địa chỉ nhóm không được để trống',
+    groupMembersRequired: 'Vui lòng chọn ít nhất một thành viên nhận thư',
+    groupExistsMsg: 'Địa chỉ nhóm này đã tồn tại',
 }
 
 export default vi
