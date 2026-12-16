@@ -975,7 +975,7 @@ const emailService = {
 				: (groupDomainSuffix && senderLower.endsWith(groupDomainSuffix));
 
 			if (!isInternalSender) {
-				throw new BizError(`Only internal domain addresses can send to company groups (${addrLower}).`, 403);
+				throw new BizError(t('onlyInternalGroupSend', { group: addrLower }), 403);
 			}
 
 			const rawRule = parsedGroupConfig[addrLower];
@@ -994,7 +994,7 @@ const emailService = {
 				|| (Array.isArray(groupSenders) && groupSenders.map(e => e.toLowerCase()).includes(senderLower));
 
 			if (!canBroadcast) {
-				throw new BizError(`You do not have permission to send emails to ${addrLower}.`, 403);
+				throw new BizError(t('noGroupSendPerm', { group: addrLower }), 403);
 			}
 
 			const domainLikePattern = `%${groupDomainSuffix}`;
