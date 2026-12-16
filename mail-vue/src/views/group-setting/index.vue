@@ -7,14 +7,14 @@
       <div class="page-body">
         <div class="header-bar">
           <div>
-            <div class="page-title">Nhóm Email Nội Bộ {{ domainBadge }}</div>
+            <div class="page-title">{{ t('groupEmailPageTitle') }} {{ domainBadge }}</div>
             <div class="page-desc">
-              Cấu hình danh sách nhóm phòng ban, chọn thành viên nhận thư từ danh sách hệ thống và phân quyền người được gửi.
+              {{ t('groupEmailDesc') }}
             </div>
           </div>
           <div class="header-actions">
-            <el-button @click="exportGroupJson">Xuất JSON</el-button>
-            <el-button @click="triggerImportJson">Nhập JSON</el-button>
+            <el-button @click="exportGroupJson">{{ t('exportJson') }}</el-button>
+            <el-button @click="triggerImportJson">{{ t('importJson') }}</el-button>
             <input
                 ref="importFileInput"
                 type="file"
@@ -22,13 +22,17 @@
                 style="display: none"
                 @change="handleImportJson"
             />
-            <el-button type="primary" @click="addGroupRow">+ Thêm nhóm</el-button>
-            <el-button type="success" :loading="saving" @click="saveGroupSetting">Lưu cấu hình</el-button>
+            <el-button type="primary" @click="addGroupRow">{{ t('addGroupBtn') }}</el-button>
+            <el-button type="success" :loading="saving" @click="saveGroupSetting">{{ t('saveGroupConfig') }}</el-button>
           </div>
         </div>
 
         <div v-if="groupList.length === 0" class="empty-box">
-          Chưa có nhóm email nào được cấu hình. Bấm <b>+ Thêm nhóm</b> để tạo mới.
+          <i18n-t keypath="emptyGroupTip" tag="span">
+            <template #action>
+              <b>{{ t('addGroupBtn') }}</b>
+            </template>
+          </i18n-t>
         </div>
 
         <div class="group-grid">
@@ -39,7 +43,7 @@
                   filterable
                   allow-create
                   default-first-option
-                  :placeholder="`Chọn hoặc nhập địa chỉ nhóm (vd: allstaff${primaryDomain})`"
+                  :placeholder="t('groupEmailPlaceholder', { domain: primaryDomain })"
                   style="flex: 1"
               >
                 <el-option
@@ -49,14 +53,14 @@
                     :value="acc.email"
                 />
               </el-select>
-              <el-button type="danger" plain size="small" @click="removeGroupRow(index)">Xóa nhóm</el-button>
+              <el-button type="danger" plain size="small" @click="removeGroupRow(index)">{{ t('removeGroupBtn') }}</el-button>
             </div>
 
             <!-- Thành viên nhận thư -->
             <div class="group-section">
               <div class="section-top">
-                <span class="section-label">Thành viên nhận thư:</span>
-                <el-checkbox v-model="item.isAllMembers">Tất cả nhân viên (*)</el-checkbox>
+                <span class="section-label">{{ t('groupMembersLabel') }}</span>
+                <el-checkbox v-model="item.isAllMembers">{{ t('groupAllMembersCheck') }}</el-checkbox>
               </div>
               <el-select
                   v-if="!item.isAllMembers"
@@ -68,7 +72,7 @@
                   collapse-tags
                   collapse-tags-tooltip
                   :max-collapse-tags="5"
-                  placeholder="Chọn nhân viên từ danh sách hoặc gõ tên/email để tìm..."
+                  :placeholder="t('groupMembersPlaceholder')"
                   style="width: 100%"
                   @change="(vals) => normalizeEmailSelection(item, 'members', vals)"
               >
@@ -84,8 +88,8 @@
             <!-- Người có quyền gửi -->
             <div class="group-section">
               <div class="section-top">
-                <span class="section-label">Người được quyền gửi cho cả nhóm:</span>
-                <el-checkbox v-model="item.isAllSenders">Tất cả nội bộ (*)</el-checkbox>
+                <span class="section-label">{{ t('groupSendersLabel') }}</span>
+                <el-checkbox v-model="item.isAllSenders">{{ t('groupAllSendersCheck') }}</el-checkbox>
               </div>
               <el-select
                   v-if="!item.isAllSenders"
@@ -97,7 +101,7 @@
                   collapse-tags
                   collapse-tags-tooltip
                   :max-collapse-tags="5"
-                  :placeholder="`Chọn người có quyền gửi (vd: admin${primaryDomain})...`"
+                  :placeholder="t('groupSendersPlaceholder', { domain: primaryDomain })"
                   style="width: 100%"
                   @change="(vals) => normalizeEmailSelection(item, 'senders', vals)"
               >
@@ -109,7 +113,7 @@
                 />
               </el-select>
               <div v-if="!item.isAllSenders" class="perm-note">
-                * Nhân viên ngoài danh sách này gửi tới nhóm sẽ bị hệ thống từ chối và báo lỗi trả về.
+                {{ t('groupSenderPermNote') }}
               </div>
             </div>
           </div>
@@ -121,6 +125,7 @@
 
 <script setup>
 import { computed, defineOptions, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { settingQuery, settingSet } from '@/request/setting.js';
 import { userList } from '@/request/user.js';
 import { useUserStore } from '@/store/user.js';
@@ -130,6 +135,8 @@ import loading from '@/components/loading/index.vue';
 defineOptions({
   name: 'group-setting'
 });
+
+const { t } = useI18n();
 
 const firstLoading = ref(true);
 const saving = ref(false);
@@ -270,7 +277,7 @@ function buildConfigObject() {
     if (!gEmail) continue;
     if (!isEmail(gEmail)) {
       ElMessage({
-        message: `Địa chỉ nhóm không hợp lệ: ${gEmail}`,
+        message: t('invalidGroupEmailMsg', { email: gEmail }),
         type: 'warning',
         plain: true
       });
@@ -314,12 +321,12 @@ function handleImportJson(event) {
     try {
       const parsed = JSON.parse(e.target.result);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('Cấu trúc JSON không hợp lệ');
+        throw new Error(t('invalidJsonStructureMsg'));
       }
       const importedList = parseRawConfigToList(parsed);
       if (importedList.length === 0) {
         ElMessage({
-          message: 'File JSON không chứa nhóm email hợp lệ nào.',
+          message: t('emptyJsonGroupMsg'),
           type: 'warning',
           plain: true
         });
@@ -327,13 +334,13 @@ function handleImportJson(event) {
       }
       groupList.value = importedList;
       ElMessage({
-        message: `Đã nạp ${importedList.length} nhóm từ file. Bấm "Lưu cấu hình" để áp dụng!`,
+        message: t('importJsonSuccessMsg', { count: importedList.length }),
         type: 'success',
         plain: true
       });
     } catch (err) {
       ElMessage({
-        message: 'File JSON bị lỗi định dạng, không thể đọc.',
+        message: t('importJsonErrorMsg'),
         type: 'error',
         plain: true
       });
@@ -352,7 +359,7 @@ function saveGroupSetting() {
   saving.value = true;
   settingSet({ groupConfig: JSON.stringify(configObj) }).then(() => {
     ElMessage({
-      message: 'Đã lưu cấu hình nhóm email thành công!',
+      message: t('saveGroupSuccessMsg'),
       type: 'success',
       plain: true
     });
