@@ -393,6 +393,21 @@ const en = {
     clientId: 'Client ID',
     clientSecret: 'Client Secret',
     notOwner: 'Base email does not belong to you',
+    groupEmail: 'Group Email',
+    groupEmailDesc: 'Create internal group aliases to automatically distribute emails to designated members',
+    addGroup: 'Add Group',
+    editGroup: 'Edit Group',
+    groupAddress: 'Group Address',
+    groupAddressPlaceholder: 'e.g. all@domain.com or sales@domain.com',
+    groupMembers: 'Recipients',
+    groupMembersPlaceholder: 'Select members or all domain users',
+    groupAllMembers: 'All members in domain (*)',
+    groupSenders: 'Allowed Senders',
+    groupSendersPlaceholder: 'Select allowed senders or leave for all internal users',
+    groupAllSenders: 'All internal members (*)',
+    groupAddressRequired: 'Group address cannot be empty',
+    groupMembersRequired: 'Please select at least one member',
+    groupExistsMsg: 'This group address already exists',
 }
 
 export default en
