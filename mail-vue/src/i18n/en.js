@@ -416,6 +416,7 @@ const en = {
     importJsonSuccessMsg: 'Loaded {count} groups from file. Click "Save Configuration" to apply!',
     importJsonErrorMsg: 'Malformed JSON file, unable to read.',
     saveGroupSuccessMsg: 'Group email configuration saved successfully!',
+    groupSettings: 'Group Email Settings'
 }
 
 export default en
