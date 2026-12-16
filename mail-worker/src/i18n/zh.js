@@ -74,6 +74,8 @@ const zh = {
 	notAdmin: '输入的邮箱不是管理员邮箱',
 	emailExistDatabase: '有邮箱已存在数据库中',
 	notConfigOss: '对象存储未配置',
+	onlyInternalGroupSend: '仅内部域名邮箱可以向公司邮件组（{{group}}）发送邮件。',
+	noGroupSendPerm: '你没有权限向邮件组 {{group}} 发送邮件。',
 	perms: {
 		"邮件": "邮件",
 		"邮件发送": "邮件发送",
