@@ -42,7 +42,7 @@
             placeholder="Select"
             @change="changeLang"
         >
-          <el-option label="中文" value="zh" @pointerdown.prevent.stop="changeLang('zh')"/>
+          <el-option label="Tiếng Việt" value="vi" @pointerdown.prevent.stop="changeLang('vi')"/>
           <el-option label="English" value="en" @pointerdown.prevent.stop="changeLang('en')"/>
         </el-select>
       </div>
@@ -51,15 +51,7 @@
       <div class="title" id="theme-label">{{$t('themeStyle')}}</div>
       <ThemeSelector/>
     </div>
-    <div class="preference-item">
-      <div class="title">{{$t('noticeTitle')}}</div>
-      <div class="language-row setting-row">
-        <div>{{$t('noticeInfo')}}</div>
-        <div>
-          <el-button @click="uiStore.showNotice()">{{$t('viewNotice')}}</el-button>
-        </div>
-      </div>
-    </div>
+    
     <div class="del-email" v-perm="'my:delete'">
       <div class="title">{{$t('deleteUser')}}</div>
       <div style="color: var(--regular-text-color);">

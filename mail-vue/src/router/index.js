@@ -51,6 +51,16 @@ const routes = [
                     menu: true
                 }
             },
+            {
+                path: '/group-setting',
+                name: 'group-setting',
+                component: () => import('@/views/group-setting/index.vue'),
+                meta: {
+                    title: 'groupSetting',
+                    name: 'group-setting',
+                    menu: true
+                }
+            },
         ]
 
     },
