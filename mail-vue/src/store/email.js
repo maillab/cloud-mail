@@ -60,8 +60,12 @@ export const useEmailStore = defineStore('email', {
                 const prev = this.detailMap[item.emailId]
                 const keepRead = prev?.unread === EmailUnreadEnum.READ
                     || (currentId === item.emailId && this.contentData.email?.unread === EmailUnreadEnum.READ)
+                const keepUnread = prev?.unread === EmailUnreadEnum.UNREAD
+                    || (currentId === item.emailId && this.contentData.email?.unread === EmailUnreadEnum.UNREAD)
                 if (keepRead) {
                     item.unread = EmailUnreadEnum.READ
+                } else if (keepUnread) {
+                    item.unread = EmailUnreadEnum.UNREAD
                 }
                 this.detailMap[item.emailId] = item
                 if (currentId && item.emailId === currentId) {
@@ -90,6 +94,21 @@ export const useEmailStore = defineStore('email', {
                 if (!list?.length) continue
                 const item = list.find(e => e.emailId === emailId)
                 if (item) item.unread = EmailUnreadEnum.READ
+            }
+        },
+        markListUnread(emailId) {
+            if (this.detailMap[emailId]) {
+                this.detailMap[emailId].unread = EmailUnreadEnum.UNREAD
+            }
+            if (this.contentData.email?.emailId === emailId) {
+                this.contentData.email.unread = EmailUnreadEnum.UNREAD
+            }
+            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll]
+            for (const scroll of scrolls) {
+                const list = scroll?.emailList
+                if (!list?.length) continue
+                const item = list.find(e => e.emailId === emailId)
+                if (item) item.unread = EmailUnreadEnum.UNREAD
             }
         },
     },

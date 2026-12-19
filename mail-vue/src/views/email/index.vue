@@ -7,6 +7,7 @@
                :star-add="starAdd"
                :star-cancel="starCancel"
                :email-read="emailRead"
+               :email-unread="emailUnread"
                :show-unread="true"
                :highlight-text="emailStore.searchParams.text"
                actionLeft="4px"
@@ -21,7 +22,7 @@ import {useAccountStore} from "@/store/account.js";
 import {useEmailStore} from "@/store/email.js";
 import {useSettingStore} from "@/store/setting.js";
 import emailScroll from "@/components/email-scroll/index.vue"
-import {emailList, emailDelete, emailLatest, emailRead} from "@/request/email.js";
+import {emailList, emailDelete, emailLatest, emailRead, emailUnread} from "@/request/email.js";
 import {starAdd, starCancel} from "@/request/star.js";
 import {defineOptions, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {sleep} from "@/utils/time-utils.js";
