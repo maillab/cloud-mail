@@ -15,6 +15,22 @@ import email from '../entity/email';
 import userService from './user-service';
 import KvConst from '../const/kv-const';
 
+export const buildAddUserStatements = (db, userRow, activeInfo) => {
+	const { email, hash, salt, type } = userRow;
+	const { activeIp, os, browser, device, activeTime } = activeInfo;
+
+	const userSql = `INSERT INTO user (email, password, salt, type, os, browser, active_ip, create_ip, device, active_time, create_time)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+	const accountSql = `INSERT INTO account (email, name, user_id)
+			VALUES (?, ?, 0)`;
+
+	return [
+		db.prepare(userSql).bind(email, hash, salt, type, os, browser, activeIp, activeIp, device, activeTime, activeTime),
+		db.prepare(accountSql).bind(email, emailUtils.getName(email))
+	];
+}
+
 const publicService = {
 
 	async emailList(c, params) {
@@ -136,14 +152,7 @@ const publicService = {
 				type = roleRow ? roleRow.roleId : type;
 			}
 
-			const userSql = `INSERT INTO user (email, password, salt, type, os, browser, active_ip, create_ip, device, active_time, create_time)
-			VALUES ('${email}', '${hash}', '${salt}', '${type}', '${os}', '${browser}', '${activeIp}', '${activeIp}', '${device}', '${activeTime}', '${activeTime}')`
-
-			const accountSql = `INSERT INTO account (email, name, user_id)
-			VALUES ('${email}', '${emailUtils.getName(email)}', 0);`;
-
-			userList.push(c.env.db.prepare(userSql));
-			userList.push(c.env.db.prepare(accountSql));
+			userList.push(...buildAddUserStatements(c.env.db, { email, hash, salt, type }, { activeIp, os, browser, device, activeTime }));
 
 		}
 
