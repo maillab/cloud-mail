@@ -379,6 +379,7 @@ const en = {
     details: 'Details',
     userDetails: 'User details',
     markAsRead: 'Mark as read',
+    markAsUnread: 'Mark as unread',
     star: 'Star',
     setRole: 'Set role',
     adminDeleteUser: 'Delete user',

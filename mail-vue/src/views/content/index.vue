@@ -7,6 +7,7 @@
         <Icon class="icon" @click="changeStar" v-if="email.isStar" icon="fluent-color:star-16" width="20" height="20"/>
         <Icon class="icon" @click="changeStar" v-else icon="solar:star-line-duotone" width="18.5" height="18.5"/>
       </span>
+      <Icon class="icon" v-if="emailStore.contentData.showUnread" icon="fluent:mail-unread-20-regular" width="20" height="20" :title="$t('markAsUnread')" @click="handleUnread"/>
       <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openReply" icon="fluent-mdl2:reply" width="19" height="19" />
       <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
     </div>
@@ -86,7 +87,7 @@ import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
 import {useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {emailDelete, emailRead} from "@/request/email.js";
+import {emailDelete, emailRead, emailUnread} from "@/request/email.js";
 import {Icon} from "@iconify/vue";
 import {useEmailStore} from "@/store/email.js";
 import {useAccountStore} from "@/store/account.js";
@@ -139,6 +140,7 @@ watch(() => accountStore.currentAccountId, () => {
 })
 
 let readRequesting = false
+let suppressedReadId = 0
 
 function contentWidth(el) {
   const range = document.createRange()
@@ -169,6 +171,7 @@ function tryMarkRead() {
   if (!emailStore.contentData.showUnread || readRequesting) return
   const current = email.value
   if (!current?.emailId || current.unread !== EmailUnreadEnum.UNREAD) return
+  if (suppressedReadId === current.emailId) return
 
   // 等详情数据就绪（detailMap 已写入，或正文已有内容）再标已读
   const full = emailStore.detailMap[current.emailId]
@@ -185,6 +188,16 @@ function tryMarkRead() {
   emailRead([emailId]).finally(() => {
     readRequesting = false
   })
+}
+
+function handleUnread() {
+  const current = email.value
+  if (!current?.emailId) return
+  const emailId = current.emailId
+  suppressedReadId = emailId
+  current.unread = EmailUnreadEnum.UNREAD
+  emailStore.markListUnread(emailId)
+  emailUnread([emailId])
 }
 
 watch(
@@ -214,6 +227,7 @@ onMounted(() => {
 onUnmounted(() => {
   emailStore.contentData.showUnread = false;
   readRequesting = false
+  suppressedReadId = 0
   window.removeEventListener('keydown', handleKeyDown);
   senderResizeObserver?.disconnect()
 })

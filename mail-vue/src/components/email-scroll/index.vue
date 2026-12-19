@@ -18,6 +18,9 @@
         <Icon v-perm="'email:delete'" class="icon delete" icon="fluent:mail-read-20-regular" width="21" height="21"
               v-if="getSelectedMailsIds().length > 0 && showUnread"
               @click="handleRead"/>
+        <Icon v-perm="'email:delete'" class="icon delete" icon="fluent:mail-unread-20-regular" width="21" height="21"
+              v-if="getSelectedMailsIds().length > 0 && showUnread && hasSelectedRead()"
+              @click="handleUnread"/>
       </div>
 
       <div class="header-right">
@@ -164,11 +167,19 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email'].includes(props.type)" @click="emailRead(rightClickEmail.emailId)" >
+          <el-dropdown-item v-if="['email'].includes(props.type) && rightClickEmail.unread === EmailUnreadEnum.UNREAD" @click="emailRead(rightClickEmail.emailId)" >
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="fluent:mail-read-20-regular" width="20" height="20" />
                 <span>{{t('markAsRead')}}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
+          <el-dropdown-item v-else-if="['email'].includes(props.type)" @click="emailUnread(rightClickEmail.emailId)" >
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="fluent:mail-unread-20-regular" width="20" height="20" />
+                <span>{{t('markAsUnread')}}</span>
               </div>
             </template>
           </el-dropdown-item>
@@ -252,6 +263,7 @@ const props = defineProps({
   getEmailList: Function,
   emailDelete: Function,
   emailRead: Function,
+  emailUnread: Function,
   starAdd: Function,
   starCancel: Function,
   cancelSuccess: Function,
@@ -608,9 +620,27 @@ const handleRead = () => {
   localRead(emailIds);
 }
 
+const handleUnread = () => {
+  const emailIds = getSelectedMailsIds();
+  props.emailUnread(emailIds);
+  localUnread(emailIds);
+}
+
+function hasSelectedRead() {
+  return getSelectedMailsIds().some(emailId => {
+    const email = emailList.find(item => item.emailId === emailId);
+    return email && email.unread === EmailUnreadEnum.READ;
+  });
+}
+
 function emailRead(emailId) {
   props.emailRead([emailId])
   localRead([emailId]);
+}
+
+function emailUnread(emailId) {
+  props.emailUnread([emailId])
+  localUnread([emailId]);
 }
 
 function localRead(emailIds) {
@@ -620,6 +650,17 @@ function localRead(emailIds) {
       emailList[index].unread = EmailUnreadEnum.READ;
       emailList[index].checked = false;
     }
+  })
+}
+
+function localUnread(emailIds) {
+  emailIds.forEach(emailId => {
+    const index = emailList.findIndex(email => email.emailId === emailId);
+    if (index > -1) {
+      emailList[index].unread = EmailUnreadEnum.UNREAD;
+      emailList[index].checked = false;
+    }
+    emailStore.markListUnread(emailId);
   })
 }
 
