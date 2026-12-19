@@ -69,6 +69,15 @@ export const setting = sqliteTable('setting', {
 	webhookUrl: text('webhook_url').default('').notNull(),
 	webhookStatus: integer('webhook_status').default(1).notNull(),
 	webhookRetry: integer('webhook_retry').default(0).notNull(),
-	webhookSecret: text('webhook_secret').default('').notNull()
+	webhookSecret: text('webhook_secret').default('').notNull(),
+	translateProvider: text('translate_provider').default('none').notNull(),
+	translateTargetLang: text('translate_target_lang').default('').notNull(),
+	translateAiModel: text('translate_ai_model').default('').notNull(),
+	googleTranslateKey: text('google_translate_key').default('').notNull(),
+	microsoftTranslateKey: text('microsoft_translate_key').default('').notNull(),
+	microsoftTranslateRegion: text('microsoft_translate_region').default('').notNull(),
+	deeplxEndpoint: text('deeplx_endpoint').default('').notNull(),
+	deeplxToken: text('deeplx_token').default('').notNull(),
+	translateRateLimit: integer('translate_rate_limit').default(20).notNull()
 });
 export default setting

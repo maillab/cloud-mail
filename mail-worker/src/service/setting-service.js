@@ -11,6 +11,75 @@ import verifyRecordService from './verify-record-service';
 import userContext from '../security/user-context';
 import domainUtils from '../utils/domain-uitls';
 import { dbInit } from '../init/init';
+import {
+	DEFAULT_TRANSLATE_RATE_LIMIT,
+	TRANSLATE_PROVIDER_VALUES,
+	normalizeTargetLang,
+	translateProvider
+} from '../const/translation-const';
+
+function maskPrefix(value, length) {
+	return value ? `${String(value).slice(0, length)}******` : null;
+}
+
+export function maskSettingResponse(settingRow) {
+	const masked = { ...settingRow };
+	masked.secretKey = maskPrefix(settingRow.secretKey, 6);
+	const tokens = typeof settingRow.resendTokens === 'string'
+		? JSON.parse(settingRow.resendTokens || '{}')
+		: (settingRow.resendTokens || {});
+	masked.resendTokens = {};
+	Object.keys(tokens).forEach(key => {
+		masked.resendTokens[key] = `${String(tokens[key]).slice(0, 12)}******`;
+	});
+	masked.s3AccessKey = maskPrefix(settingRow.s3AccessKey, 12);
+	masked.s3SecretKey = maskPrefix(settingRow.s3SecretKey, 12);
+	masked.tgBotToken = maskPrefix(settingRow.tgBotToken, 20);
+	masked.googleTranslateKey = maskPrefix(settingRow.googleTranslateKey, 6);
+	masked.microsoftTranslateKey = maskPrefix(settingRow.microsoftTranslateKey, 6);
+	masked.deeplxToken = maskPrefix(settingRow.deeplxToken, 6);
+	masked.translateEnabled = Boolean(masked.translateProvider)
+		&& masked.translateProvider !== translateProvider.NONE;
+	return masked;
+}
+
+export function normalizeTranslateSettingParams(params) {
+	const result = { ...params };
+	for (const key of ['googleTranslateKey', 'microsoftTranslateKey', 'deeplxToken']) {
+		if (typeof result[key] === 'string' && result[key].includes('******')) {
+			delete result[key];
+		}
+	}
+	if (result.translateProvider !== undefined) {
+		if (!TRANSLATE_PROVIDER_VALUES.includes(result.translateProvider)) {
+			throw new BizError(t('translateProviderInvalid'));
+		}
+	}
+	if (result.translateTargetLang !== undefined) {
+		const raw = String(result.translateTargetLang ?? '').trim();
+		if (raw) {
+			const normalized = normalizeTargetLang(raw);
+			if (!normalized) {
+				throw new BizError(t('translateUnsupportedLang'));
+			}
+			result.translateTargetLang = normalized;
+		} else {
+			result.translateTargetLang = '';
+		}
+	}
+	if (result.translateRateLimit !== undefined) {
+		let rate = Number(result.translateRateLimit);
+		if (!Number.isFinite(rate) || rate < 0) {
+			rate = DEFAULT_TRANSLATE_RATE_LIMIT;
+		}
+		result.translateRateLimit = Math.min(1000, Math.floor(rate));
+	}
+	if (result.deeplxEndpoint !== undefined) {
+		const endpoint = String(result.deeplxEndpoint ?? '').trim();
+		result.deeplxEndpoint = endpoint ? domainUtils.toOssDomain(endpoint) : '';
+	}
+	return result;
+}
 
 const settingService = {
 
@@ -84,18 +153,9 @@ const settingService = {
 			await this.query(c),
 			verifyRecordService.selectListByIP(c)
 		]);
-
-		settingRow.secretKey = settingRow.secretKey ? `${settingRow.secretKey.slice(0, 6)}******` : null;
-
-		Object.keys(settingRow.resendTokens).forEach(key => {
-			settingRow.resendTokens[key] = `${settingRow.resendTokens[key].slice(0, 12)}******`;
-		});
-
-		settingRow.s3AccessKey = settingRow.s3AccessKey ? `${settingRow.s3AccessKey.slice(0, 12)}******` : null;
-		settingRow.s3SecretKey = settingRow.s3SecretKey ? `${settingRow.s3SecretKey.slice(0, 12)}******` : null;
-		settingRow.tgBotToken = settingRow.tgBotToken ? `${settingRow.tgBotToken.slice(0, 20)}******` : null;
-		settingRow.hasR2 = !!c.env.r2
-		settingRow.hasCfEmail = !!c.env.email
+		const responseRow = maskSettingResponse(settingRow);
+		responseRow.hasR2 = !!c.env.r2
+		responseRow.hasCfEmail = !!c.env.email
 
 		let regVerifyOpen = false
 		let addVerifyOpen = false
@@ -103,26 +163,27 @@ const settingService = {
 
 		recordList.forEach(row => {
 			if (row.type === verifyRecordType.REG) {
-				regVerifyOpen = row.count >= settingRow.regVerifyCount
+				regVerifyOpen = row.count >= responseRow.regVerifyCount
 			}
 			if (row.type === verifyRecordType.ADD) {
-				addVerifyOpen = row.count >= settingRow.addVerifyCount
+				addVerifyOpen = row.count >= responseRow.addVerifyCount
 			}
 			if (row.type === verifyRecordType.LOGIN) {
-				loginVerifyOpen = row.count >= settingRow.loginVerifyCount
+				loginVerifyOpen = row.count >= responseRow.loginVerifyCount
 			}
 		})
 
-		settingRow.regVerifyOpen = regVerifyOpen
-		settingRow.addVerifyOpen = addVerifyOpen
-		settingRow.loginVerifyOpen = loginVerifyOpen
+		responseRow.regVerifyOpen = regVerifyOpen
+		responseRow.addVerifyOpen = addVerifyOpen
+		responseRow.loginVerifyOpen = loginVerifyOpen
 
-		settingRow.storageType = await r2Service.storageType(c);
+		responseRow.storageType = await r2Service.storageType(c);
 
-		return settingRow;
+		return responseRow;
 	},
 
 	async set(c, params) {
+		params = normalizeTranslateSettingParams(params);
 		const settingData = await this.query(c);
 		let resendTokens = { ...settingData.resendTokens, ...params.resendTokens };
 		Object.keys(resendTokens).forEach(domain => {
@@ -248,7 +309,9 @@ const settingService = {
 			googleClientId: settingRow.googleClientId,
 			googleSwitch: settingRow.googleSwitch,
 			minEmailPrefix: settingRow.minEmailPrefix,
-			projectLink: settingRow.projectLink
+			projectLink: settingRow.projectLink,
+			translateEnabled: Boolean(settingRow.translateEnabled),
+			translateTargetLang: settingRow.translateTargetLang || ''
 		};
 	},
 

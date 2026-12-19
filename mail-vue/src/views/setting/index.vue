@@ -47,6 +47,15 @@
         </el-select>
       </div>
     </div>
+    <div class="preference-item" v-if="settingStore.settings.translateEnabled">
+      <div class="title">{{$t('emailTranslation')}}</div>
+      <div class="language-row setting-row">
+        <div>{{$t('enableTranslation')}}</div>
+        <div>
+          <el-switch v-model="settingStore.userTranslateEnabled"/>
+        </div>
+      </div>
+    </div>
     <div class="preference-item">
       <div class="title" id="theme-label">{{$t('themeStyle')}}</div>
       <ThemeSelector/>
