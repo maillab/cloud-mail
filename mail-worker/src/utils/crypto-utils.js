@@ -2,6 +2,10 @@ const encoder = new TextEncoder();
 
 const saltHashUtils = {
 
+	// Fixed salt/hash used for missing accounts so login keeps a constant timing.
+	DUMMY_SALT: 'Y2xvdWQtbWFpbC1kdW1teS1zYWx0',
+	DUMMY_HASH: 'Y2xvdWQtbWFpbC1kdW1teS1oYXNo',
+
 	generateSalt(length = 16) {
 		const array = new Uint8Array(length);
 		crypto.getRandomValues(array);

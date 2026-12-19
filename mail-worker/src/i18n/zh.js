@@ -1,5 +1,6 @@
 const zh = {
 	IncorrectPwd: '密码输入错误',
+	emailOrPwdIncorrect: '邮箱或密码错误',
 	addAccountDisabled: '添加邮箱功能已关闭',
 	regDisabled: '注册功能已关闭',
 	emptyEmail: '邮箱不能为空',
