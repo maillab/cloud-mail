@@ -53,6 +53,8 @@ With only one domain, you can create multiple different email addresses, similar
 
 - **🔢 Verification Code Recognition**: Auto-detect codes via Workers AI
 
+- **🌐 Email Translation**: Translate emails with Cloudflare Workers AI, Google Translate, Microsoft Translator, or DeepLX, configurable in system settings
+
 - **📈 Data Visualization**: Use ECharts to visualize system data, including user email growth.
 
 - **🎨 Personalization**: Customize website title, login background, and transparency.
@@ -60,6 +62,15 @@ With only one domain, you can create multiple different email addresses, similar
 - **🤖 CAPTCHA**: Integrated with Turnstile CAPTCHA to prevent automated registration.
 
 - **📜 More Features**: Under development...
+
+## Email Translation
+
+Admins can enable and configure translation in **System Settings → Email Translation**. The translate entry stays hidden when no provider is selected.
+
+- **Providers**: Cloudflare Workers AI (requires the AI binding), Google Translate (optional official API key, otherwise uses the free endpoint), Microsoft Translator (Azure key + region), DeepLX (self-hosted endpoint with optional token)
+- **Global options**: default target language and per-user requests per minute (0 means unlimited)
+- **Frontend**: choose a target language in the message view to translate subject and body, switch between original and translation, or hide the feature in personal settings
+- **API**: `POST /api/email/translate` (authenticated; supports HTML bodies while preserving markup where possible)
 
 ## Tech Stack
 

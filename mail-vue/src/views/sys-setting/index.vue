@@ -415,6 +415,28 @@
             </div>
           </div>
 
+          <!-- Email Translation Card -->
+          <div class="settings-card">
+            <div class="card-title">{{ $t('emailTranslation') }}</div>
+            <div class="card-content">
+              <div class="setting-item">
+                <div><span>{{ $t('translationProvider') }}</span></div>
+                <div class="forward">
+                  <span>{{ translationProviderLabel }}</span>
+                  <el-button class="opt-button" size="small" type="primary" @click="openTranslateSetting">
+                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                  </el-button>
+                </div>
+              </div>
+              <div class="setting-item">
+                <div><span>{{ $t('translationDefaultLang') }}</span></div>
+                <div class="forward">
+                  <span>{{ translationDefaultLangLabel }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- OAuth Login Card -->
           <div class="settings-card">
             <div class="card-title">{{ $t('oauthLogin') }}</div>
@@ -921,6 +943,62 @@ Authorization: &lt;secret&gt;</pre>
         </el-form>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveAiCodeFilter">{{ $t('save') }}</el-button>
       </el-dialog>
+      <el-dialog v-model="translateSettingShow" class="forward-dialog" @closed="resetTranslateForm">
+        <template #header>
+          <div class="forward-head">
+            <span class="forward-set-title">{{ $t('emailTranslation') }}</span>
+            <el-tooltip effect="dark" :content="$t('translationProviderDesc')">
+              <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+            </el-tooltip>
+          </div>
+        </template>
+        <div class="forward-set-body translate-form">
+          <div class="tg-msg-label">
+            <span>{{ t('translationProvider') }}</span>
+            <el-select v-model="translateForm.provider">
+              <el-option v-for="item in translateProviders" :key="item.value" :label="$t(item.labelKey)" :value="item.value"/>
+            </el-select>
+          </div>
+          <div class="tg-msg-label">
+            <span>{{ t('translationDefaultLang') }}</span>
+            <el-select v-model="translateForm.targetLang">
+              <el-option :label="$t('translationFollowUi')" value=""/>
+              <el-option v-for="item in translateLanguages" :key="item.value" :label="$t(item.labelKey)" :value="item.value"/>
+            </el-select>
+          </div>
+          <div class="tg-msg-label">
+            <span>{{ t('translationRateLimit') }}</span>
+            <el-input-number v-model="translateForm.rateLimit" :min="0" :max="1000" controls-position="right"/>
+          </div>
+          <div class="translate-desc">{{ $t('translationRateLimitDesc') }}</div>
+          <template v-if="translateForm.provider === TranslateProvider.CLOUDFLARE_AI">
+            <el-input :placeholder="setting.translateAiModel || t('translationAiModel')" v-model="translateForm.aiModel"/>
+            <div class="translate-desc">{{ $t('translationAiModelDesc') }}</div>
+          </template>
+          <template v-else-if="translateForm.provider === TranslateProvider.GOOGLE">
+            <el-input :placeholder="setting.googleTranslateKey || t('translationGoogleKey')" v-model="translateForm.googleApiKey"/>
+            <div class="translate-desc">{{ $t('translationGoogleKeyDesc') }}</div>
+          </template>
+          <template v-else-if="translateForm.provider === TranslateProvider.MICROSOFT">
+            <el-input :placeholder="setting.microsoftTranslateKey || t('translationMicrosoftKey')" v-model="translateForm.microsoftApiKey"/>
+            <el-input :placeholder="t('translationMicrosoftRegion')" v-model="translateForm.microsoftRegion"/>
+            <div class="translate-desc">{{ $t('translationMicrosoftRegionDesc') }}</div>
+          </template>
+          <template v-else-if="translateForm.provider === TranslateProvider.DEEPLX">
+            <el-input :placeholder="setting.deeplxEndpoint || t('translationDeeplxEndpoint')" v-model="translateForm.deeplxEndpoint"/>
+            <div class="translate-desc">{{ $t('translationDeeplxEndpointDesc') }}</div>
+            <el-input :placeholder="setting.deeplxToken || t('translationDeeplxToken')" v-model="translateForm.deeplxToken"/>
+          </template>
+        </div>
+        <template #footer>
+          <div class="dialog-footer">
+            <span></span>
+            <el-button :loading="settingLoading" type="primary" @click="saveTranslateSetting">
+              {{ $t('save') }}
+            </el-button>
+          </div>
+        </template>
+      </el-dialog>
     </el-scrollbar>
   </div>
 </template>
@@ -942,6 +1020,12 @@ import {getTextWidth} from "@/utils/text.js";
 import {fileToBase64} from "@/utils/file-utils.js"
 import {useI18n} from 'vue-i18n';
 import axios from "axios";
+import {
+  TRANSLATE_PROVIDERS,
+  TRANSLATE_LANGUAGES,
+  TranslateProvider,
+  getProviderLabelKey
+} from "@/utils/translation.js";
 
 defineOptions({
   name: 'sys-setting'
@@ -1047,6 +1131,27 @@ const blackListForm = ref({
   blackFrom: []
 })
 const aiCodeFilter = ref([])
+const translateSettingShow = ref(false)
+const translateProviders = TRANSLATE_PROVIDERS
+const translateLanguages = TRANSLATE_LANGUAGES
+const translateForm = reactive({
+  provider: TranslateProvider.NONE,
+  targetLang: '',
+  rateLimit: 20,
+  aiModel: '',
+  googleApiKey: '',
+  microsoftApiKey: '',
+  microsoftRegion: '',
+  deeplxEndpoint: '',
+  deeplxToken: ''
+})
+const translationProviderLabel = computed(() => t(getProviderLabelKey(setting.value.translateProvider || TranslateProvider.NONE)))
+const translationDefaultLangLabel = computed(() => {
+  const value = setting.value.translateTargetLang || ''
+  if (!value) return t('translationFollowUi')
+  const matched = TRANSLATE_LANGUAGES.find(item => item.value === value)
+  return matched ? t(matched.labelKey) : value
+})
 
 const tgChatId = ref([])
 const customDomain = ref('')
@@ -1649,6 +1754,42 @@ function openAiCodeFilter() {
   aiCodeFilterShow.value = true
 }
 
+function resetTranslateForm() {
+  const value = setting.value || {}
+  translateForm.provider = value.translateProvider || TranslateProvider.NONE
+  translateForm.targetLang = value.translateTargetLang || ''
+  translateForm.rateLimit = value.translateRateLimit ?? 20
+  translateForm.aiModel = value.translateAiModel || ''
+  translateForm.googleApiKey = ''
+  translateForm.microsoftApiKey = ''
+  translateForm.microsoftRegion = value.microsoftTranslateRegion || ''
+  translateForm.deeplxEndpoint = value.deeplxEndpoint || ''
+  translateForm.deeplxToken = ''
+}
+
+function openTranslateSetting() {
+  if (settingLoading.value) return
+  resetTranslateForm()
+  translateSettingShow.value = true
+}
+
+function saveTranslateSetting() {
+  let rateLimit = Number(translateForm.rateLimit)
+  if (!Number.isFinite(rateLimit) || rateLimit < 0) rateLimit = 0
+  const form = {
+    translateProvider: translateForm.provider,
+    translateTargetLang: translateForm.targetLang,
+    translateRateLimit: Math.floor(rateLimit),
+    translateAiModel: (translateForm.aiModel || '').trim(),
+    microsoftTranslateRegion: (translateForm.microsoftRegion || '').trim(),
+    deeplxEndpoint: (translateForm.deeplxEndpoint || '').trim()
+  }
+  if (translateForm.googleApiKey.trim()) form.googleTranslateKey = translateForm.googleApiKey.trim()
+  if (translateForm.microsoftApiKey.trim()) form.microsoftTranslateKey = translateForm.microsoftApiKey.trim()
+  if (translateForm.deeplxToken.trim()) form.deeplxToken = translateForm.deeplxToken.trim()
+  editSetting(form)
+}
+
 function saveResendToken() {
   const settingForm = {
     resendTokens: {}
@@ -1663,6 +1804,9 @@ function backupSetting() {
   delete settingForm.resendTokens
   delete settingForm.siteKey
   delete settingForm.secretKey
+  delete settingForm.googleTranslateKey
+  delete settingForm.microsoftTranslateKey
+  delete settingForm.deeplxToken
   backup = JSON.stringify(setting.value)
 }
 
@@ -1685,6 +1829,9 @@ function change(e) {
   delete settingForm.s3SecretKey
   delete settingForm.tgBotToken
   delete settingForm.resendTokens
+  delete settingForm.googleTranslateKey
+  delete settingForm.microsoftTranslateKey
+  delete settingForm.deeplxToken
   editSetting(settingForm, false)
 }
 
@@ -1737,6 +1884,7 @@ function editSetting(settingForm, refreshStatus = true) {
     emailPrefixShow.value = false
     aiCodeFilterShow.value = false
     autoCleanShow.value = false
+    translateSettingShow.value = false
     oauthSettingShow.value = false
   }).catch((e) => {
     loginOpacity.value = setting.value.loginOpacity
@@ -2102,6 +2250,32 @@ function editSetting(settingForm, refreshStatus = true) {
     overflow-x: auto;
     border-radius: 4px;
     background: var(--el-fill-color-light);
+  }
+}
+
+.translate-form {
+  > * {
+    margin-bottom: 12px;
+  }
+
+  > *:last-child {
+    margin-bottom: 0;
+  }
+
+  .tg-msg-label .el-select {
+    width: 190px !important;
+  }
+
+  .el-input,
+  .el-input-number {
+    width: 100%;
+  }
+
+  .translate-desc {
+    margin-top: -6px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--regular-text-color);
   }
 }
 

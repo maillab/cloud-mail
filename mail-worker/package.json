@@ -4,9 +4,10 @@
 	"private": true,
 	"scripts": {
 		"dev": "wrangler dev --config wrangler-dev.toml",
-		"test": "wrangler deploy --config wrangler-test.toml",
+		"test": "vitest run",
 		"deploy": "wrangler deploy",
-		"start": "wrangler dev"
+		"start": "wrangler dev",
+		"test:watch": "vitest"
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-plugin": "^1.10.3",
