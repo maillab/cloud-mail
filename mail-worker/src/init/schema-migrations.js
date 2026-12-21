@@ -46,6 +46,7 @@ const SETTING_COLUMN_DEFS = [
 	['black_subject', "TEXT NOT NULL DEFAULT ''"],
 	['black_content', "TEXT NOT NULL DEFAULT ''"],
 	['black_from', "TEXT NOT NULL DEFAULT ''"],
+	['translation', "TEXT NOT NULL DEFAULT '{}'"],
 	['ai_code', 'INTEGER NOT NULL DEFAULT 1'],
 	['sync_delete', 'INTEGER NOT NULL DEFAULT 1'],
 	['ai_code_filter', "TEXT NOT NULL DEFAULT ''"],
@@ -93,6 +94,15 @@ CREATE TABLE IF NOT EXISTS oauth (
 )`;
 
 const INDEX_SQLS = [
+	'CREATE TABLE IF NOT EXISTS translation_usage (day TEXT PRIMARY KEY, used INTEGER NOT NULL)',
+	`CREATE TABLE IF NOT EXISTS translation_cache (
+		cache_key TEXT PRIMARY KEY, email_id INTEGER NOT NULL, target TEXT NOT NULL, expires INTEGER NOT NULL
+	)`,
+	'CREATE INDEX IF NOT EXISTS idx_translation_email ON translation_cache(email_id, target)',
+	'CREATE INDEX IF NOT EXISTS idx_translation_expiry ON translation_cache(expires)',
+	// Invalidate even on bulk mailbox deletion. KV eviction runs in bounded batches.
+	`CREATE TRIGGER IF NOT EXISTS invalidate_translations AFTER DELETE ON email
+		BEGIN UPDATE translation_cache SET expires = 0 WHERE email_id = OLD.email_id; END`,
 	'CREATE INDEX IF NOT EXISTS idx_attachments_key ON attachments(key)',
 	'CREATE INDEX IF NOT EXISTS idx_email_user_create_time ON email(user_id, create_time)',
 	'CREATE INDEX IF NOT EXISTS idx_email_create_time ON email(create_time)',

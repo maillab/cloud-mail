@@ -36,6 +36,11 @@
           <Icon icon="lucide:forward" width="15" height="15" />
           <span>{{ $t('forward') }}</span>
         </button>
+        <button v-if="enabled" class="action-pill with-label" type="button" @click="toggle"
+                :disabled="busy || isDetailLoading" :title="translateLabel" :aria-label="translateLabel">
+          <Icon :icon="busy ? 'lucide:loader-circle' : 'lucide:languages'" :class="{ 'is-loading': busy }" width="16"/>
+          <span>{{ translateLabel }}</span>
+        </button>
       </div>
 
       <button
@@ -51,7 +56,25 @@
 
     <el-scrollbar class="scrollbar">
       <div class="container">
-        <h1 class="email-title">{{ email.subject || '(' + $t('noSubject') + ')' }}</h1>
+        <h1 class="email-title">
+          <span v-if="mode === 'both' && active?.subject && active.subject !== email.subject" class="original-title">{{ email.subject }}</span>
+          {{ active?.subject || email.subject || '(' + $t('noSubject') + ')' }}
+        </h1>
+        <div class="translation-bar glass-card" v-if="enabled && (busy || data || error)" aria-live="polite">
+          <Icon icon="lucide:languages" width="17" />
+          <span v-if="busy">{{ $t('tr.loading') }}</span>
+          <span v-else-if="error" class="translation-error">{{ error }}</span>
+          <span v-else-if="data?.skipped">{{ $t('tr.same') }}</span>
+          <span v-else-if="data">{{ languages[data.source] || data.source }} →</span>
+          <el-select size="small" style="width: 126px" :model-value="target" :disabled="busy"
+                     :aria-label="$t('tr.target')" @change="translate(false, $event)">
+            <el-option v-for="(name,key) in languages" :key="key" :label="name" :value="key"/>
+          </el-select>
+          <el-radio-group v-if="data && !data.skipped" v-model="mode" size="small" :aria-label="$t('tr.mode')">
+            <el-radio-button v-for="m in ['original','translated','both']" :key="m" :value="m">{{ $t('tr.' + m) }}</el-radio-button>
+          </el-radio-group>
+          <el-button v-if="!busy" text size="small" @click="translate(true)">{{ $t('tr.again') }}</el-button>
+        </div>
 
         <div class="meta-card glass-card">
           <div class="sender-row">
@@ -95,7 +118,10 @@
             <loading />
           </div>
           <el-scrollbar v-else class="htm-scrollbar">
-            <ShadowHtml class="shadow-html" :html="formatImage(email.content)" v-if="email.content" />
+            <pre v-if="active && !active.input.html" class="email-text">{{ translationText(active, mode) }}</pre>
+            <ShadowHtml v-else-if="email.content" class="shadow-html" :html="formatImage(email.content)"
+                        :translation="active" :mode="mode" />
+            <pre v-else-if="active" class="email-text">{{ translationText(active, mode) }}</pre>
             <pre v-else class="email-text">{{ email.text }}</pre>
           </el-scrollbar>
         </div>
@@ -147,6 +173,8 @@
 </template>
 
 <script setup>
+import { useTranslation } from './useTranslation.js'
+import { languages, translationText } from '@/utils/mail-translation.js'
 import ShadowHtml from '@/components/shadow-html/index.vue'
 import loading from '@/components/loading/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
@@ -202,6 +230,9 @@ const email = computed(() => emailStore.contentData.email || {
   text: '',
   recipient: '[]',
 })
+
+const { enabled, target, mode, data, active, busy, error, translate, toggle } = useTranslation(email)
+const translateLabel = computed(() => t(busy.value ? 'tr.loading' : active.value ? 'tr.showOriginal' : 'tr.translate'))
 
 const ccText = computed(() => formateReceive(email.value.cc))
 
@@ -446,6 +477,23 @@ const handleDelete = () => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.translation-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.translation-error { color: var(--el-color-danger); }
+.original-title { display: block; color: var(--text-secondary); font-size: 0.82em; margin-bottom: 4px; }
+.action-pill:disabled { cursor: wait; opacity: .65; }
+@media (max-width: 370px) {
+  .header-actions .actions-left { gap: 2px; }
+  .header-actions .actions-divider { display: none; }
 }
 
 .header-actions {

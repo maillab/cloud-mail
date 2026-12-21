@@ -35,6 +35,9 @@ const requirePerms = [
 	'/analysis/echarts',
 	'/allEmail/list',
 	'/allEmail/detail',
+	'/allEmail/translate',
+	'/setting/testTranslation',
+	'/setting/translationCache',
 	'/allEmail/delete',
 	'/allEmail/batchDelete',
 	'/allEmail/latest',
@@ -52,10 +55,10 @@ const premKey = {
 	'account:query': ['/account/list', '/account/setName', '/account/setAllReceive', '/account/setAsTop'],
 	'account:delete': ['/account/delete'],
 	'my:delete': ['/my/delete'],
-	'all-email:query': ['/allEmail/list', '/allEmail/detail', '/allEmail/latest'],
+	'all-email:query': ['/allEmail/translate', '/allEmail/list', '/allEmail/detail', '/allEmail/latest'],
 	'all-email:delete': ['/allEmail/delete', '/allEmail/batchDelete'],
 	'setting:query': ['/setting/query'],
-	'setting:set': ['/setting/set', '/setting/setBackground', '/setting/deleteBackground', '/setting/setBlacklist'],
+	'setting:set': ['/setting/testTranslation', '/setting/translationCache', '/setting/set', '/setting/setBackground', '/setting/deleteBackground', '/setting/setBlacklist'],
 	'analysis:query': ['/analysis/echarts']
 };
 

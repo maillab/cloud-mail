@@ -1,4 +1,11 @@
 const zh = {
+	trInvalid: '翻译参数或配置无效',
+	trMissing: '邮件不存在或无权查看',
+	trUnavailable: '翻译未开启或未绑定 Workers AI',
+	trLimit: '已达到今日翻译次数上限',
+	trLong: '邮件过长或分段过多，请查看原文',
+	trEmpty: '没有可翻译的文字',
+	trFailed: '翻译失败或译文不完整，已保留原文。请重试或检查模型配置。',
 	IncorrectPwd: '密码输入错误',
 	addAccountDisabled: '添加邮箱功能已关闭',
 	regDisabled: '注册功能已关闭',

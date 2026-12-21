@@ -1,3 +1,4 @@
+import { translationConfig } from './translation-config';
 import KvConst from '../const/kv-const';
 import setting from '../entity/setting';
 import user from '../entity/user';
@@ -17,7 +18,7 @@ import domainUtils from '../utils/domain-uitls';
 import { IMMUTABLE_CACHE_CONTROL, sanitizeDispositionFilename } from '../utils/att-headers';
 
 // Bump after schema changes so stale KV snapshots trigger one idempotent migration.
-const SETTING_VERSION = 1;
+const SETTING_VERSION = 2;
 const initializing = new WeakMap();
 const ready = new WeakSet();
 const perCtxSettingCache = new WeakMap();
@@ -31,7 +32,7 @@ const WRITABLE_SETTING_FIELDS = new Set([
 	'forwardEmail', 'forwardStatus', 'ruleEmail', 'ruleType',
 	'bucket', 'region', 'endpoint', 's3AccessKey', 's3SecretKey', 'forcePathStyle',
 	'minEmailPrefix', 'emailPrefixFilter', 'blackSubject', 'blackContent', 'blackFrom',
-	'aiCode', 'syncDelete', 'aiCodeFilter',
+	'translation', 'aiCode', 'syncDelete', 'aiCodeFilter',
 	'linuxdoClientId', 'linuxdoClientSecret', 'linuxdoSwitch',
 	'githubClientId', 'githubClientSecret', 'githubSwitch',
 	'googleClientId', 'googleClientSecret', 'googleSwitch',
@@ -128,6 +129,7 @@ const settingService = {
 		}
 
 		settingData.projectLink = projectLink;
+		settingData.translation = translationConfig(settingData.translation);
 		settingData.aiCode = Number(settingData.aiCode) === settingConst.aiCode.OPEN ? settingConst.aiCode.OPEN : settingConst.aiCode.CLOSE;
 
 		settingData.emailPrefixFilter = String(settingData.emailPrefixFilter || '').split(',').filter(Boolean);
@@ -178,6 +180,14 @@ const settingService = {
 		for (const [k, v] of Object.entries(params || {})) {
 			if (WRITABLE_SETTING_FIELDS.has(k) && v !== undefined) {
 				updateData[k] = v;
+			}
+		}
+
+		if (updateData.translation !== undefined) {
+			try {
+				updateData.translation = JSON.stringify(translationConfig(updateData.translation));
+			} catch {
+				throw new BizError(t('trInvalid', null, c), 400);
 			}
 		}
 
@@ -311,6 +321,11 @@ const settingService = {
 			register: hasUsers ? settingConst.register.CLOSE : settingConst.register.OPEN,
 			allowAdminRegister: !hasUsers,
 			title: settingRow.title,
+			hasAi: settingRow.hasAi,
+			translation: {
+				enabled: settingRow.translation.enabled, auto: settingRow.translation.auto,
+				target: settingRow.translation.target, mode: settingRow.translation.mode
+			},
 			manyEmail: settingRow.manyEmail,
 			addEmail: settingRow.addEmail,
 			autoRefresh: settingRow.autoRefresh,

@@ -6,6 +6,7 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import { applyTranslation } from '@/utils/mail-translation.js'
 import { sanitizeEmailHtml } from '@/utils/email-html.js'
 
 const BLOCKED_TAGS = new Set(['SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'BASE', 'FRAME', 'FORM'])
@@ -53,6 +54,8 @@ const HOST_CSS = `
 `
 
 const props = defineProps({
+  translation: Object,
+  mode: String,
   html: {
     type: String,
     required: true
@@ -132,6 +135,7 @@ function updateContent() {
     image.loading = 'lazy'
     image.decoding = 'async'
   }
+  if (props.translation) applyTranslation(content, props.translation, props.mode)
   shadowRoot.replaceChildren(style, content)
 }
 
@@ -170,7 +174,7 @@ onBeforeUnmount(() => {
   resizeObserver = null
 })
 
-watch(() => props.html, () => {
+watch(() => [props.html, props.translation, props.mode], () => {
   updateContent()
   autoScale()
 })

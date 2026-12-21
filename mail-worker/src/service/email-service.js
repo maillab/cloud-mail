@@ -1,3 +1,4 @@
+import { cleanTranslations } from './translation-cache';
 import orm from '../entity/orm';
 import email from '../entity/email';
 import { emailListColumns, emailBriefColumns, EMAIL_LIST_TEXT_LEN } from '../lib/email-list-columns';
@@ -51,6 +52,7 @@ async function deleteMailRows(c, column, ids) {
 		]);
 		await attService.removeUnreferenced(c, keys.results.map(row => row.key));
 	}
+	await cleanTranslations(c.env);
 }
 
 const emailService = {
@@ -1657,6 +1659,7 @@ const emailService = {
 			db.prepare('DELETE FROM email WHERE account_id = ?').bind(accountId)
 		]);
 		await attService.removeUnreferenced(c, keys.results.map(row => row.key));
+		await cleanTranslations(c.env);
 	},
 
 	async read(c, params, userId) {
