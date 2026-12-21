@@ -2,6 +2,10 @@ const zh = {
     tr: {
         title: 'AI 邮件翻译',
         translate: '翻译',
+        timeout: '翻译超时，已保留原文。请稍后重试。',
+        cancel: '取消翻译',
+        retry: '重试',
+        elapsed: '{seconds} 秒',
         loading: '翻译中…',
         showOriginal: '显示原文',
         original: '原文',

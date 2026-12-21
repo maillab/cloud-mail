@@ -1,7 +1,7 @@
 import BizError from '../error/biz-error';
 import { t } from '../i18n/i18n';
 import { languages } from './translation-config';
-import { extractMail, prepareTranslation, translatePrepared } from './translation-engine';
+import { extractMail, prepareTranslation, translatePrepared, TranslationTimeout } from './translation-engine';
 import { readTranslation, saveTranslation } from './translation-cache';
 import { isDel } from '../const/entity-const';
 
@@ -53,14 +53,21 @@ export async function translateMail(c, config, params, scope) {
 	if (prepared.batches.length > 32) fail(c, 'trLong', 413);
 	await reserve(c, config.daily);
 	let output;
+	const started = Date.now();
 	try {
 		output = await translatePrepared(ai, config, target, prepared, config.skipSame && !refresh && scope !== 'test');
-	} catch {
-		fail(c, 'trFailed', 502);
+	} catch (err) {
+		const timedOut = err instanceof TranslationTimeout;
+		console.warn('Mail translation failed', {
+			timedOut, batches: prepared.batches.length, elapsedMs: Date.now() - started
+		});
+		fail(c, timedOut ? 'trTimeout' : 'trFailed', timedOut ? 504 : 502);
 	}
 	if (useCache) {
-		await saveTranslation(c.env, emailId, target, fingerprint, output, config.days)
+		const save = saveTranslation(c.env, emailId, target, fingerprint, output, config.days)
 			.catch(() => console.warn('Unable to cache translation'));
+		if (c.executionCtx?.waitUntil) c.executionCtx.waitUntil(save);
+		else await save;
 	}
 	return { input, ...output, cached: false };
 }

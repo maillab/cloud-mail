@@ -9,6 +9,7 @@ import emailService from '../src/service/email-service';
 import { ensureSchema } from '../src/init/schema-migrations';
 import { translateMail } from '../src/service/translation-service';
 import { cleanTranslations } from '../src/service/translation-cache';
+import { prepareTranslation, translatePrepared, TranslationTimeout } from '../src/service/translation-engine';
 import { translationConfig } from '../src/service/translation-config';
 import { applyTranslation } from '../../mail-vue/src/utils/mail-translation';
 
@@ -167,4 +168,78 @@ it('preserves target-language batches in mixed messages without truncation', asy
 	await env.db.prepare("UPDATE email SET subject = '', text = ?").bind(first + 'Hello'.repeat(250)).run();
 	ai.run.mockResolvedValueOnce({ response: { source: 'zh-CN', lines: [] } });
 	expect((await request()).lines[0]).toContain(first + '你好');
+});
+
+function longMail() {
+	return prepareTranslation({ subject: '', lines: 'abcdefghijk'.split('').map(ch => ch.repeat(1500)) });
+}
+
+it('runs a bounded pool, preserves order, and skips repeated calls for identical text', async () => {
+	const input = { subject: 'Hello', lines: ['Hello', 'Hello', 'Pay'] };
+	const repeated = prepareTranslation(input);
+	expect(repeated.batches[0].map(entry => entry.part)).toEqual(['Hello', 'Pay']);
+	const result = await translatePrepared(ai, config, 'zh-CN', repeated, false);
+	expect(result.lines).toEqual(['你好', '你好', '支付']);
+	const options = ai.run.mock.calls[0][1];
+	expect(options.chat_template_kwargs).toEqual({ enable_thinking: false });
+	expect(options.max_completion_tokens).toBe(512);
+	let concurrent = 0, peak = 0;
+	ai.run.mockImplementation(async (_, params) => {
+		peak = Math.max(peak, ++concurrent);
+		const [line] = JSON.parse(params.messages[1].content);
+		await new Promise(resolve => setTimeout(resolve, line.startsWith('a') ? 30 : 1));
+		concurrent--;
+		return { response: { source: line.startsWith('a') ? 'de' : 'en', lines: [line[0]] } };
+	});
+	const many = await translatePrepared(ai, config, 'zh-CN', longMail(), false);
+	expect(peak).toBe(3);
+	expect(many.source).toBe('de');
+	expect(many.lines.join('')).toBe('abcdefghijk');
+});
+
+it('times out a stalled call, discards late results and stops scheduling batches', async () => {
+	vi.useFakeTimers();
+	try {
+		ai.run.mockImplementation(() => new Promise(() => {}));
+		const pending = translatePrepared(ai, config, 'zh-CN', longMail(), false);
+		const check = expect(pending).rejects.toBeInstanceOf(TranslationTimeout);
+		await vi.advanceTimersByTimeAsync(20000);
+		await check;
+		expect(ai.run).toHaveBeenCalledTimes(3);
+		expect(vi.getTimerCount()).toBe(0);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it('limits total AI wait even when individual batches finish in time', async () => {
+	vi.useFakeTimers();
+	try {
+		ai.run.mockImplementation((_, params) => new Promise(resolve =>
+			setTimeout(() => resolve(reply(JSON.parse(params.messages[1].content))), 16000)));
+		const pending = translatePrepared(ai, config, 'zh-CN', longMail(), false);
+		const check = expect(pending).rejects.toBeInstanceOf(TranslationTimeout);
+		await vi.advanceTimersByTimeAsync(45000);
+		await check;
+		await vi.advanceTimersByTimeAsync(10000);
+		expect(ai.run).toHaveBeenCalledTimes(9);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it('serves the result without waiting for KV and still registers cache persistence', async () => {
+	let complete;
+	const tasks = [];
+	c.executionCtx = { waitUntil: p => tasks.push(p) };
+	const kv = c.env.kv;
+	c.env.kv = {
+		get: (...args) => kv.get(...args),
+		put: (...args) => new Promise(resolve => { complete = () => resolve(kv.put(...args)); })
+	};
+	expect((await request()).subject).toBe('你好');
+	expect(tasks).toHaveLength(1);
+	complete();
+	await Promise.all(tasks);
+	expect((await request()).cached).toBe(true);
 });

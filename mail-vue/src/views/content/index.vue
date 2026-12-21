@@ -37,8 +37,8 @@
           <span>{{ $t('forward') }}</span>
         </button>
         <button v-if="enabled" class="action-pill with-label" type="button" @click="toggle"
-                :disabled="busy || isDetailLoading" :title="translateLabel" :aria-label="translateLabel">
-          <Icon :icon="busy ? 'lucide:loader-circle' : 'lucide:languages'" :class="{ 'is-loading': busy }" width="16"/>
+                :disabled="!busy && !email.emailId" :title="translateLabel" :aria-label="translateLabel">
+          <Icon :icon="busy ? 'lucide:x' : 'lucide:languages'" width="16"/>
           <span>{{ translateLabel }}</span>
         </button>
       </div>
@@ -54,18 +54,17 @@
       </button>
     </div>
 
+    <TranslationStatus v-if="busy || error" :busy="busy" :error="error" @cancel="cancel" @retry="translate()" />
     <el-scrollbar class="scrollbar">
       <div class="container">
         <h1 class="email-title">
           <span v-if="mode === 'both' && active?.subject && active.subject !== email.subject" class="original-title">{{ email.subject }}</span>
           {{ active?.subject || email.subject || '(' + $t('noSubject') + ')' }}
         </h1>
-        <div class="translation-bar glass-card" v-if="enabled && (busy || data || error)" aria-live="polite">
+        <div class="translation-bar glass-card" v-if="enabled && data" aria-live="polite">
           <Icon icon="lucide:languages" width="17" />
-          <span v-if="busy">{{ $t('tr.loading') }}</span>
-          <span v-else-if="error" class="translation-error">{{ error }}</span>
-          <span v-else-if="data?.skipped">{{ $t('tr.same') }}</span>
-          <span v-else-if="data">{{ languages[data.source] || data.source }} →</span>
+          <span v-if="data.skipped">{{ $t('tr.same') }}</span>
+          <span v-else>{{ languages[data.source] || data.source }} →</span>
           <el-select size="small" style="width: 126px" :model-value="target" :disabled="busy"
                      :aria-label="$t('tr.target')" @change="translate(false, $event)">
             <el-option v-for="(name,key) in languages" :key="key" :label="name" :value="key"/>
@@ -173,6 +172,7 @@
 </template>
 
 <script setup>
+import TranslationStatus from './TranslationStatus.vue'
 import { useTranslation } from './useTranslation.js'
 import { languages, translationText } from '@/utils/mail-translation.js'
 import ShadowHtml from '@/components/shadow-html/index.vue'
@@ -231,8 +231,8 @@ const email = computed(() => emailStore.contentData.email || {
   recipient: '[]',
 })
 
-const { enabled, target, mode, data, active, busy, error, translate, toggle } = useTranslation(email)
-const translateLabel = computed(() => t(busy.value ? 'tr.loading' : active.value ? 'tr.showOriginal' : 'tr.translate'))
+const { enabled, target, mode, data, active, busy, error, translate, toggle, cancel } = useTranslation(email)
+const translateLabel = computed(() => t(busy.value ? 'tr.cancel' : active.value ? 'tr.showOriginal' : 'tr.translate'))
 
 const ccText = computed(() => formateReceive(email.value.cc))
 
@@ -488,7 +488,6 @@ const handleDelete = () => {
   font-size: 13px;
   color: var(--text-secondary);
 }
-.translation-error { color: var(--el-color-danger); }
 .original-title { display: block; color: var(--text-secondary); font-size: 0.82em; margin-bottom: 4px; }
 .action-pill:disabled { cursor: wait; opacity: .65; }
 @media (max-width: 370px) {

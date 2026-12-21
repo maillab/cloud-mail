@@ -5,6 +5,7 @@ const en = {
 	trLimit: 'Daily translation limit reached',
 	trLong: 'Message too long or too many segments. Read the original.',
 	trEmpty: 'No translatable text',
+	trTimeout: 'Translation timed out. The original is still available. Please retry later.',
 	trFailed: 'Translation failed or was incomplete. Retry or check the model settings.',
 	IncorrectPwd: 'Incorrect password',
 	addAccountDisabled: 'Add Email Address feature is disabled',

@@ -5,6 +5,7 @@ const zh = {
 	trLimit: '已达到今日翻译次数上限',
 	trLong: '邮件过长或分段过多，请查看原文',
 	trEmpty: '没有可翻译的文字',
+	trTimeout: '翻译服务响应超时，已保留原文。请稍后重试。',
 	trFailed: '翻译失败或译文不完整，已保留原文。请重试或检查模型配置。',
 	IncorrectPwd: '密码输入错误',
 	addAccountDisabled: '添加邮箱功能已关闭',

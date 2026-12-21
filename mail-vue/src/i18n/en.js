@@ -2,6 +2,10 @@ const en = {
     tr: {
         title: 'AI email translation',
         translate: 'Translate',
+        timeout: 'Translation timed out. The original is still available.',
+        cancel: 'Cancel translation',
+        retry: 'Retry',
+        elapsed: '{seconds}s',
         loading: 'Translating…',
         showOriginal: 'Show original',
         original: 'Original',
