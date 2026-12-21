@@ -339,6 +339,24 @@
                 </div>
               </div>
             </section>
+            <section class="setting-group" v-if="setting.translation?.model">
+              <div class="group-heading group-heading--split">
+                <h2>{{ $t('tr.title') }}</h2>
+                <span class="ai-status-pill" :class="{ 'is-ready': setting.hasAi && setting.translation.enabled }">
+                  {{ !setting.hasAi ? $t('tr.noAi') : setting.translation.enabled ? $t('enabled') : $t('disabled') }}
+                </span>
+              </div>
+              <div class="group-card glass-card">
+                <div class="setting-row">
+                  <div class="row-info">
+                    <div class="row-label">{{ $t(setting.translation.auto ? 'tr.auto' : 'tr.manual') }} · {{ languages[setting.translation.target] }}</div>
+                    <div class="row-desc">{{ $t('tr.privacy') }}</div>
+                  </div>
+                  <button type="button" class="action-btn" @click="translationDialog.open()">{{ $t('sysConfigure') }}</button>
+                </div>
+              </div>
+              <TranslationDialog ref="translationDialog" :settings="setting" @saved="backupSetting"/>
+            </section>
           </div>
 
           <!-- Tab 3: Security & Storage -->
@@ -774,6 +792,9 @@ defineOptions({
   name: 'sys-setting'
 })
 
+import TranslationDialog from './TranslationDialog.vue'
+import { languages } from '@/utils/mail-translation.js'
+const translationDialog = ref()
 const activeTab = ref('general')
 const workspaceTabs = [
   { id: 'general', labelKey: 'sysTabBasic' },

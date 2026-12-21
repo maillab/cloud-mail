@@ -1,4 +1,11 @@
 const en = {
+	trInvalid: 'Invalid translation request or settings',
+	trMissing: 'Message unavailable',
+	trUnavailable: 'Translation disabled or Workers AI not bound',
+	trLimit: 'Daily translation limit reached',
+	trLong: 'Message too long or too many segments. Read the original.',
+	trEmpty: 'No translatable text',
+	trFailed: 'Translation failed or was incomplete. Retry or check the model settings.',
 	IncorrectPwd: 'Incorrect password',
 	addAccountDisabled: 'Add Email Address feature is disabled',
 	regDisabled: 'Sign up is disabled',

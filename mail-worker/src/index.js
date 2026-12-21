@@ -1,3 +1,4 @@
+import { cleanTranslations } from './service/translation-cache';
 import app from './hono/webs';
 import { email } from './email/email';
 import emailService from './service/email-service';
@@ -116,6 +117,7 @@ export default {
 		await settingService.ensureReady(invocationCtx);
 		await emailService.completeReceiveAll(invocationCtx)
 		await emailService.autoClean(invocationCtx)
+		await cleanTranslations(env)
 		await oauthService.clearNoBindOathUser(invocationCtx)
 	},
 };
