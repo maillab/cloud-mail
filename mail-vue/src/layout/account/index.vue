@@ -364,6 +364,20 @@ function changeAccount(account) {
   accountStore.currentAccount = account
 }
 
+// 刷新后保留已选账号，列表加载完用最新数据校正，避免回落到默认账号
+function syncCurrentAccount() {
+  if (accounts.length === 0) return
+  const selected = accounts.find(item => item.accountId === accountStore.currentAccountId)
+  if (selected) {
+    accountStore.currentAccount = selected
+    return
+  }
+  if (noLoading.value || !accountStore.currentAccountId) {
+    accountStore.currentAccountId = accounts[0].accountId
+    accountStore.currentAccount = accounts[0]
+  }
+}
+
 function add() {
   addForm.suffix = addForm.suffix || settingStore.domainList[0]
   showAdd.value = true
@@ -430,11 +444,9 @@ function getAccountList() {
     if (list.length < queryParams.size) {
       noLoading.value = true
     }
-    if (accounts.length === 0) {
-      accountStore.currentAccount = list[0]
-    }
 
     accounts.push(...list)
+    syncCurrentAccount()
 
     loading.value = false
     followLoading.value = false
