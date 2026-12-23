@@ -1005,7 +1005,8 @@ async function submitRegister() {
   margin: 0;
 }
 
-.register-turnstile {
+.register-turnstile,
+.login-turnstile {
   margin-bottom: 18px;
 }
 
