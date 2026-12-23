@@ -11,7 +11,7 @@ import verifyUtils from '../utils/verify-utils';
 import { t } from '../i18n/i18n';
 import reqUtils from '../utils/req-utils';
 import dayjs from 'dayjs';
-import { isDel, roleConst, settingConst } from '../const/entity-const';
+import { isDel, roleConst, settingConst, userConst } from '../const/entity-const';
 import email from '../entity/email';
 import userService from './user-service';
 import settingService from './setting-service';
@@ -54,6 +54,16 @@ const publicService = {
 
 		size = Number(size);
 		num = Number(num);
+
+		if (isNaN(size) || size < 1) {
+			size = 20;
+		}
+		if (size > 100) {
+			size = 100;
+		}
+		if (isNaN(num) || num < 1) {
+			num = 1;
+		}
 
 		num = (num - 1) * size;
 
@@ -242,15 +252,15 @@ const publicService = {
 
 		const userRow = await userService.selectByEmailIncludeDel(c, email);
 
-		if (email !== c.env.admin) {
+		if (typeof email !== 'string' || email.toLowerCase() !== String(c.env.admin || '').toLowerCase()) {
 			throw new BizError(t('notAdmin'));
 		}
 
-		if (!userRow || userRow.isDel === isDel.DELETE) {
+		if (!userRow || userRow.isDel === isDel.DELETE || userRow.status === userConst.status.BAN) {
 			throw new BizError(t('notExistUser'));
 		}
 
-		if (!await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password)) {
+		if (typeof password !== 'string' || !await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password)) {
 			throw new BizError(t('IncorrectPwd'));
 		}
 

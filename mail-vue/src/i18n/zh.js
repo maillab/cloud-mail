@@ -71,6 +71,7 @@ const zh = {
     loginDevice: '登录设备',
     loginSystem: '登录系统',
     browserLogin: '登录浏览器',
+    oauthStateInvalid: '第三方登录状态校验失败，请重试',
     unauthorized: '无权限',
     unlimited: '无限制',
     sendCount: '邮件发送 :',

@@ -25,9 +25,6 @@ import reqUtils from '../utils/req-utils';
 import securityLog from '../utils/security-log';
 import eciesUtils from '../utils/crypto-ecies';
 
-// 同一账号连续失败多少次后，登录必须过人机验证
-const LOGIN_CAPTCHA_THRESHOLD = 3;
-
 const loginService = {
 
 	async register(c, params, oauth = false) {
@@ -71,8 +68,12 @@ const loginService = {
 		const registerIp = reqUtils.getIp(c);
 		await limitUtils.assertNotLocked(c, 'register:ip', registerIp);
 
-		if (!verifyUtils.isEmail(email)) {
+		if (typeof email !== 'string' || !verifyUtils.isEmail(email)) {
 			throw new BizError(t('notEmail'));
+		}
+
+		if (typeof password !== 'string') {
+			throw new BizError(t('emailAndPwdEmpty'));
 		}
 
 		// 禁止在注册时使用 `+` 别名（安全修复，别删）。
@@ -176,9 +177,25 @@ const loginService = {
 
 		const { salt, hash } = await saltHashUtils.hashPassword(password);
 
-		const userId = await userService.insert(c, { email, regKeyId,password: hash, salt, type: type || defType });
+		let decrementedRegKey = false;
+		if (regKey !== settingConst.regKey.CLOSE && type) {
+			const decResult = await regKeyService.reduceCount(c, code, 1);
+			if (!decResult?.meta?.changes) {
+				throw new BizError(t('noRegKeyTotal'));
+			}
+			decrementedRegKey = true;
+		}
 
-		await accountService.insert(c, { userId: userId, email, name: emailUtils.getName(email) });
+		let userId;
+		try {
+			userId = await userService.insert(c, { email, regKeyId, password: hash, salt, type: type || defType });
+			await accountService.insert(c, { userId: userId, email, name: emailUtils.getName(email) });
+		} catch (e) {
+			if (decrementedRegKey) {
+				await regKeyService.restoreCount(c, code, 1).catch(() => {});
+			}
+			throw e;
+		}
 
 		await userService.updateUserInfo(c, userId, true);
 
@@ -191,10 +208,6 @@ const loginService = {
 			ip: registerIp,
 			oauth: !!oauth
 		});
-
-		if (regKey !== settingConst.regKey.CLOSE && type) {
-			await regKeyService.reduceCount(c, code, 1);
-		}
 
 		if (registerVerify === settingConst.registerVerify.COUNT && !regVerifyOpen) {
 			const row = await verifyRecordService.increaseRegCount(c);
@@ -222,7 +235,7 @@ const loginService = {
 		}
 
 		if (regKeyRow.count <= 0) {
-			throw new BizError(t('noRegKeyCount'));
+			throw new BizError(t('noRegKeyTotal'));
 		}
 
 		const today = toUtc().tz('Asia/Shanghai').startOf('day')
@@ -290,16 +303,9 @@ const loginService = {
 			await limitUtils.assertNotLocked(c, 'login:email', limitEmail);
 			await limitUtils.assertNotLocked(c, 'login:ip', ip);
 
-			// 密码爆破防护的第二道闸：同一账号在窗口内连续失败到阈值后，
-			// 登录必须带人机验证通过后的 token。
-			//
-			// 和上面的"锁定"是互补关系：锁定是硬拒绝（10 次/15 分钟），
-			// 会误伤连续记错密码的正常用户；人机验证只是加一道门槛，
-			// 正常用户点一下就能继续，脚本则被挡住。
-			if (await limitUtils.getCount(c, 'login:email', limitEmail) >= LOGIN_CAPTCHA_THRESHOLD) {
-
-				// 没带 token 时用独立状态码 430 告诉前端「该弹验证码了」，
-				// 前端据此把控件渲染出来并重新提交。
+			// 已配置 Turnstile 时，每次密码登录都必须通过人机验证（防止撞库与 AI 扫描器进入）
+			const { siteKey, secretKey } = await settingService.query(c);
+			if (siteKey && secretKey) {
 				if (!token) {
 					throw new BizError(t('emptyBotToken'), 430);
 				}
@@ -399,7 +405,10 @@ const loginService = {
 	},
 
 	async logout(c, userId) {
-		const token =userContext.getToken(c);
+		const token = await userContext.getToken(c);
+		if (!token) {
+			return;
+		}
 		const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
 
 		// 会话信息缺失时直接返回,避免 authInfo.tokens 抛 TypeError

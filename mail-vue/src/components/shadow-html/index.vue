@@ -127,6 +127,8 @@ function sanitizeCss(css) {
 		.replace(/@import[^;]*;?/gi, '')
 		// :host 是 shadow DOM 里唯一能作用到宿主元素的途径
 		.replace(/:host\b[^{}]*\{[^{}]*\}/gi, '')
+		// 禁止邮件样式通过 fixed/sticky 覆盖宿主页面做钓鱼伪造
+		.replace(/position\s*:\s*(fixed|sticky)\s*(!important)?/gi, 'position: static')
 }
 
 function updateContent() {

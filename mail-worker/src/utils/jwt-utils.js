@@ -14,6 +14,11 @@ const base64urlDecode = (str) => {
 
 const jwtUtils = {
 	async generateToken(c, payload, expiresInSeconds) {
+		const secret = c?.env?.jwt_secret;
+		if (typeof secret !== 'string' || !secret) {
+			throw new Error('jwt_secret is not configured');
+		}
+
 		const header = {
 			alg: 'HS256',
 			typ: 'JWT'
@@ -34,7 +39,7 @@ const jwtUtils = {
 
 		const key = await crypto.subtle.importKey(
 			'raw',
-			encoder.encode(c.env.jwt_secret),
+			encoder.encode(secret),
 			{ name: 'HMAC', hash: 'SHA-256' },
 			false,
 			['sign']
@@ -48,14 +53,24 @@ const jwtUtils = {
 
 	async verifyToken(c, token) {
 		try {
-			const [headerB64, payloadB64, signatureB64] = token.split('.');
+			const secret = c?.env?.jwt_secret;
+			if (typeof secret !== 'string' || !secret || typeof token !== 'string' || !token) {
+				return null;
+			}
+
+			const parts = token.split('.');
+			if (parts.length !== 3) return null;
+			const [headerB64, payloadB64, signatureB64] = parts;
 
 			if (!headerB64 || !payloadB64 || !signatureB64) return null;
+
+			const header = JSON.parse(decoder.decode(base64urlDecode(headerB64)));
+			if (header?.alg !== 'HS256') return null;
 
 			const data = `${headerB64}.${payloadB64}`;
 			const key = await crypto.subtle.importKey(
 				'raw',
-				encoder.encode(c.env.jwt_secret),
+				encoder.encode(secret),
 				{ name: 'HMAC', hash: 'SHA-256' },
 				false,
 				['verify']
@@ -74,12 +89,13 @@ const jwtUtils = {
 			const payload = JSON.parse(payloadJson);
 
 			const now = Math.floor(Date.now() / 1000);
-			if (payload.exp && payload.exp < now) return null;
+			if (payload.exp !== undefined && (typeof payload.exp !== 'number' || payload.exp < now)) {
+				return null;
+			}
 
 			return payload;
 
 		} catch (err) {
-			console.log(err)
 			return null;
 		}
 	}

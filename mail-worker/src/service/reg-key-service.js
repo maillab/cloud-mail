@@ -17,8 +17,9 @@ const regKeyService = {
 			throw new BizError(t('emptyRegKey'));
 		}
 
-		if (!count) {
-			throw new BizError(t('emptyRegKey'));
+		count = Number(count);
+		if (!Number.isInteger(count) || count < 1 || count > 1000000) {
+			throw new BizError(t('regKeyUseCount'));
 		}
 
 		if (!expireTime) {
@@ -48,7 +49,13 @@ const regKeyService = {
 
 	async delete(c, params) {
 		let {regKeyIds} = params;
-		regKeyIds = regKeyIds.split(',').map(id => Number(id));
+		if (typeof regKeyIds !== 'string' || !regKeyIds.trim()) {
+			return;
+		}
+		regKeyIds = regKeyIds.split(',').map(id => Number(id)).filter(id => Number.isInteger(id) && id > 0);
+		if (regKeyIds.length === 0) {
+			return;
+		}
 
 		// in 查询受 D1 100 个绑定参数限制，按每批 90 个 id 分片执行
 		const batchSize = 90;
@@ -106,11 +113,15 @@ const regKeyService = {
 	async reduceCount(c, code, count) {
 		// 条件更新：仅当剩余次数 > 0 时才扣减，避免并发注册把次数扣成负数
 		const result = await orm(c).update(regKey).set({
-			count: sql`${regKey.count}
-	  -
-	  ${count}`
+			count: sql`${regKey.count} - ${count}`
 		}).where(and(eq(regKey.code, code), gt(regKey.count, 0))).run();
 		return result;
+	},
+
+	async restoreCount(c, code, count) {
+		return await orm(c).update(regKey).set({
+			count: sql`${regKey.count} + ${count}`
+		}).where(eq(regKey.code, code)).run();
 	},
 
 	async history(c, params) {

@@ -12,6 +12,40 @@ import userContext from '../security/user-context';
 import domainUtils from '../utils/domain-uitls';
 import eciesUtils from '../utils/crypto-ecies';
 
+const SETTING_WRITABLE_FIELDS = [
+	'register', 'receive', 'title', 'manyEmail', 'addEmail', 'autoRefresh',
+	'addEmailVerify', 'registerVerify', 'regVerifyCount', 'addVerifyCount',
+	'send', 'r2Domain', 'secretKey', 'siteKey', 'regKey',
+	'tgBotToken', 'tgChatId', 'tgBotStatus', 'forwardEmail', 'forwardStatus',
+	'ruleEmail', 'ruleType', 'loginOpacity', 'resendTokens',
+	'noticeTitle', 'noticeContent', 'noticeType', 'noticeDuration',
+	'noticePosition', 'noticeOffset', 'noticeWidth', 'notice',
+	'noRecipient', 'loginDomain', 'bucket', 'region', 'endpoint',
+	's3AccessKey', 's3SecretKey', 'forcePathStyle', 'customDomain',
+	'tgMsgFrom', 'tgMsgTo', 'tgMsgText', 'minEmailPrefix', 'emailPrefixFilter',
+	'blackSubject', 'blackContent', 'blackFrom', 'aiCode', 'syncDelete',
+	'aiCodeFilter', 'linuxdoClientId', 'linuxdoClientSecret', 'linuxdoSwitch',
+	'githubClientId', 'githubClientSecret', 'githubSwitch',
+	'googleClientId', 'googleClientSecret', 'googleSwitch',
+	'autoCleanDays', 'autoCleanExclude',
+	'webhookUrl', 'webhookStatus', 'webhookRetry', 'webhookSecret'
+];
+
+const SECRET_FIELDS = [
+	'secretKey',
+	's3AccessKey',
+	's3SecretKey',
+	'tgBotToken',
+	'linuxdoClientSecret',
+	'githubClientSecret',
+	'googleClientSecret',
+	'webhookSecret'
+];
+
+function isMaskedValue(val) {
+	return typeof val === 'string' && val.includes('******');
+}
+
 const settingService = {
 
 	async refresh(c) {
@@ -90,6 +124,10 @@ const settingService = {
 		settingRow.s3AccessKey = settingRow.s3AccessKey ? `${settingRow.s3AccessKey.slice(0, 12)}******` : null;
 		settingRow.s3SecretKey = settingRow.s3SecretKey ? `${settingRow.s3SecretKey.slice(0, 12)}******` : null;
 		settingRow.tgBotToken = settingRow.tgBotToken ? `${settingRow.tgBotToken.slice(0, 20)}******` : null;
+		settingRow.linuxdoClientSecret = settingRow.linuxdoClientSecret ? `${settingRow.linuxdoClientSecret.slice(0, 6)}******` : '';
+		settingRow.githubClientSecret = settingRow.githubClientSecret ? `${settingRow.githubClientSecret.slice(0, 6)}******` : '';
+		settingRow.googleClientSecret = settingRow.googleClientSecret ? `${settingRow.googleClientSecret.slice(0, 6)}******` : '';
+		settingRow.webhookSecret = settingRow.webhookSecret ? `${settingRow.webhookSecret.slice(0, 6)}******` : '';
 		settingRow.hasR2 = !!c.env.r2
 		settingRow.hasCfEmail = !!c.env.email
 
@@ -115,26 +153,45 @@ const settingService = {
 
 	async set(c, params) {
 		const settingData = await this.query(c);
-		let resendTokens = { ...settingData.resendTokens, ...params.resendTokens };
-		Object.keys(resendTokens).forEach(domain => {
-			if (!resendTokens[domain]) delete resendTokens[domain];
-		});
+		const updateData = {};
 
-		if (Array.isArray(params.emailPrefixFilter)) {
-			params.emailPrefixFilter = params.emailPrefixFilter + '';
+		for (const key of SETTING_WRITABLE_FIELDS) {
+			if (params[key] === undefined) continue;
+			if (SECRET_FIELDS.includes(key) && isMaskedValue(params[key])) continue;
+			updateData[key] = params[key];
 		}
 
-		if (Array.isArray(params.aiCodeFilter)) {
-			params.aiCodeFilter = params.aiCodeFilter + '';
+		if (params.resendTokens && typeof params.resendTokens === 'object') {
+			const resendTokens = { ...settingData.resendTokens };
+			Object.keys(params.resendTokens).forEach(domain => {
+				const tokenVal = params.resendTokens[domain];
+				if (isMaskedValue(tokenVal)) return;
+				if (!tokenVal) {
+					delete resendTokens[domain];
+				} else {
+					resendTokens[domain] = tokenVal;
+				}
+			});
+			updateData.resendTokens = JSON.stringify(resendTokens);
 		}
 
-		if (params.webhookUrl !== undefined) {
-			params.webhookUrl = domainUtils.toOssDomain(params.webhookUrl) || '';
+		if (Array.isArray(updateData.emailPrefixFilter)) {
+			updateData.emailPrefixFilter = updateData.emailPrefixFilter + '';
 		}
 
-		params.resendTokens = JSON.stringify(resendTokens);
+		if (Array.isArray(updateData.aiCodeFilter)) {
+			updateData.aiCodeFilter = updateData.aiCodeFilter + '';
+		}
 
-		await orm(c).update(setting).set({ ...params }).returning().get();
+		if (updateData.webhookUrl !== undefined) {
+			updateData.webhookUrl = domainUtils.toOssDomain(updateData.webhookUrl) || '';
+		}
+
+		if (Object.keys(updateData).length === 0) {
+			return;
+		}
+
+		await orm(c).update(setting).set(updateData).returning().get();
 		await this.refresh(c);
 	},
 
@@ -149,20 +206,31 @@ const settingService = {
 			return;
 		}
 
-		if (background) {
-			await r2Service.delete(c,background)
-			await orm(c).update(setting).set({ background: '' }).run();
-			await this.refresh(c)
+		// 仅允许删除背景前缀下的对象，防止误删或越权删除其他存储键
+		if (background.startsWith(constant.BACKGROUND_PREFIX) && !background.includes('..')) {
+			await r2Service.delete(c, background);
 		}
+		await orm(c).update(setting).set({ background: '' }).run();
+		await this.refresh(c)
 	},
 
 	async setBackground(c, params) {
 
 		let { background } = params
 
+		if (background && typeof background !== 'string') {
+			throw new BizError(t('notConfigOss'));
+		}
+
 		await this.deleteBackground(c);
 
-		if (background && !background.startsWith('http')) {
+		if (background && /^https?:\/\//i.test(background)) {
+			await orm(c).update(setting).set({ background }).run();
+			await this.refresh(c);
+			return background;
+		}
+
+		if (background) {
 
 			const file = fileUtils.base64ToFile(background)
 
@@ -173,12 +241,12 @@ const settingService = {
 			await r2Service.putObj(c, background, arrayBuffer, {
 				contentType: file.type,
 				cacheControl: `public, max-age=31536000, immutable`,
-				contentDisposition: `inline; filename="${file.name}"`
+				contentDisposition: `inline; filename="${fileUtils.sanitizeFilename(file.name, 'background')}"`
 			});
 
 		}
 
-		await orm(c).update(setting).set({ background }).run();
+		await orm(c).update(setting).set({ background: background || '' }).run();
 		await this.refresh(c);
 		return background;
 	},
@@ -212,6 +280,7 @@ const settingService = {
 			send: settingRow.send,
 			r2Domain: settingRow.r2Domain,
 			siteKey: settingRow.siteKey,
+			loginTurnstile: !!(settingRow.siteKey && settingRow.secretKey),
 			background: settingRow.background,
 			loginOpacity: settingRow.loginOpacity,
 			domainList: settingRow.loginDomain === 1 && !token ? [] : settingRow.domainList,

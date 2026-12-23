@@ -24,6 +24,8 @@ import userContext from '../security/user-context';
 import securityLog from '../utils/security-log';
 import starService from './star-service';
 
+import verifyUtils from '../utils/verify-utils';
+
 const userService = {
 
 	async loginUserInfo(c, userId) {
@@ -63,11 +65,29 @@ const userService = {
 
 		const { password } = params;
 
-		if (password.length < 6) {
+		if (typeof password !== 'string' || password.length < 6) {
 			throw new BizError(t('pwdMinLength'));
+		}
+		if (password.length > 30) {
+			throw new BizError(t('pwdLengthLimit'));
 		}
 		const { salt, hash } = await cryptoUtils.hashPassword(password);
 		await orm(c).update(user).set({ password: hash, salt: salt }).where(eq(user.userId, userId)).run();
+	},
+
+	async assertCanManageUser(c, userId) {
+		const operator = userContext.getUser(c);
+		if (operator?.email === c.env.admin) {
+			return;
+		}
+		const target = await this.selectByIdIncludeDel(c, userId);
+		if (!target) {
+			return;
+		}
+		if (target.email === c.env.admin) {
+			throw new BizError(t('unauthorized'), 403);
+		}
+		await roleService.assertCanAssignRole(c, target.type);
 	},
 
 	selectByEmail(c, email) {
@@ -112,7 +132,21 @@ const userService = {
 
 	async physicsDelete(c, params) {
 		let { userIds } = params;
-		userIds = userIds.split(',').map(Number);
+		if (typeof userIds !== 'string' || !userIds.trim()) {
+			return;
+		}
+		userIds = userIds.split(',').map(Number).filter(id => Number.isInteger(id) && id > 0);
+		if (userIds.length === 0) {
+			return;
+		}
+
+		// 非超管禁止删除超管或权限高于自己的用户
+		const operator = userContext.getUser(c);
+		if (operator?.email !== c.env.admin) {
+			for (const id of userIds) {
+				await this.assertCanManageUser(c, id);
+			}
+		}
 
 		// in 查询受 D1 100 个绑定参数限制，按每批 90 个 id 分片执行
 		const batchSize = 90;
@@ -123,6 +157,7 @@ const userService = {
 			await accountService.physicsDeleteByUserIds(c, ids);
 			await oauthService.deleteByUserIds(c, ids);
 			await orm(c).delete(user).where(inArray(user.userId, ids)).run();
+			await Promise.all(ids.map(id => c.env.kv.delete(KvConst.AUTH_INFO + id)));
 		}
 	},
 
@@ -139,7 +174,7 @@ const userService = {
 			size = 50;
 		}
 
-		if (isNaN(num)) {
+		if (isNaN(num) || num < 1) {
 			num = 1;
 		}
 
@@ -172,8 +207,23 @@ const userService = {
 		}
 
 
+		// 显式排除 password / salt 等敏感凭据字段，避免哈希泄露给管理端
 		const query = orm(c).select({
-			...user,
+			userId: user.userId,
+			email: user.email,
+			type: user.type,
+			status: user.status,
+			createTime: user.createTime,
+			activeTime: user.activeTime,
+			createIp: user.createIp,
+			activeIp: user.activeIp,
+			os: user.os,
+			browser: user.browser,
+			device: user.device,
+			sort: user.sort,
+			sendCount: user.sendCount,
+			regKeyId: user.regKeyId,
+			isDel: user.isDel,
 			username: oauth.username,
 			trustLevel: oauth.trustLevel,
 			avatar: oauth.avatar,
@@ -283,6 +333,7 @@ const userService = {
 	async setPwd(c, params) {
 
 		const { password, userId } = params;
+		await this.assertCanManageUser(c, userId);
 		await this.resetPassword(c, { password }, userId);
 		await c.env.kv.delete(KvConst.AUTH_INFO + userId);
 	},
@@ -290,6 +341,7 @@ const userService = {
 	async setStatus(c, params) {
 
 		const { status, userId } = params;
+		await this.assertCanManageUser(c, userId);
 
 		await orm(c)
 			.update(user)
@@ -312,6 +364,7 @@ const userService = {
 			throw new BizError(t('roleNotExist'));
 		}
 
+		await this.assertCanManageUser(c, userId);
 		await this.assertCanAssignRole(c, type);
 
 		await orm(c)
@@ -319,6 +372,8 @@ const userService = {
 			.set({ type })
 			.where(eq(user.userId, userId))
 			.run();
+
+		await c.env.kv.delete(KvConst.AUTH_INFO + userId);
 
 		securityLog.write('user_role_changed', {
 			targetUserId: userId,
@@ -330,9 +385,22 @@ const userService = {
 
 	async incrUserSendCount(c, quantity, userId) {
 		await orm(c).update(user).set({
-			sendCount: sql`${user.sendCount}
-	  +
-	  ${quantity}`
+			sendCount: sql`${user.sendCount} + ${quantity}`
+		}).where(eq(user.userId, userId)).run();
+	},
+
+	async incrUserSendCountIfAllowed(c, quantity, userId, maxCount) {
+		return await orm(c).update(user).set({
+			sendCount: sql`CAST(${user.sendCount} AS INTEGER) + ${quantity}`
+		}).where(and(
+			eq(user.userId, userId),
+			sql`CAST(${user.sendCount} AS INTEGER) + ${quantity} <= ${maxCount}`
+		)).run();
+	},
+
+	async decrUserSendCount(c, quantity, userId) {
+		await orm(c).update(user).set({
+			sendCount: sql`MAX(0, CAST(${user.sendCount} AS INTEGER) - ${quantity})`
 		}).where(eq(user.userId, userId)).run();
 	},
 
@@ -359,6 +427,10 @@ const userService = {
 
 		let { email, type, password } = params;
 
+		if (typeof email !== 'string' || !verifyUtils.isEmail(email)) {
+			throw new BizError(t('notEmail'));
+		}
+
 		if (!domainUtils.isAllowedEmailDomain(c, email)) {
 			throw new BizError(t('notEmailDomain'));
 		}
@@ -369,8 +441,12 @@ const userService = {
 			throw new BizError(t('aliasNotAllowed'));
 		}
 
-		if (password.length < 6) {
+		if (typeof password !== 'string' || password.length < 6) {
 			throw new BizError(t('pwdMinLength'));
+		}
+
+		if (password.length > 30) {
+			throw new BizError(t('pwdLengthLimit'));
 		}
 
 		const accountRow = await accountService.selectByEmailIncludeDel(c, email);
@@ -424,17 +500,22 @@ const userService = {
 	},
 
 	async resetSendCount(c, params) {
+		await this.assertCanManageUser(c, params.userId);
 		await orm(c).update(user).set({ sendCount: 0 }).where(eq(user.userId, params.userId)).run();
 	},
 
 	async restore(c, params) {
-		const { userId, type } = params
+		const { userId, type } = params;
+		await this.assertCanManageUser(c, userId);
 		await orm(c)
 			.update(user)
 			.set({ isDel: isDel.NORMAL })
 			.where(eq(user.userId, userId))
 			.run();
 		const userRow = await this.selectById(c, userId);
+		if (!userRow) {
+			throw new BizError(t('notExistUser'));
+		}
 		await accountService.restoreByEmail(c, userRow.email);
 
 		if (type) {

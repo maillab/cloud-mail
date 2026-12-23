@@ -4,6 +4,17 @@ import {emailConst} from "../const/entity-const";
 import limitUtils from '../utils/limit-utils';
 import reqUtils from '../utils/req-utils';
 
+function timingSafeEqual(a, b) {
+	if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) {
+		return false;
+	}
+	let diff = 0;
+	for (let i = 0; i < a.length; i++) {
+		diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+	}
+	return diff === 0;
+}
+
 const dbInit = {
 	async init(c) {
 
@@ -13,9 +24,9 @@ const dbInit = {
 		// 防暴力破解:该接口未鉴权,按 IP 计数锁定
 		await limitUtils.assertNotLocked(c, 'init:ip', ip);
 
-		if (secret !== c.env.jwt_secret) {
+		if (typeof c.env.jwt_secret !== 'string' || !c.env.jwt_secret || !timingSafeEqual(secret, c.env.jwt_secret)) {
 			await limitUtils.recordFail(c, 'init:ip', ip);
-			return c.text('❌ JWT secret mismatch');
+			return c.text('❌ JWT secret mismatch', 403);
 		}
 
 		await limitUtils.clear(c, 'init:ip', ip);

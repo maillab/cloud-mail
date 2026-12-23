@@ -12,16 +12,21 @@ const turnstileService = {
 
 		const settingRow = await settingService.query(c)
 
+		const body = new URLSearchParams({
+			secret: settingRow.secretKey,
+			response: token
+		});
+		const remoteip = c.req.header('cf-connecting-ip');
+		if (remoteip) {
+			body.set('remoteip', remoteip);
+		}
+
 		const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/x-www-form-urlencoded'
 			},
-			body: new URLSearchParams({
-				secret: settingRow.secretKey,
-				response: token,
-				remoteip: c.req.header('cf-connecting-ip')
-			})
+			body
 		});
 
 		const result = await res.json();

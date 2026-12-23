@@ -8,6 +8,7 @@ import settingService from './setting-service';
 import accountService from './account-service';
 import BizError from '../error/biz-error';
 import emailUtils from '../utils/email-utils';
+import verifyUtils from '../utils/verify-utils';
 import fileUtils from '../utils/file-utils';
 import { Resend } from 'resend';
 import attService from './att-service';
@@ -94,7 +95,7 @@ const emailService = {
 
 		if (isNaN(allReceive)) {
 			let accountRow = await accountService.selectById(c, accountId);
-			if (!accountRow) {
+			if (!accountRow || accountRow.userId !== userId) {
 				throw new BizError(t('notExistAccount'));
 			}
 			allReceive = accountRow.allReceive;
@@ -255,7 +256,13 @@ const emailService = {
 
 	async delete(c, params, userId) {
 		const { emailIds } = params;
-		const emailIdList = emailIds.split(',').map(Number);
+		if (typeof emailIds !== 'string' || !emailIds.trim()) {
+			return;
+		}
+		const emailIdList = emailIds.split(',').map(Number).filter(id => Number.isInteger(id) && id > 0);
+		if (emailIdList.length === 0) {
+			return;
+		}
 		const { syncDelete } = await settingService.query(c);
 
 		// in 查询受 D1 100 个绑定参数限制，按每批 90 个 id 分片执行
@@ -323,6 +330,11 @@ const emailService = {
 			throw new BizError(t('tooManyRecipient', { msg: SEND_LIMIT.RECIPIENT_COUNT }));
 		}
 
+		if (receiveEmail.some(addr => typeof addr !== 'string' || !verifyUtils.isEmail(addr.trim()))) {
+			throw new BizError(t('notEmail'));
+		}
+		receiveEmail = receiveEmail.map(addr => addr.trim());
+
 		if (attachments.length > SEND_LIMIT.ATTACHMENT_COUNT) {
 			throw new BizError(t('attLimit'));
 		}
@@ -343,17 +355,19 @@ const emailService = {
 			throw new BizError(t('attTotalTooLarge', { msg: SEND_LIMIT.ATTACHMENT_TOTAL / 1024 / 1024 }));
 		}
 
-		if (typeof content === 'string' && content.length > SEND_LIMIT.CONTENT_LENGTH) {
+		if (typeof content !== 'string') {
+			content = '';
+		}
+
+		if (content.length > SEND_LIMIT.CONTENT_LENGTH) {
+			throw new BizError(t('contentTooLarge'));
+		}
+
+		if (typeof text === 'string' && text.length > SEND_LIMIT.CONTENT_LENGTH) {
 			throw new BizError(t('contentTooLarge'));
 		}
 
 		const { resendTokens, r2Domain, send, domainList } = await settingService.query(c);
-
-		let { imageDataList, html } = await attService.toImageUrlHtml(c, content);
-
-		if (imageDataList.length > SEND_LIMIT.INLINE_IMAGE_COUNT) {
-			throw new BizError(t('imageAttLimit'));
-		}
 
 		//判断是否关闭发件功能
 		if (send === settingConst.send.CLOSE) {
@@ -425,63 +439,90 @@ const emailService = {
 			throw new BizError(t('noSendProvider'));
 		}
 
-		//没有发件人名字自动截取
-		if (!name) {
+		//没有发件人名字自动截取；过滤控制字符与尖括号/引号防止邮件头注入
+		if (!name || typeof name !== 'string') {
 			name = emailUtils.getName(accountRow.email);
+		} else {
+			name = name.replace(/[\r\n<>"]/g, '').trim().slice(0, 100) || emailUtils.getName(accountRow.email);
 		}
 
 		let emailRow = {
 			messageId: null
 		};
 
-		//如果是回复邮件
+		//如果是回复邮件（必须校验归属，防止引用他人邮件的 messageId）
 		if (sendType === 'reply') {
 
 			emailRow = await this.selectById(c, emailId);
 
-			if (!emailRow) {
+			if (!emailRow || emailRow.userId !== userId) {
 				throw new BizError(t('notExistEmailReply'));
 			}
 
+		}
+
+		// 将内嵌图解析放到权限/归属校验之后，并限定只读取当前用户自己的附件
+		let { imageDataList, html } = await attService.toImageUrlHtml(c, content, userId);
+
+		if (imageDataList.length > SEND_LIMIT.INLINE_IMAGE_COUNT) {
+			throw new BizError(t('imageAttLimit'));
+		}
+
+		// 原子预扣发信配额，防止并发请求绕过 sendCount 限制
+		const shouldQuotaCount = c.env.admin !== userRow.email && roleRow.sendCount && roleRow.sendType !== 'internal';
+		if (shouldQuotaCount) {
+			const reserved = await userService.incrUserSendCountIfAllowed(c, receiveEmail.length, userId, roleRow.sendCount);
+			if (!reserved?.meta?.changes) {
+				if (roleRow.sendType === 'day') throw new BizError(t('daySendLimit'), 403);
+				throw new BizError(t('totalSendLimit'), 403);
+			}
 		}
 
 		let sendResult = {};
 
 		//存在站外邮箱时，如果配置了 Cloudflare Email Service 就优先使用，否则使用 Resend
 		if (!allInternal) {
-
-			if (useCloudflareEmail) {
-				sendResult = await this.sendByCloudflareEmail(c, {
-					name,
-					accountEmail: accountRow.email,
-					receiveEmail,
-					subject,
-					text,
-					html,
-					attachments: [...imageDataList, ...attachments],
-					sendType,
-					messageId: emailRow.messageId
-				});
-			} else {
-				sendResult = await this.sendByResend(resendToken, {
-					name,
-					accountEmail: accountRow.email,
-					receiveEmail,
-					subject,
-					text,
-					html,
-					attachments: [...imageDataList, ...attachments],
-					sendType,
-					messageId: emailRow.messageId
-				});
+			try {
+				if (useCloudflareEmail) {
+					sendResult = await this.sendByCloudflareEmail(c, {
+						name,
+						accountEmail: accountRow.email,
+						receiveEmail,
+						subject,
+						text,
+						html,
+						attachments: [...imageDataList, ...attachments],
+						sendType,
+						messageId: emailRow.messageId
+					});
+				} else {
+					sendResult = await this.sendByResend(resendToken, {
+						name,
+						accountEmail: accountRow.email,
+						receiveEmail,
+						subject,
+						text,
+						html,
+						attachments: [...imageDataList, ...attachments],
+						sendType,
+						messageId: emailRow.messageId
+					});
+				}
+			} catch (e) {
+				if (shouldQuotaCount) {
+					await userService.decrUserSendCount(c, receiveEmail.length, userId).catch(() => {});
+				}
+				throw e;
 			}
-
 		}
 
 		const { data, error } = sendResult;
 
 
 		if (error) {
+			if (shouldQuotaCount) {
+				await userService.decrUserSendCount(c, receiveEmail.length, userId).catch(() => {});
+			}
 			throw new BizError(error.message);
 		}
 
@@ -516,10 +557,7 @@ const emailService = {
 			emailData.relation = emailRow.messageId;
 		}
 
-		//如果权限有发送次数增加用户发送次数
-		if (roleRow.sendCount && roleRow.sendType !== 'internal') {
-			await userService.incrUserSendCount(c, receiveEmail.length, userId);
-		}
+		//如果非管理员且已在上面原子扣减过，此处不再重复扣减
 
 		//保存到数据库并返回结果
 		const emailResult = await orm(c).insert(email).values(emailData).returning().get();
@@ -926,7 +964,7 @@ const emailService = {
 
 		if (isNaN(allReceive)) {
 			let accountRow = await accountService.selectById(c, accountId);
-			if (!accountRow) {
+			if (!accountRow || accountRow.userId !== userId) {
 				throw new BizError(t('notExistAccount'));
 			}
 			allReceive = accountRow.allReceive;
@@ -958,7 +996,13 @@ const emailService = {
 
 	async physicsDelete(c, params) {
 		let { emailIds } = params;
-		emailIds = emailIds.split(',').map(Number);
+		if (typeof emailIds !== 'string' || !emailIds.trim()) {
+			return;
+		}
+		emailIds = emailIds.split(',').map(Number).filter(id => Number.isInteger(id) && id > 0);
+		if (emailIds.length === 0) {
+			return;
+		}
 
 		// in 查询受 D1 100 个绑定参数限制，按每批 90 个 id 分片执行
 		const batchSize = 90;
@@ -1259,13 +1303,18 @@ const emailService = {
 	},
 
 	async read(c, params, userId) {
-		const emailIds = params.emailIds || [];
+		const emailIds = Array.isArray(params?.emailIds)
+			? params.emailIds.map(Number).filter(id => Number.isInteger(id) && id > 0)
+			: [];
+		if (emailIds.length === 0) {
+			return;
+		}
 
 		// in 查询受 D1 100 个绑定参数限制，按每批 90 个 id 分片执行
 		const batchSize = 90;
 
 		for (let i = 0; i < emailIds.length; i += batchSize) {
-			await orm(c).update(email).set({ unread: emailConst.unread.READ }).where(and(eq(email.userId, userId), inArray(email.emailId, emailIds.slice(i, i + batchSize))));
+			await orm(c).update(email).set({ unread: emailConst.unread.READ }).where(and(eq(email.userId, userId), inArray(email.emailId, emailIds.slice(i, i + batchSize)))).run();
 		}
 	}
 };

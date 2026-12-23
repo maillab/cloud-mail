@@ -44,11 +44,12 @@
           </el-input>
           <el-input v-model="form.password" :placeholder="$t('password')" type="password" autocomplete="off" @keyup.enter="submit">
           </el-input>
-          <!-- 密码连续输错到阈值后才会显示：后端会返回 430 提示需要人机验证 -->
+          <!-- 已配置 Turnstile 时，每次登录都必须通过人机验证 -->
           <div v-show="loginVerifyShow"
                class="login-turnstile"
                :data-sitekey="settingStore.settings.siteKey"
                data-callback="onLoginTurnstileSuccess"
+               data-expired-callback="onLoginTurnstileExpired"
                data-error-callback="onLoginTurnstileError"
           ></div>
           <el-button class="btn" type="primary" @click="submit" :loading="loginLoading"
@@ -174,7 +175,7 @@
 <script setup>
 import router from "@/router";
 import {useRoute} from "vue-router";
-import {computed, nextTick, reactive, ref} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {login} from "@/request/login.js";
 import {register} from "@/request/login.js";
 import {websiteConfig} from "@/request/setting.js";
@@ -207,7 +208,7 @@ const show = ref('login')
 const oauthKeys = ['linuxdo', 'github', 'google']
 
 const oauthProvider = computed(() => {
-  const fromState = route.query.state
+  const fromState = String(route.query.state || '').split(':')[0]
   if (oauthKeys.includes(fromState)) return fromState
   const fromStore = sessionStorage.getItem('oauthProvider')
   return oauthKeys.includes(fromStore) ? fromStore : null
@@ -280,42 +281,87 @@ window.loadAfter = (e) => {
 }
 
 // ---- 登录的人机验证 ----
-// 只在「同一账号密码连续输错到阈值」后才出现：后端返回 430，前端再把控件渲染出来。
-// 平时不显示，正常登录不受影响。
+// 服务端已配置 Turnstile 时，每次密码登录都必须通过人机验证。
 const loginVerifyShow = ref(false)
 let loginVerifyToken = ''
 let loginTurnstileId = null
+let loginTurnstileRetryTimer = null
+let loginTurnstileRetryCount = 0
 
 window.onLoginTurnstileSuccess = (token) => {
   loginVerifyToken = token
 }
 
+window.onLoginTurnstileExpired = () => {
+  loginVerifyToken = ''
+}
+
 window.onLoginTurnstileError = (e) => {
+  loginVerifyToken = ''
   console.warn('登录人机验证加载失败', e)
-  setTimeout(() => {
-    nextTick(() => {
-      if (!loginTurnstileId) {
-        loginTurnstileId = window.turnstile.render('.login-turnstile')
-      } else {
-        window.turnstile.reset(loginTurnstileId)
-      }
-    })
+  if (loginTurnstileRetryCount >= 4) {
+    return
+  }
+  loginTurnstileRetryCount++
+  clearTimeout(loginTurnstileRetryTimer)
+  loginTurnstileRetryTimer = setTimeout(() => {
+    renderLoginTurnstile()
   }, 1500)
 }
 
-// 渲染或刷新登录用的验证码控件
+// 渲染或刷新登录用的验证码控件（兼容 Turnstile api.js 异步加载）
 function renderLoginTurnstile() {
   nextTick(() => {
+    if (!settingStore.settings.siteKey) {
+      return
+    }
     if (!window.turnstile) {
+      if (loginTurnstileRetryCount < 10) {
+        loginTurnstileRetryCount++
+        clearTimeout(loginTurnstileRetryTimer)
+        loginTurnstileRetryTimer = setTimeout(() => {
+          renderLoginTurnstile()
+        }, 500)
+      }
       return
     }
     if (!loginTurnstileId) {
       loginTurnstileId = window.turnstile.render('.login-turnstile')
     } else {
+      loginVerifyToken = ''
       window.turnstile.reset(loginTurnstileId)
     }
   })
 }
+
+function needLoginVerify() {
+  const s = settingStore.settings
+  return !!(s.siteKey && (s.loginTurnstile === true || s.loginTurnstile === undefined))
+}
+
+function ensureLoginTurnstile() {
+  if (needLoginVerify()) {
+    loginVerifyShow.value = true
+    if (!loginTurnstileId) {
+      renderLoginTurnstile()
+    }
+  }
+}
+
+onMounted(() => {
+  ensureLoginTurnstile()
+})
+
+watch(
+  () => [settingStore.settings.siteKey, settingStore.settings.loginTurnstile],
+  () => {
+    ensureLoginTurnstile()
+  }
+)
+
+onBeforeUnmount(() => {
+  clearTimeout(loginTurnstileRetryTimer)
+})
 
 // ---- OAuth 绑定建号的人机验证 ----
 // 走的是和注册表单同一套判断：后台设成「始终要求」或「按次数」且已超阈值时显示。
@@ -396,14 +442,22 @@ const getEmailName = (email) => {
   return email.split('@')[0]
 }
 
+function genOAuthNonce() {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+}
+
 function oauthLogin(provider) {
-  const clientId = settingStore.settings[provider + 'ClientId']
+  const clientId = encodeURIComponent(settingStore.settings[provider + 'ClientId'] || '')
   const redirectUri = encodeURIComponent(window.location.origin + '/login')
+  const state = `${provider}:${genOAuthNonce()}`
   sessionStorage.setItem('oauthProvider', provider)
+  sessionStorage.setItem('oauthState', state)
   const authorizeUrls = {
-    linuxdo: `https://connect.linux.do/oauth2/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=openid+profile+email&state=${provider}`,
-    github: `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&scope=user:email&state=${provider}`,
-    google: `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=openid+profile+email&state=${provider}`,
+    linuxdo: `https://connect.linux.do/oauth2/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=openid+profile+email&state=${encodeURIComponent(state)}`,
+    github: `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&scope=user:email&state=${encodeURIComponent(state)}`,
+    google: `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=openid+profile+email&state=${encodeURIComponent(state)}`,
   }
   window.location.href = authorizeUrls[provider]
 }
@@ -420,12 +474,26 @@ async function oauthGetUser() {
 
   const params = new URLSearchParams(window.location.search)
   const code = params.get('code')
+  const state = params.get('state')
   if (!code || !oauthProvider.value) return
+
+  const expectedState = sessionStorage.getItem('oauthState')
+  sessionStorage.removeItem('oauthProvider')
+  sessionStorage.removeItem('oauthState')
+  window.history.replaceState({}, '', window.location.origin + window.location.pathname)
+
+  // 校验随机 state 防护登录 CSRF
+  if (!expectedState || !state || state !== expectedState) {
+    ElMessage({
+      message: t('oauthStateInvalid') || 'OAuth state validation failed, please try again',
+      type: 'error',
+      plain: true,
+    })
+    return
+  }
 
   const provider = oauthProvider.value
   oauthLoading.value = true
-  sessionStorage.removeItem('oauthProvider')
-  window.history.replaceState({}, '', window.location.origin + window.location.pathname)
 
   loginFns[provider](code, window.location.origin + '/login').then(data => {
 
@@ -561,7 +629,8 @@ const submit = async () => {
   }
 
   // 已经要求人机验证时，必须先拿到 token 再提交
-  if (loginVerifyShow.value && !loginVerifyToken) {
+  if ((loginVerifyShow.value || needLoginVerify()) && !loginVerifyToken) {
+    ensureLoginTurnstile()
     ElMessage({
       message: t('needBotVerify'),
       type: 'error',
@@ -576,8 +645,8 @@ const submit = async () => {
   login(email, encryptedPassword, loginVerifyToken).then(async data => {
     await saveToken(data.token)
   }).catch(e => {
-    // 430 = 后端要求人机验证（该账号密码连续输错到阈值）
-    if (e?.code === 430) {
+    // Turnstile token 一次性有效，失败后需立即重置获取新 token
+    if (e?.code === 430 || loginVerifyShow.value) {
       loginVerifyShow.value = true
       renderLoginTurnstile()
     }

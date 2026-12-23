@@ -1,7 +1,7 @@
 import BizError from "../error/biz-error";
 import orm from "../entity/orm";
 import {oauth} from "../entity/oauth";
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import userService from "./user-service";
 import loginService from "./login-service";
 import cryptoUtils from "../utils/crypto-utils";
@@ -27,13 +27,14 @@ const oauthService = {
 		// 票据里带着 oauthUserId、有签名、15 分钟过期，前端伪造不出来。
 		const ticket = await jwtUtils.verifyToken(c, bindTicket);
 
-		if (!ticket || ticket.scope !== 'oauth-bind' || !ticket.oauthUserId) {
+		if (!ticket || ticket.scope !== 'oauth-bind' || !ticket.oauthUserId || !ticket.platform) {
 			throw new BizError('第三方登录信息无效，请重新授权登录')
 		}
 
 		const oauthUserId = String(ticket.oauthUserId);
+		const platform = String(ticket.platform);
 
-		const oauthRow = await this.getById(c, oauthUserId);
+		const oauthRow = await this.getById(c, oauthUserId, platform);
 
 		if (!oauthRow) {
 			throw new BizError('第三方登录信息无效')
@@ -54,7 +55,9 @@ const oauthService = {
 			throw new BizError(t('notExistUser'))
 		}
 
-		await orm(c).update(oauth).set({ userId: userRow.userId }).where(eq(oauth.oauthUserId, oauthUserId)).run();
+		await orm(c).update(oauth).set({ userId: userRow.userId }).where(
+			and(eq(oauth.oauthUserId, oauthUserId), eq(oauth.platform, platform))
+		).run();
 		const jwtToken = await loginService.login(c, { email, password: null }, true);
 
 		return { userInfo: oauthRow, token: jwtToken}
@@ -214,9 +217,10 @@ const oauthService = {
 
 		if (!userRow) {
 			// 第三方身份还没绑定邮箱:不下发登录态，改发一张绑定票据。
-			// 前端拿它去调 bindUser，服务端只认票据里的 oauthUserId。
+			// 前端拿它去调 bindUser，服务端只认票据里的 oauthUserId + platform。
 			const bindTicket = await jwtUtils.generateToken(c, {
 				oauthUserId: String(oauthRow.oauthUserId),
+				platform: String(oauthRow.platform),
 				scope: 'oauth-bind'
 			}, OAUTH_BIND_TICKET_TTL);
 
@@ -228,13 +232,25 @@ const oauthService = {
 	},
 
 	async saveUser(c, userInfo) {
+		const data = {
+			oauthUserId: String(userInfo.oauthUserId),
+			username: userInfo.username ?? null,
+			name: userInfo.name ?? null,
+			avatar: userInfo.avatar ?? null,
+			active: userInfo.active ?? null,
+			trustLevel: userInfo.trustLevel ?? null,
+			silenced: userInfo.silenced ?? null,
+			platform: String(userInfo.platform)
+		};
 
-		const userInfoRow = await this.getById(c, userInfo.oauthUserId);
+		const userInfoRow = await this.getById(c, data.oauthUserId, data.platform);
 
 		if (!userInfoRow) {
-			return await orm(c).insert(oauth).values(userInfo).returning().get();
+			return await orm(c).insert(oauth).values(data).returning().get();
 		} else {
-			return await orm(c).update(oauth).set(userInfo).where(eq(oauth.oauthUserId, userInfo.oauthUserId)).returning().get();
+			return await orm(c).update(oauth).set(data).where(
+				and(eq(oauth.oauthUserId, data.oauthUserId), eq(oauth.platform, data.platform))
+			).returning().get();
 		}
 
 	},
@@ -245,8 +261,10 @@ const oauthService = {
 		}
 	},
 
-	async getById(c, oauthUserId) {
-		return await orm(c).select().from(oauth).where(eq(oauth.oauthUserId, oauthUserId)).get();
+	async getById(c, oauthUserId, platform) {
+		return await orm(c).select().from(oauth).where(
+			and(eq(oauth.oauthUserId, oauthUserId), eq(oauth.platform, platform))
+		).get();
 	},
 
 	async deleteByUserId(c, userId) {

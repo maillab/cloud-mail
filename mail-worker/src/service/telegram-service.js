@@ -22,23 +22,23 @@ const telegramService = {
 
 		const result = await jwtUtils.verifyToken(c, token);
 
-		if (!result) {
-			return emailTextTemplate('Access denied')
+		if (!result || (result.scope && result.scope !== 'telegram-email') || result.userId || result.token || !Number.isInteger(Number(result.emailId))) {
+			return { html: emailTextTemplate('Access denied'), cacheable: false };
 		}
 
-		const emailRow = await orm(c).select().from(email).where(eq(email.emailId, result.emailId)).get();
+		const emailRow = await orm(c).select().from(email).where(eq(email.emailId, Number(result.emailId))).get();
 
 		if (emailRow) {
 
 			if (emailRow.content) {
 				const { r2Domain } = await settingService.query(c);
-				return emailHtmlTemplate(emailRow.content || '', r2Domain)
+				return { html: emailHtmlTemplate(emailRow.content || '', r2Domain), cacheable: true };
 			} else {
-				return emailTextTemplate(emailRow.text || '')
+				return { html: emailTextTemplate(emailRow.text || ''), cacheable: true };
 			}
 
 		} else {
-			return emailTextTemplate('The email does not exist')
+			return { html: emailTextTemplate('The email does not exist'), cacheable: false };
 		}
 
 	},
@@ -50,7 +50,7 @@ const telegramService = {
 		const tgChatIds = tgChatId.split(',');
 
 		// 链接有效期7天(与响应缓存时间一致),避免邮件访问token永久有效
-		const jwtToken = await jwtUtils.generateToken(c, { emailId: email.emailId }, 60 * 60 * 24 * 7)
+		const jwtToken = await jwtUtils.generateToken(c, { emailId: email.emailId, scope: 'telegram-email' }, 60 * 60 * 24 * 7)
 
 		const webAppUrl = customDomain ? `${domainUtils.toOssDomain(customDomain)}/api/telegram/getEmail/${jwtToken}` : 'https://www.cloudflare.com/404'
 		const inlineKeyboard = [

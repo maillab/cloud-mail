@@ -40,6 +40,10 @@ const accountService = {
 			throw new BizError(t('notExistDomain'));
 		}
 
+		if (emailUtils.getName(email).length > 64) {
+			throw new BizError(t('emailLengthLimit'));
+		}
+
 		if (emailUtils.getName(email).length < minEmailPrefix) {
 			throw new BizError(t('minEmailPrefix', { msg: minEmailPrefix } ));
 		}
@@ -245,6 +249,9 @@ const accountService = {
 
 	async setName(c, params, userId) {
 		const { name, accountId } = params
+		if (typeof name !== 'string') {
+			throw new BizError(t('usernameLengthLimit'));
+		}
 		if (name.length > 30) {
 			throw new BizError(t('usernameLengthLimit'));
 		}
@@ -271,6 +278,10 @@ const accountService = {
 		// 下限钳制：size 为负数时 SQLite 的 LIMIT -1 会退化为全表扫描
 		if (size < 1) {
 			size = 30;
+		}
+
+		if (isNaN(num) || num < 1) {
+			num = 1;
 		}
 
 		num = (num - 1) * size;
@@ -301,7 +312,7 @@ const accountService = {
 			return;
 		}
 		await orm(c).update(account).set({ allReceive: accountConst.allReceive.CLOSE }).where(eq(account.userId, userId)).run();
-		await orm(c).update(account).set({ allReceive: accountRow.allReceive ? 0 : 1 }).where(eq(account.accountId, accountId)).run();
+		await orm(c).update(account).set({ allReceive: accountRow.allReceive ? 0 : 1 }).where(and(eq(account.accountId, accountId), eq(account.userId, userId))).run();
 	},
 
 	async setAsTop(c, params, userId) {
@@ -310,6 +321,11 @@ const accountService = {
 
 		if (!userRow) {
 			throw new BizError(t('notExistUser'));
+		}
+
+		const targetAccountRow = await this.selectById(c, accountId);
+		if (!targetAccountRow || targetAccountRow.userId !== userId) {
+			throw new BizError(t('noUserAccount'));
 		}
 
 		const mainAccountRow = await accountService.selectByEmailIncludeDel(c, userRow.email);

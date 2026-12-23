@@ -71,6 +71,7 @@ const en = {
     loginDevice: 'Login Device',
     loginSystem: 'Login System',
     browserLogin: 'Browser Login',
+    oauthStateInvalid: 'OAuth state validation failed, please try again',
     unauthorized: 'Unauthorized',
     unlimited: 'Unlimited',
     sendCount: 'Send email : ',

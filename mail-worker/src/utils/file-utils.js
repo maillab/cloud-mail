@@ -29,11 +29,23 @@ const fileUtils = {
 
 	getExtFileName(filename) {
 		try {
+			if (typeof filename !== 'string') return '';
 			const index = filename.lastIndexOf('.');
-			return index !== -1 ? filename.slice(index) : '';
+			if (index === -1) return '';
+			const ext = filename.slice(index).toLowerCase();
+			return /^\.[a-z0-9]{1,10}$/.test(ext) ? ext : '';
 		} catch (e) {
 			return ''
 		}
+	},
+
+	sanitizeFilename(filename, fallback = 'file') {
+		if (typeof filename !== 'string') return fallback;
+		const cleaned = filename
+			.replace(/[\r\n\0"\\;:/]/g, '_')
+			.replace(/[^\x20-\x7E]/g, '_')
+			.trim();
+		return cleaned.slice(0, 180) || fallback;
 	},
 
 	async getBuffHash(buff) {
@@ -86,15 +98,19 @@ const fileUtils = {
 	 * @returns {File} File 对象
 	 */
 	base64ToFile(base64Data, customFilename) {
-		const match = base64Data.match(/^data:(image|jpeg|video)\/([a-zA-Z0-9.+-]+);base64,/);
+		const match = typeof base64Data === 'string' && base64Data.match(/^data:(image|video)\/([a-zA-Z0-9.+-]+);base64,/);
 		if (!match) {
 			throw new Error('Invalid base64 data format');
 		}
 
 		const type = match[1]; // image 或 video
-		const ext = match[2];  // jpg, png, mp4 等
-		const mimeType = `${type}/${ext}`;
-		const cleanBase64 = base64Data.replace(/^data:(image|jpeg|video)\/[a-zA-Z0-9.+-]+;base64,/, '');
+		const rawExt = match[2].toLowerCase();  // jpg, png, mp4 等
+		const mimeType = `${type}/${rawExt}`;
+		if (this.isDangerousInlineType(mimeType)) {
+			throw new Error('Unsupported media type');
+		}
+		const ext = rawExt.replace(/[^a-z0-9]/g, '') || 'bin';
+		const cleanBase64 = base64Data.replace(/^data:(image|video)\/[a-zA-Z0-9.+-]+;base64,/, '');
 
 		const byteCharacters = atob(cleanBase64);
 		const byteArrays = [];

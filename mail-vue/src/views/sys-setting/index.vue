@@ -1275,7 +1275,7 @@ function openWebhookSetting() {
   webhookStatus.value = setting.value.webhookStatus
   webhookUrl.value = setting.value.webhookUrl || ''
   webhookRetry.value = setting.value.webhookRetry ?? 0
-  webhookSecret.value = setting.value.webhookSecret || ''
+  webhookSecret.value = ''
   webhookShow.value = true
 }
 
@@ -1411,8 +1411,10 @@ function webhookSave() {
   const form = {
     webhookStatus: webhookStatus.value,
     webhookUrl: url,
-    webhookRetry: retry,
-    webhookSecret: webhookSecret.value.trim()
+    webhookRetry: retry
+  }
+  if (webhookSecret.value.trim()) {
+    form.webhookSecret = webhookSecret.value.trim()
   }
   editSetting(form)
 }
@@ -1692,6 +1694,10 @@ function change(e) {
   delete settingForm.s3SecretKey
   delete settingForm.tgBotToken
   delete settingForm.resendTokens
+  delete settingForm.linuxdoClientSecret
+  delete settingForm.githubClientSecret
+  delete settingForm.googleClientSecret
+  delete settingForm.webhookSecret
   editSetting(settingForm, false)
 }
 

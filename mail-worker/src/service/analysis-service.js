@@ -49,7 +49,7 @@ const analysisService = {
 	async refreshEchartsCacheByKey(c, cacheKey) {
 		const params = this.echartsParamsByCacheKey(cacheKey);
 		const data = await this.queryEcharts(c, params);
-		await c.env.kv.put(cacheKey, JSON.stringify(data));
+		await c.env.kv.put(cacheKey, JSON.stringify(data), { expirationTtl: 60 * 60 * 24 });
 		return data;
 	},
 
@@ -154,9 +154,13 @@ const analysisService = {
 	},
 
 	echartsParamsByCacheKey(cacheKey) {
-		return {
-			timeZone: decodeURIComponent(cacheKey.replace(kvConst.ANALYSIS_ECHARTS, ''))
-		};
+		try {
+			return {
+				timeZone: decodeURIComponent(cacheKey.replace(kvConst.ANALYSIS_ECHARTS, ''))
+			};
+		} catch (e) {
+			return { timeZone: 'UTC' };
+		}
 	},
 
 	analysisCacheEnabled(c) {

@@ -49,7 +49,7 @@ const saltHashUtils = {
 			const iterationsNum = Number(iterations);
 			const useSalt = hashSalt || salt;
 
-			if (!useSalt || !hashB64 || !Number.isFinite(iterationsNum) || iterationsNum <= 0) {
+			if (!useSalt || !hashB64 || !Number.isFinite(iterationsNum) || iterationsNum <= 0 || iterationsNum > 1000000) {
 				return false;
 			}
 

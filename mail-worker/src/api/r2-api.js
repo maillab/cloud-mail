@@ -17,10 +17,31 @@ import fileUtils from '../utils/file-utils';
 // 残余风险与正确解法：对象名是「内容哈希」，属于能力式 URL —— 知道内容就能推出
 // 地址。想真正收紧需要改成短期签名 URL（前端带签名参数、后端校验签名与有效期），
 // 那是一次前后端一起动的改造，不适合在这一轮里顺手做。
-app.get('/oss/*', async (c) => {
-	const key = c.req.path.split('/oss/')[1];
+import constant from '../const/constant';
 
-	if (!key) {
+const ALLOWED_OSS_PREFIXES = [constant.ATTACHMENT_PREFIX, constant.BACKGROUND_PREFIX];
+
+function isSafeObjectKey(rawKey) {
+	if (typeof rawKey !== 'string' || !rawKey) return false;
+	if (!ALLOWED_OSS_PREFIXES.some(prefix => rawKey.startsWith(prefix))) return false;
+	let decoded;
+	try {
+		decoded = decodeURIComponent(rawKey);
+	} catch (e) {
+		return false;
+	}
+	if (decoded.includes('\0') || decoded.includes('\\')) return false;
+	const segments = decoded.split('/');
+	if (segments.some(seg => seg === '..' || seg === '.')) return false;
+	return ALLOWED_OSS_PREFIXES.some(prefix => decoded.startsWith(prefix));
+}
+
+app.get('/oss/*', async (c) => {
+	const prefix = '/oss/';
+	const idx = c.req.path.indexOf(prefix);
+	const key = idx > -1 ? c.req.path.slice(idx + prefix.length) : '';
+
+	if (!isSafeObjectKey(key)) {
 		return c.text('Not Found', 404);
 	}
 

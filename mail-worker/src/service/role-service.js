@@ -19,30 +19,63 @@ import userContext from '../security/user-context';
 // 而管理型角色通常没有这些，全量比较会把「建一个普通用户」这种完全正常的
 // 操作也判成提权而挡掉。要挡的是「把管理能力授出去」，不是「把邮箱功能授出去」。
 const PRIVILEGE_PERM_KEYS = [
+	'user:query',
 	'user:add',
 	'user:set-type',
 	'user:set-status',
 	'user:set-pwd',
 	'user:delete',
 	'user:reset-send',
+	'role:query',
 	'role:add',
 	'role:set',
 	'role:delete',
+	'setting:query',
 	'setting:set',
+	'reg-key:query',
 	'reg-key:add',
 	'reg-key:delete',
-	'all-email:delete'
+	'all-email:query',
+	'all-email:delete',
+	'analysis:query'
 ];
+
+const ROLE_WRITABLE_FIELDS = [
+	'name',
+	'key',
+	'description',
+	'banEmailType',
+	'sort',
+	'sendCount',
+	'sendType',
+	'accountCount'
+];
+
+function pickRoleFields(params) {
+	const out = {};
+	for (const key of ROLE_WRITABLE_FIELDS) {
+		if (params[key] !== undefined) {
+			out[key] = params[key];
+		}
+	}
+	return out;
+}
 
 const roleService = {
 
 	async add(c, params, userId) {
 
-		let { name, permIds, banEmail, availDomain } = params;
+		let { name, permIds = [], banEmail = [], availDomain = [] } = params;
 
 		if (!name) {
 			throw new BizError(t('emptyRoleName'));
 		}
+
+		if (!Array.isArray(permIds)) permIds = [];
+		if (!Array.isArray(banEmail)) banEmail = [];
+		if (!Array.isArray(availDomain)) availDomain = [];
+
+		await this.assertCanGrantKeys(c, await this.selectPermKeysByIds(c, permIds));
 
 		let roleRow = await orm(c).select().from(role).where(eq(role.name, name)).get();
 
@@ -56,7 +89,15 @@ const roleService = {
 
 		availDomain = availDomain.join(',');
 
-		roleRow = await orm(c).insert(role).values({...params, banEmail, availDomain, userId}).returning().get();
+		const roleData = {
+			...pickRoleFields(params),
+			name,
+			banEmail,
+			availDomain,
+			userId
+		};
+
+		roleRow = await orm(c).insert(role).values(roleData).returning().get();
 
 		if (permIds.length === 0) {
 			return;
@@ -141,15 +182,22 @@ const roleService = {
 
 	async setRole(c, params) {
 
-		let { name, permIds, roleId, banEmail, availDomain } = params;
+		let { name, permIds = [], roleId, banEmail = [], availDomain = [] } = params;
 
 		if (!name) {
 			throw new BizError(t('emptyRoleName'));
 		}
 
-		delete params.isDefault
+		if (!Array.isArray(permIds)) permIds = [];
+		if (!Array.isArray(banEmail)) banEmail = [];
+		if (!Array.isArray(availDomain)) availDomain = [];
 
-		const notEmailIndex = banEmail.findIndex(item => (!verifyUtils.isEmail(item) && !verifyUtils.isDomain(item)) && item !== "*")
+		const existingRole = await this.selectById(c, roleId);
+		if (!existingRole) {
+			throw new BizError(t('roleNotExist'));
+		}
+
+		const notEmailIndex = banEmail.findIndex(item => (!verifyUtils.isEmail(item) && !verifyUtils.isDomain(item)) && item !== "*");
 
 		if (notEmailIndex > -1) {
 			throw new BizError(t('notEmail'));
@@ -159,12 +207,18 @@ const roleService = {
 
 		availDomain = availDomain.join(',')
 
-		// 提权防护：只能往角色里灌「自己已经持有」的特权权限。
-		// 原来这里是无条件 DELETE role_perm 再按传入的 permIds 重插，没有任何校验 ——
-		// 持 role:set 的人可以给自己的角色塞进 setting:set、user:add 等任意权限点，一步提权。
+		// 提权防护：既不能修改超出自身权限的现有角色，也不能往角色里灌自己没有的特权权限
+		await this.assertCanAssignRole(c, roleId);
 		await this.assertCanGrantKeys(c, await this.selectPermKeysByIds(c, permIds));
 
-		await orm(c).update(role).set({...params, banEmail, availDomain}).where(eq(role.roleId, roleId)).run();
+		const roleData = {
+			...pickRoleFields(params),
+			name,
+			banEmail,
+			availDomain
+		};
+
+		await orm(c).update(role).set(roleData).where(eq(role.roleId, roleId)).run();
 		await orm(c).delete(rolePerm).where(eq(rolePerm.roleId, roleId)).run();
 
 		if (permIds.length > 0) {
@@ -183,6 +237,8 @@ const roleService = {
 		if (!roleRow) {
 			throw new BizError(t('notExist'));
 		}
+
+		await this.assertCanAssignRole(c, roleRow.roleId);
 
 		if (roleRow.isDefault) {
 			throw new BizError(t('delDefRole'));
@@ -216,6 +272,7 @@ const roleService = {
 		if (!roleRow) {
 			throw new BizError(t('roleNotExist'));
 		}
+		await this.assertCanAssignRole(c, roleRow.roleId);
 		await orm(c).update(role).set({ isDefault: 0 }).run();
 		await orm(c).update(role).set({ isDefault: 1 }).where(eq(role.roleId, params.roleId)).run();
 	},
