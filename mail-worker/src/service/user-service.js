@@ -26,6 +26,10 @@ import starService from './star-service';
 
 import verifyUtils from '../utils/verify-utils';
 
+function escapeLike(val) {
+	return String(val).replace(/[\\%_]/g, '\\$&');
+}
+
 const userService = {
 
 	async loginUserInfo(c, userId) {
@@ -61,7 +65,7 @@ const userService = {
 	},
 
 
-	async resetPassword(c, params, userId) {
+	async resetPassword(c, params, userId, options = {}) {
 
 		const { password } = params;
 
@@ -73,6 +77,17 @@ const userService = {
 		}
 		const { salt, hash } = await cryptoUtils.hashPassword(password);
 		await orm(c).update(user).set({ password: hash, salt: salt }).where(eq(user.userId, userId)).run();
+
+		// 用户自助改密时吊销其他设备的历史会话，仅保留当前会话
+		if (options.revokeOthers) {
+			const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
+			if (authInfo && Array.isArray(authInfo.tokens)) {
+				authInfo.tokens = options.keepToken && authInfo.tokens.includes(options.keepToken)
+					? [options.keepToken]
+					: [];
+				await c.env.kv.put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+			}
+		}
 	},
 
 	async assertCanManageUser(c, userId) {
@@ -198,7 +213,7 @@ const userService = {
 
 
 		if (email) {
-			conditions.push(sql`${user.email} COLLATE NOCASE LIKE ${email + '%'}`);
+			conditions.push(sql`${user.email} COLLATE NOCASE LIKE ${escapeLike(email) + '%'} ESCAPE '\\'`);
 		}
 
 

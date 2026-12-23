@@ -26,7 +26,7 @@ export default {
 					`Sitemap: ${url.origin}/sitemap.xml`,
 					''
 				].join('\n'),
-				{ headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
+				{ headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } }
 			);
 		}
 
@@ -60,7 +60,7 @@ export default {
 					'</urlset>',
 					''
 				].join('\n'),
-				{ headers: { 'Content-Type': 'application/xml; charset=utf-8' } }
+				{ headers: { 'Content-Type': 'application/xml; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } }
 			);
 		}
 

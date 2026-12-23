@@ -52,6 +52,10 @@ import account from "../entity/account";
 import { att } from '../entity/att';
 import telegramService from './telegram-service';
 
+function escapeLike(val) {
+	return String(val).replace(/[\\%_]/g, '\\$&');
+}
+
 const emailService = {
 
 	async list(c, params, userId) {
@@ -227,24 +231,25 @@ const emailService = {
 		}
 
 		if (userEmail) {
-			conditions.push(sql`${user.email} COLLATE NOCASE LIKE ${userEmail + '%'}`);
+			conditions.push(sql`${user.email} COLLATE NOCASE LIKE ${escapeLike(userEmail) + '%'} ESCAPE '\\'`);
 		}
 
 		if (accountEmail) {
+			const pattern = escapeLike(accountEmail) + '%';
 			conditions.push(
 				or(
-					sql`${email.toEmail} COLLATE NOCASE LIKE ${accountEmail + '%'}`,
-					sql`${email.sendEmail} COLLATE NOCASE LIKE ${accountEmail + '%'}`,
+					sql`${email.toEmail} COLLATE NOCASE LIKE ${pattern} ESCAPE '\\'`,
+					sql`${email.sendEmail} COLLATE NOCASE LIKE ${pattern} ESCAPE '\\'`,
 				)
 			);
 		}
 
 		if (name) {
-			conditions.push(sql`${email.name} COLLATE NOCASE LIKE ${name + '%'}`);
+			conditions.push(sql`${email.name} COLLATE NOCASE LIKE ${escapeLike(name) + '%'} ESCAPE '\\'`);
 		}
 
 		if (subject) {
-			conditions.push(sql`${email.subject} COLLATE NOCASE LIKE ${subject + '%'}`);
+			conditions.push(sql`${email.subject} COLLATE NOCASE LIKE ${escapeLike(subject) + '%'} ESCAPE '\\'`);
 		}
 
 		if (withCursor && emailId) {
@@ -1260,19 +1265,19 @@ const emailService = {
 		const conditions = []
 
 		if (sendName) {
-			conditions.push(like(email.name,`${left ? '%' : ''}${sendName}${right ? '%' : ''}`))
+			conditions.push(sql`${email.name} LIKE ${`${left ? '%' : ''}${escapeLike(sendName)}${right ? '%' : ''}`} ESCAPE '\\'`)
 		}
 
 		if (subject) {
-			conditions.push(like(email.subject,`${left ? '%' : ''}${subject}${right ? '%' : ''}`))
+			conditions.push(sql`${email.subject} LIKE ${`${left ? '%' : ''}${escapeLike(subject)}${right ? '%' : ''}`} ESCAPE '\\'`)
 		}
 
 		if (sendEmail) {
-			conditions.push(like(email.sendEmail,`${left ? '%' : ''}${sendEmail}${right ? '%' : ''}`))
+			conditions.push(sql`${email.sendEmail} LIKE ${`${left ? '%' : ''}${escapeLike(sendEmail)}${right ? '%' : ''}`} ESCAPE '\\'`)
 		}
 
 		if (toEmail) {
-			conditions.push(like(email.toEmail,`${left ? '%' : ''}${toEmail}${right ? '%' : ''}`))
+			conditions.push(sql`${email.toEmail} LIKE ${`${left ? '%' : ''}${escapeLike(toEmail)}${right ? '%' : ''}`} ESCAPE '\\'`)
 		}
 
 		if (startTime && endTime) {

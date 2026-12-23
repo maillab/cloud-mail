@@ -9,7 +9,8 @@ app.get('/my/loginUserInfo', async (c) => {
 });
 
 app.put('/my/resetPassword', async (c) => {
-	await userService.resetPassword(c, await c.req.json(), userContext.getUserId(c));
+	const currentToken = await userContext.getToken(c);
+	await userService.resetPassword(c, await c.req.json(), userContext.getUserId(c), { revokeOthers: true, keepToken: currentToken });
 	return c.json(result.ok());
 });
 

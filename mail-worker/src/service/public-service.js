@@ -237,7 +237,8 @@ const publicService = {
 
 		const uuid = uuidv4();
 
-		await c.env.kv.put(KvConst.PUBLIC_KEY, uuid);
+		// 公开 API token 设置 90 天有效期，避免泄露后永久有效
+		await c.env.kv.put(KvConst.PUBLIC_KEY, uuid, { expirationTtl: 60 * 60 * 24 * 90 });
 
 		// 公开 token 等同于「批量建号 + 读全部邮件」的长期凭据，签发必须留痕。
 		// 注意：这次写入会覆盖旧 token，既有集成会立刻失效，日志能帮上定位。

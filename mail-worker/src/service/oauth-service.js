@@ -6,6 +6,7 @@ import userService from "./user-service";
 import loginService from "./login-service";
 import cryptoUtils from "../utils/crypto-utils";
 import settingService from "./setting-service";
+import domainUtils from "../utils/domain-uitls";
 import jwtUtils from "../utils/jwt-utils";
 import {t} from '../i18n/i18n';
 
@@ -69,6 +70,7 @@ const oauthService = {
 
 		const setting = await settingService.query(c);
 		this.assertEnabled(setting, 'linuxdoSwitch');
+		this.assertAllowedRedirectUri(c, setting, redirectUri);
 
 		const reqParams = new URLSearchParams()
 		reqParams.append('client_id', setting.linuxdoClientId)
@@ -117,6 +119,7 @@ const oauthService = {
 
 		const setting = await settingService.query(c);
 		this.assertEnabled(setting, 'githubSwitch');
+		this.assertAllowedRedirectUri(c, setting, redirectUri);
 
 		const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
 			method: "POST",
@@ -169,6 +172,7 @@ const oauthService = {
 
 		const setting = await settingService.query(c);
 		this.assertEnabled(setting, 'googleSwitch');
+		this.assertAllowedRedirectUri(c, setting, redirectUri);
 
 		const reqParams = new URLSearchParams()
 		reqParams.append('client_id', setting.googleClientId)
@@ -258,6 +262,28 @@ const oauthService = {
 	assertEnabled(setting, switchKey) {
 		if (setting[switchKey] !== 0) {
 			throw new BizError(t('oauthDisabled'));
+		}
+	},
+
+	assertAllowedRedirectUri(c, setting, redirectUri) {
+		if (typeof redirectUri !== 'string' || !redirectUri) {
+			throw new BizError('Invalid OAuth redirectUri');
+		}
+		let parsed;
+		try {
+			parsed = new URL(redirectUri);
+		} catch (e) {
+			throw new BizError('Invalid OAuth redirectUri');
+		}
+		const allowedOrigins = new Set([new URL(c.req.url).origin]);
+		const customOrigin = domainUtils.toOssDomain(setting?.customDomain);
+		if (customOrigin) {
+			try {
+				allowedOrigins.add(new URL(customOrigin).origin);
+			} catch (e) {}
+		}
+		if (!allowedOrigins.has(parsed.origin) || parsed.pathname !== '/login') {
+			throw new BizError('Invalid OAuth redirectUri');
 		}
 	},
 

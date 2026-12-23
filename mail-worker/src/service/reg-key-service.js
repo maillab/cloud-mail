@@ -87,7 +87,8 @@ const regKeyService = {
 		let query = orm(c).select().from(regKey)
 
 		if (code) {
-			query = query.where(like(regKey.code, `${code}%`))
+			const pattern = `${String(code).replace(/[\\%_]/g, '\\$&')}%`;
+			query = query.where(sql`${regKey.code} LIKE ${pattern} ESCAPE '\\'`)
 		}
 
 		const regKeyList = await query.orderBy(desc(regKey.regKeyId)).all();
