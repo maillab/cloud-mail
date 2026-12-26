@@ -52,6 +52,7 @@
 </template>
 
 <script setup>
+import {trimMailSearch} from '@/utils/mail-search.js'
 import {starAdd, starCancel} from "@/request/star.js";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {defineOptions, reactive, ref, watch, onMounted, onBeforeUnmount} from "vue";
@@ -193,7 +194,7 @@ function batchDelete() {
 function rightSearch(type, value) {
   const typeMap = {name: 'sender', user: 'user', account: 'account', subject: 'subject'}
   allEmailStore.setSearchParams({
-    text: value || '',
+    text: trimMailSearch(value),
     type: typeMap[type] || 'subject',
     startDate: '',
     endDate: '',

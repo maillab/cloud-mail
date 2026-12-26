@@ -229,9 +229,16 @@ async function folderCommand(item, command) {
   try {
     if (command === 'delete') {
       await folderDelete(item.folderId)
-      emailStore.emailScroll?.refreshList()
-      emailStore.sendScroll?.refreshList()
-      if (currentId.value === item.folderId) await router.replace({name: 'email'})
+      const scroll = emailStore.folderScrolls[item.folderId]
+      const {text, startDate, endDate} = emailStore.mailboxSearch('folder:' + item.folderId).searchParams
+      // 搜索结果为空或列表尚未加载完成时，不能判断文件夹为空。
+      if (text || startDate || endDate || !scroll || scroll.firstLoad || scroll.loading || scroll.emailList.length) {
+        emailStore.emailScroll?.refreshList()
+        emailStore.sendScroll?.refreshList()
+      }
+      if (currentId.value === item.folderId) {
+        await router.replace({name: 'email'})
+      }
     } else {
       await folderSort(item.folderId, command)
     }
