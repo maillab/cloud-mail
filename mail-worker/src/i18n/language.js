@@ -14,5 +14,5 @@ export function resolveLanguage(header = '') {
         return {language: supportedLanguage(tag.trim()), weight, index}
     }).filter(entry => entry.language && Number.isFinite(entry.weight) && entry.weight > 0 && entry.weight <= 1)
     preferences.sort((a, b) => b.weight - a.weight || a.index - b.index)
-    return preferences[0]?.language || 'zh'
+    return preferences[0]?.language || 'en'
 }
