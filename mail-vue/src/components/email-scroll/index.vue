@@ -12,6 +12,12 @@
 
         <Icon class="icon reload" icon="ion:reload" width="18" height="18" @click="refresh"/>
         <slot name="first"></slot>
+        <folder-menu v-if="checkedEmailCount && canMove" :folders="emailStore.folders"
+                     :current-id="Number($route.params.folderId || 0)" @move="moveMessages($event, getSelectedMailsIds())">
+          <el-button link :loading="moving" :aria-label="t('moveToFolder')" :title="t('moveToFolder')">
+            <Icon icon="ion:folder-outline" width="20" height="20" />
+          </el-button>
+        </folder-menu>
         <el-button v-if="type === 'trash' && checkedEmailCount" v-perm="'email:delete'" link type="primary"
                    @click="restoreMail(getSelectedMailsIds())">{{ t('restore') }}</el-button>
         <Icon v-perm="'email:delete'" class="icon delete" icon="uiw:delete" width="16" height="16"
@@ -198,6 +204,14 @@
               </div>
             </template>
           </el-dropdown-item>
+          <folder-menu v-if="canMove && dropdownShow" :key="rightClickEmail.emailId" class="move-submenu" :folders="emailStore.folders"
+                       :current-id="rightClickEmail.folderId" @move="moveFromMenu">
+            <button type="button" class="el-dropdown-menu__item right-dropdown-item move-trigger" :disabled="moving">
+              <Icon icon="ion:folder-outline" width="20" height="20" />
+              <span>{{ t('moveToFolder') }}</span>
+              <Icon class="move-arrow" icon="akar-icons:triangle-right-fill" width="14" height="14" />
+            </button>
+          </folder-menu>
           <el-dropdown-item v-if="props.type === 'all-email'" @click="handleSearch('user', rightClickEmail.userEmail)">
             <template #default>
               <div class="right-dropdown-item">
@@ -244,6 +258,8 @@ import {Icon} from "@iconify/vue";
 import {useMailActions} from '@/composables/useMailActions.js'
 import skeletonBlock from "@/components/email-scroll/skeleton/index.vue"
 import {computed, onActivated, reactive, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
+import {emailMove} from '@/request/email.js'
+import FolderMenu from './folder-menu.vue'
 import {useEmailStore} from "@/store/email.js";
 import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
@@ -252,7 +268,7 @@ import {fromNow} from "@/utils/day.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
 import { UseVirtualList } from '@vueuse/components'
-import { useScroll } from '@vueuse/core'
+import { useEventListener, useScroll } from '@vueuse/core'
 
 const props = defineProps({
   getEmailList: Function,
@@ -314,6 +330,8 @@ const {t} = useI18n()
 const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const emailStore = useEmailStore();
+const moving = ref(false)
+const canMove = computed(() => emailStore.folders.length > 0 && ['email', 'send', 'folder'].includes(props.type))
 const {changeMail, restoreMail} = useMailActions()
 const loading = ref(false);
 const followLoading = ref(false);
@@ -394,9 +412,9 @@ onUnmounted(() => {
 
 getEmailList()
 
-window.onresize = () => {
+useEventListener(window, 'resize', () => {
   isMobile.value = innerWidth < 1367
-}
+})
 
 function onScroll(e) {
   scrollTop = e.target.scrollTop;
@@ -493,7 +511,7 @@ watch(() => emailStore.mailChange, change => {
   if (action === 'move' || action === 'physics') deleteEmail(ids)
 })
 
-window.addEventListener('wheel', (event) => {
+useEventListener(window, 'wheel', () => {
   if (dropdownShow.value) {
     dropdownRef.value.handleClose();
   }
@@ -613,6 +631,29 @@ function localRead(emailIds) {
       emailList[index].checked = false;
     }
   })
+}
+
+function moveFromMenu(folderId) {
+  const {emailId} = rightClickEmail.value
+  dropdownRef.value.handleClose()
+  return moveMessages(folderId, [emailId])
+}
+
+async function moveMessages(folderId, ids) {
+  if (moving.value || !ids.length) return
+  moving.value = true
+  try {
+    const moved = await emailMove(ids, folderId)
+    for (const id of moved) emailStore.updateCachedEmail(id, {folderId})
+    deleteEmail(moved)
+    if (!folderId) {
+      emailStore.emailScroll?.refreshList()
+      emailStore.sendScroll?.refreshList()
+    }
+    ElMessage.success(t('movedMail'))
+  } finally {
+    moving.value = false
+  }
 }
 
 // 右键和批量删除共用此入口。普通邮件直接移入回收站，回收站和全部邮件需要确认。
@@ -1381,11 +1422,31 @@ function renderHighlight(value) {
   gap: 10px;
 }
 
-:deep(.el-dropdown-menu__item:last-child) {
+.move-submenu,
+.move-trigger {
+  width: 100%;
+}
+
+.move-trigger {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+
+  &:hover, &[aria-expanded="true"] {
+    color: var(--el-dropdown-menuItem-hover-color);
+    background: var(--el-dropdown-menuItem-hover-fill);
+  }
+}
+
+.move-arrow {
+  margin-left: auto;
+}
+
+:deep(.el-dropdown-menu__item:last-child:not(.move-trigger)) {
   padding-bottom: 10px;
 }
 
-:deep(.el-dropdown-menu__item:first-child) {
+:deep(.el-dropdown-menu__item:first-child:not(.move-trigger)) {
   padding-top: 10px;
 }
 

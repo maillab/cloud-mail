@@ -25,6 +25,10 @@ export function emailLatest(emailId, accountId, allReceive) {
     return http.get('/email/latest', {params: {emailId, accountId, allReceive}, noMsg: true, timeout: 35 * 1000})
 }
 
+export function emailMove(emailIds, folderId) {
+    return http.put('/email/move', {emailIds, folderId})
+}
+
 export function emailRead(emailIds) {
     return http.put('/email/read', {emailIds})
 }

@@ -22,7 +22,13 @@ const routes = [
                 }
             },
             {
-                path: '/:mailbox(inbox|starred|trash|sent|all-mail)/messages',
+                path: '/folders/:folderId([1-9][0-9]*)',
+                name: 'folder',
+                component: () => import('@/views/folder/index.vue'),
+                meta: { title: 'folders', name: 'folder', menu: true }
+            },
+            {
+                path: '/:mailbox(inbox|starred|trash|sent|all-mail|folder)/messages',
                 name: 'content',
                 component: () => import('@/views/content/index.vue'),
                 meta: {

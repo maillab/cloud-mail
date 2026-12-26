@@ -48,6 +48,42 @@
             <span class="menu-name" style="margin-left: 16px">{{$t('settings')}}</span>
           </el-menu-item>
         </div>
+        <div class="folder-row folder-heading">
+          <button class="el-menu-item more-toggle" type="button" :aria-expanded="foldersOpen"
+                  aria-controls="folder-menu" @click="foldersOpen = !foldersOpen">
+            <Icon :icon="foldersOpen ? 'akar-icons:triangle-down-fill' : 'akar-icons:triangle-right-fill'"
+                  width="16" height="16" aria-hidden="true" />
+            <span class="menu-name">{{ $t('folders') }}</span>
+          </button>
+          <button class="folder-action" type="button" :aria-label="$t('newFolder')" :title="$t('newFolder')"
+                  :disabled="busy" @click="openEditor()">
+            <Icon icon="ion:add-outline" width="22" height="22" />
+          </button>
+        </div>
+        <div id="folder-menu" v-show="foldersOpen">
+          <div v-for="(item, index) in emailStore.folders" :key="item.folderId" class="folder-row">
+            <el-menu-item :index="'folder-' + item.folderId" :class="{'choose-item': currentId === item.folderId}"
+                          @click="router.push({name: 'folder', params: {folderId: item.folderId}})">
+              <Icon icon="ion:folder-outline" width="20" height="20" />
+              <span class="menu-name folder-name" :title="item.name">{{ item.name }}</span>
+            </el-menu-item>
+            <el-dropdown trigger="click" placement="bottom-end" @command="folderCommand(item, $event)">
+              <button type="button" class="folder-action" :disabled="busy" :aria-label="$t('folderActions', {name: item.name})">
+                <Icon icon="ion:ellipsis-horizontal" width="19" height="19" />
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="edit">{{ $t('editFolder') }}</el-dropdown-item>
+                  <el-dropdown-item command="up" :disabled="index === 0">{{ $t('moveUp') }}</el-dropdown-item>
+                  <el-dropdown-item command="down" :disabled="index === emailStore.folders.length - 1">{{ $t('moveDown') }}</el-dropdown-item>
+                  <el-dropdown-item command="delete" divided>
+                    <span class="delete-folder">{{ $t('deleteFolder') }}</span>
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+        </div>
         <div class="manage-title" v-perm="['all-email:query','user:query','role:query','setting:query','analysis:query','reg-key:query']">
           <div>{{$t('manage')}}</div>
         </div>
@@ -84,11 +120,25 @@
       </el-menu>
     </div>
   </el-scrollbar>
+  <el-dialog v-model="editorOpen" append-to-body :title="$t(editingId ? 'editFolder' : 'newFolder')"
+             width="min(380px, 90vw)" :close-on-click-modal="false" :close-on-press-escape="!busy"
+             :show-close="!busy" @opened="nameInput?.focus()">
+    <el-input ref="nameInput" v-model="folderName" :placeholder="$t('folderName')" :aria-label="$t('folderName')"
+              :disabled="busy" @keyup.enter="saveFolder" />
+    <template #footer>
+      <el-button type="primary" style="width: 100%" :loading="busy" @click="saveFolder">
+        {{ $t(editingId ? 'save' : 'add') }}
+      </el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup>
 import router from "@/router/index.js";
-import {computed, ref, watch} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
+import {useI18n} from 'vue-i18n'
+import {useEmailStore} from '@/store/email.js'
+import {folderList, folderAdd, folderUpdate, folderSort, folderDelete} from '@/request/folder.js'
 import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
 import {useSettingStore} from "@/store/setting.js";
@@ -98,6 +148,88 @@ const settingStore = useSettingStore();
 const uiStore = useUiStore();
 const route = useRoute();
 const moreOpen = ref(false)
+const {t} = useI18n()
+const emailStore = useEmailStore()
+const foldersOpen = ref(false)
+const busy = ref(false)
+const editorOpen = ref(false)
+const editingId = ref(null)
+const folderName = ref('')
+const nameInput = ref(null)
+const currentId = computed(() => Number(route.params.folderId))
+
+watch(currentId, id => {
+  if (id) foldersOpen.value = true
+}, {immediate: true})
+
+onMounted(async () => {
+  emailStore.folders = []
+  busy.value = true
+  try {
+    await loadFolders()
+  } finally {
+    busy.value = false
+  }
+})
+
+async function loadFolders() {
+  const folders = await folderList()
+  emailStore.folders = folders
+  if (currentId.value && !folders.some(folder => folder.folderId === currentId.value)) {
+    await router.replace({name: 'email'})
+  }
+}
+
+function openEditor(item) {
+  editingId.value = item?.folderId
+  folderName.value = item?.name || ''
+  editorOpen.value = true
+}
+
+async function saveFolder() {
+  if (busy.value) return
+  const name = folderName.value.trim()
+  if (!name) {
+    ElMessage.error(t('folderNameRequired'))
+    nameInput.value?.focus()
+    return
+  }
+  busy.value = true
+  try {
+    if (editingId.value) await folderUpdate(editingId.value, name)
+    else await folderAdd(name)
+    editorOpen.value = false
+    foldersOpen.value = true
+    await loadFolders()
+  } finally {
+    busy.value = false
+  }
+}
+
+async function folderCommand(item, command) {
+  if (busy.value) return
+  if (command === 'edit') return openEditor(item)
+  if (command === 'delete') {
+    const confirmed = await ElMessageBox.confirm(t('deleteFolderConfirm', {name: item.name}), {
+      confirmButtonText: t('delete'), cancelButtonText: t('cancel'), type: 'warning'
+    }).catch(() => false)
+    if (!confirmed) return
+  }
+  busy.value = true
+  try {
+    if (command === 'delete') {
+      await folderDelete(item.folderId)
+      emailStore.emailScroll?.refreshList()
+      emailStore.sendScroll?.refreshList()
+      if (currentId.value === item.folderId) await router.replace({name: 'email'})
+    } else {
+      await folderSort(item.folderId, command)
+    }
+    await loadFolders()
+  } finally {
+    busy.value = false
+  }
+}
 
 // 直接访问或后退到子页面时，展开菜单以显示当前选中项。
 watch(() => route.name, name => {
@@ -236,6 +368,62 @@ function openCompose() {
   }
 }
 
+.folder-row {
+  position: relative;
+
+  .el-menu-item {
+    padding-right: 40px !important;
+  }
+
+  > .el-dropdown, > .folder-action {
+    position: absolute;
+    right: 18px;
+    top: 4px;
+  }
+}
+
+.folder-heading {
+  margin-top: 0px;
+}
+
+.folder-row .el-menu-item > .iconify {
+  flex-shrink: 0;
+}
+
+.folder-name {
+  margin-left: 16px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.delete-folder {
+  color: var(--el-color-danger);
+}
+
+.folder-action {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  cursor: pointer;
+
+  &:hover, &[aria-expanded="true"] {
+    background: rgba(255, 255, 255, 0.14);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .folder-row:not(:hover):not(:focus-within) .folder-action:not([aria-expanded="true"]) {
+    opacity: 0;
+  }
+}
+
 .choose-item {
   font-weight: 400;
   background: var(--aside-menu-active-background) !important;
@@ -248,7 +436,9 @@ function openCompose() {
   }
 
   .more-toggle:hover,
-  .more-toggle:hover .menu-name {
+  .more-toggle:hover .menu-name,
+  .folder-heading:hover .more-toggle,
+  .folder-heading:hover .menu-name {
     color: var(--el-menu-text-color);
   }
 }

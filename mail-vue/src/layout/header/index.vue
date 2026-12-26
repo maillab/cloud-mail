@@ -2,7 +2,7 @@
   <div class="header">
     <div class="header-btn">
       <hanburger @click="changeAside"></hanburger>
-      <span class="breadcrumb-item">{{ $t(route.meta.title) }}</span>
+      <span class="breadcrumb-item">{{ currentFolder?.name || $t(route.meta.title) }}</span>
     </div>
     <div v-perm="'email:send'" class="writer-box">
       <el-button
@@ -123,6 +123,7 @@ const userStore = useUserStore();
 const uiStore = useUiStore();
 const emailStore = useEmailStore()
 const sendStore = useSendStore()
+const currentFolder = computed(() => emailStore.folders.find(item => item.folderId === Number(route.params.folderId)))
 const logoutLoading = ref(false)
 const userDropdownRef = ref(null)
 const userCardVisible = ref(false)

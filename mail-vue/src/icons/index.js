@@ -151,6 +151,12 @@ addCollection({
     "width": 512,
     "height": 512,
     "icons": {
+        "folder-outline": {
+            "body": "<path fill=\"none\" stroke=\"currentColor\" stroke-linejoin=\"round\" stroke-width=\"32\" d=\"M48 128a40 40 0 0 1 40-40h100l52 56h184a40 40 0 0 1 40 40v200a40 40 0 0 1-40 40H88a40 40 0 0 1-40-40Z\"/>"
+        },
+        "ellipsis-horizontal": {
+            "body": "<g fill=\"currentColor\"><circle cx=\"80\" cy=\"256\" r=\"40\"/><circle cx=\"256\" cy=\"256\" r=\"40\"/><circle cx=\"432\" cy=\"256\" r=\"40\"/></g>"
+        },
         "add-outline": {
             "body": "<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"32\" d=\"M256 112v288m144-144H112\"/>"
         },

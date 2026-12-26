@@ -28,14 +28,31 @@ const dbInit = {
 			// 升级重试时字段可能已存在，仍需继续创建索引。
 			if (!/duplicate column name: trash_time/i.test(e.message)) throw e;
 		}
+		// 0 表示原收件箱或已发送，旧邮件升级后沿用原有归属。
+		try {
+			await c.env.db.prepare('ALTER TABLE email ADD COLUMN folder_id INTEGER NOT NULL DEFAULT 0').run();
+		} catch (e) {
+			if (!/duplicate column name: folder_id/i.test(e.message)) throw e;
+		}
 		// IF NOT EXISTS 会保留旧的同名三列索引，升级时在同一事务内替换它。
 		const { results } = await c.env.db.prepare("PRAGMA index_info('idx_email_trash_created')").all();
 		const statements = [];
 		if (results.length && results.map(column => column.name).join(',') !== 'user_id,is_del,create_time,email_id,account_id') {
 			statements.push(c.env.db.prepare('DROP INDEX IF EXISTS idx_email_trash_created'));
 		}
-		// 前四列支持按用户和状态分页，account_id 用于统计时关联有效邮箱。
 		statements.push(
+			c.env.db.prepare(`CREATE TABLE IF NOT EXISTS folder (
+				folder_id INTEGER PRIMARY KEY AUTOINCREMENT,
+				user_id INTEGER NOT NULL,
+				name TEXT NOT NULL,
+				sort INTEGER NOT NULL DEFAULT 0,
+				create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`),
+			c.env.db.prepare('CREATE INDEX IF NOT EXISTS idx_folder_user_sort ON folder(user_id, sort, folder_id)'),
+			c.env.db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_folder_user_name ON folder(user_id, name COLLATE NOCASE)'),
+			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_folder
+				ON email(user_id, folder_id, is_del, email_id, account_id) WHERE folder_id > 0`),
+			// 前四列支持按用户和状态分页，account_id 用于统计时关联有效邮箱。
 			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_trash_created
 				ON email(user_id, is_del, create_time, email_id, account_id)
 				WHERE is_del = 2`),

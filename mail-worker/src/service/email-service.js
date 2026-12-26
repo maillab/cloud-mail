@@ -54,6 +54,9 @@ const emailService = {
 		} = params;
 
 		const trash = params.folder === 'trash';
+		const folderId = Number(params.folderId ?? 0);
+		if (!Number.isSafeInteger(folderId) || folderId < 0) throw new BizError(t('folderInvalid'));
+		const defaultMailbox = !trash && !folderId;
 		size = Number(size);
 		type = Number(type);
 		emailId = Number(emailId) || 0;
@@ -66,7 +69,7 @@ const emailService = {
 			type = 0;
 		}
 
-		if (!trash && isNaN(accountId)) {
+		if (defaultMailbox && isNaN(accountId)) {
 			throw new BizError(t('emptyAccountId'));
 		}
 
@@ -84,14 +87,14 @@ const emailService = {
 			size = 50;
 		}
 
-		if (!trash && isNaN(allReceive)) {
+		if (defaultMailbox && isNaN(allReceive)) {
 			let accountRow = await accountService.selectById(c, accountId);
 			allReceive = accountRow.allReceive;
 		}
 
 		// 列表和总数共用筛选条件，翻页游标仅限制当前页。
 		const filters = this.emailListFilters({
-			userId, accountId, type, allReceive, trash, text, searchType, startDate, endDate
+			userId, accountId, type, allReceive, trash, folderId, text, searchType, startDate, endDate
 		});
 		// 回收站按创建时间倒序翻页，同一秒创建的邮件用 ID 区分。
 		let cursor;
@@ -133,8 +136,8 @@ const emailService = {
 			.where(and(...filters))
 			.get();
 
-		// 回收站无需查询增量收信使用的最新邮件 ID。
-		const latestEmailQuery = trash ? undefined : orm(c).select({
+		// 只有默认收发件箱需要增量收信的最新邮件 ID。
+		const latestEmailQuery = !defaultMailbox ? undefined : orm(c).select({
 			emailId: email.emailId,
 			accountId: email.accountId,
 			userId: email.userId,
@@ -142,6 +145,7 @@ const emailService = {
 			and(
 				eq(email.userId, userId),
 				eq(email.type, type),
+				eq(email.folderId, 0),
 				eq(email.isDel, isDel.NORMAL),
 				allReceive ? undefined : eq(email.accountId, accountId)
 			))
@@ -160,7 +164,7 @@ const emailService = {
 			this.applyListText(list);
 		}
 
-		if (trash) return { list, total: totalRow.total };
+		if (!defaultMailbox) return { list, total: totalRow.total };
 
 		if (!latestEmail) {
 			latestEmail = {
@@ -213,6 +217,7 @@ const emailService = {
 		type,
 		allReceive,
 		trash,
+		folderId,
 		text,
 		searchType,
 		startDate,
@@ -223,9 +228,11 @@ const emailService = {
 			eq(email.isDel, trash ? emailConst.TRASH : isDel.NORMAL),
 			eq(account.isDel, isDel.NORMAL),
 		];
-		// 回收站汇总当前用户所有有效邮箱的收件和发件。
-		if (!trash) {
-			conditions.push(eq(email.type, type));
+		// 自定义文件夹跨邮箱收纳收发件，显式匹配部分索引的条件。回收站包含所有文件夹。
+		if (!trash && folderId) {
+			conditions.push(eq(email.folderId, folderId), sql`${email.folderId} > 0`);
+		} else if (!trash) {
+			conditions.push(eq(email.folderId, 0), eq(email.type, type));
 			if (!allReceive) conditions.push(eq(email.accountId, accountId));
 		}
 
@@ -1208,6 +1215,7 @@ const emailService = {
 			.where(
 				and(
 					gt(email.emailId, emailId),
+					eq(email.folderId, 0),
 					eq(email.userId, userId),
 					eq(email.isDel, isDel.NORMAL),
 					eq(account.isDel, isDel.NORMAL),

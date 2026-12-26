@@ -5,6 +5,8 @@ import { proxyEmailImages, sanitizeEmailHtml } from '@/utils/email-html.js'
 export const useEmailStore = defineStore('email', {
     state: () => ({
         mailChange: null,
+        folders: [],
+        folderScroll: null,
         starScroll: null,
         trashScroll: null,
         emailScroll: null,
@@ -92,7 +94,7 @@ export const useEmailStore = defineStore('email', {
             const detail = this.detailMap[emailId]
             if (detail) Object.assign(detail, changes)
             if (this.contentData.email?.emailId === emailId) Object.assign(this.contentData.email, changes)
-            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll, this.trashScroll]
+            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll, this.trashScroll, this.folderScroll]
             for (const scroll of scrolls) {
                 const list = scroll?.emailList
                 if (!list?.length) continue
