@@ -9,7 +9,6 @@ import {useSettingStore} from "@/store/setting.js";
 const settingStore = useSettingStore();
 dayjs.extend(utc)
 dayjs.extend(timezone)
-dayjs.locale(dayjsLocales[settingStore.lang] || 'en')
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export function fromNow(date) {
@@ -19,53 +18,22 @@ export function fromNow(date) {
     const diffMinutes = now.diff(d, 'minute');
     const diffHours = now.diff(d, 'hour');
     const isToday = now.isSame(d, 'day');
-    if (settingStore.lang === 'en') {
-
-        if (isToday) {
-            if (diffSeconds < 60) return `Just now`;
-            if (diffMinutes < 60) return `${diffMinutes} min ago`;
-            if (diffHours < 2) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
-            return d.format('hh:mm A');
-        }
-
-        if (now.subtract(1, 'day').isSame(d, 'day')) {
-            return d.format('MMM D');
-        }
-
-        return d.year() === now.year()
-            ? d.format('MMM D')
-            : d.format('YYYY/MM/DD');
-
-
-    } else {
-
-        if (isToday) {
-            if (diffSeconds < 60) return i18n.global.t('justNow');
-            if (diffMinutes < 60) return i18n.global.t('minutesAgo', {count: diffMinutes});
-            if (diffHours >= 1 && diffHours < 2) return i18n.global.t('oneHourAgo');
-            return d.format('HH:mm');
-        }
-        else if (now.subtract(1, 'day').isSame(d, 'day')) {
-            return `昨天 ${d.format('HH:mm')}`;
-        }
-        else if (now.subtract(2, 'day').isSame(d, 'day')) {
-            return `前天 ${d.format('HH:mm')}`;
-        }
-        return d.year() === now.year()
-            ? d.format('M月D日')
-            : d.format('YYYY/M/D');
-
-    }
-
-}
-
-export function updateNow(date) {
     if (isToday) {
-        if (diffSeconds < 60) return `Just now`;
-        if (diffMinutes < 60) return `${diffMinutes} min ago`;
-        if (diffHours < 2) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
-        return d.format('hh:mm A');
+        if (diffSeconds < 60) return i18n.global.t('justNow');
+        if (diffMinutes < 60) return i18n.global.t('minutesAgo', {count: diffMinutes});
+        if (diffHours < 2) return i18n.global.t('oneHourAgo');
+        return d.format(settingStore.lang === 'en' ? 'hh:mm A' : 'HH:mm');
     }
+    if (settingStore.lang === 'en') {
+        return d.year() === now.year() ? d.format('MMM D') : d.format('YYYY/MM/DD');
+    }
+    if (now.subtract(1, 'day').isSame(d, 'day')) {
+        return `昨天 ${d.format('HH:mm')}`;
+    }
+    if (now.subtract(2, 'day').isSame(d, 'day')) {
+        return `前天 ${d.format('HH:mm')}`;
+    }
+    return d.year() === now.year() ? d.format('M月D日') : d.format('YYYY/M/D');
 }
 
 export function formatDetailDate(time) {
@@ -89,8 +57,4 @@ export function tzDayjs(time) {
 
 export function toUtc(time) {
     return dayjs(time).utc()
-}
-
-export function setExtend(lang) {
-    dayjs.locale(dayjsLocales[lang] || lang)
 }
