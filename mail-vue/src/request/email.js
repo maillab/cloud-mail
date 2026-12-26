@@ -29,8 +29,8 @@ export function emailMove(emailIds, folderId) {
     return http.put('/email/move', {emailIds, folderId})
 }
 
-export function emailRead(emailIds) {
-    return http.put('/email/read', {emailIds})
+export function emailRead(emailIds, unread) {
+    return http.put('/email/read', {emailIds, unread})
 }
 
 export function emailSend(form,progress) {

@@ -217,11 +217,11 @@
             </template>
           </el-dropdown-item>
           <li v-if="showUnread || canMove || showStar" role="separator" class="el-dropdown-menu__item--divided"></li>
-          <el-dropdown-item v-if="showUnread" @click="emailRead(rightClickEmail.emailId)" >
+          <el-dropdown-item v-if="showUnread" @click="toggleRead(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
-                <Icon icon="fluent:mail-read-20-regular" width="20" height="20" />
-                <span>{{t('markAsRead')}}</span>
+                <Icon :icon="isRead ? 'fluent:mail-unread-20-regular' : 'fluent:mail-read-20-regular'" width="20" height="20" />
+                <span>{{ t(isRead ? 'markAsUnread' : 'markAsRead') }}</span>
               </div>
             </template>
           </el-dropdown-item>
@@ -236,8 +236,8 @@
           <el-dropdown-item v-if="showStar" @click="starChange(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
-                <Icon icon="solar:star-line-duotone" width="19" height="19"/>
-                <span>{{t('star')}}</span>
+                <Icon :icon="rightClickEmail.isStar ? 'fluent-color:star-16' : 'solar:star-line-duotone'" width="19" height="19"/>
+                <span>{{ t(rightClickEmail.isStar ? 'unstar' : 'star') }}</span>
               </div>
             </template>
           </el-dropdown-item>
@@ -367,6 +367,7 @@ const dropdownRef = ref(null);
 const dropdownCloseLock = ref(false);
 const dropdownShow = ref(false);
 const rightClickEmail = ref({});
+const isRead = computed(() => rightClickEmail.value.unread === EmailUnreadEnum.READ)
 const MAX_SELECT_COUNT = 95;
 const checkedEmailCount = ref(0);
 const isSelectMax = computed(() => checkedEmailCount.value >= MAX_SELECT_COUNT);
@@ -637,25 +638,22 @@ function changeAccountShow() {
   uiStore.accountShow = !uiStore.accountShow;
 }
 
-const handleRead = () => {
-  const emailIds = getSelectedMailsIds();
-  props.emailRead(emailIds);
-  localRead(emailIds);
+function handleRead() {
+  return setReadState(getSelectedMailsIds(), EmailUnreadEnum.READ)
 }
 
-function emailRead(emailId) {
-  props.emailRead([emailId])
-  localRead([emailId]);
+function toggleRead(email) {
+  const unread = email.unread === EmailUnreadEnum.READ ? EmailUnreadEnum.UNREAD : EmailUnreadEnum.READ
+  return setReadState([email.emailId], unread)
 }
 
-function localRead(emailIds) {
-  emailIds.forEach(emailId => {
-    const index = emailList.findIndex(email => email.emailId === emailId);
-    if (index > -1) {
-      emailStore.updateCachedEmail(emailId, {unread: EmailUnreadEnum.READ})
-      emailList[index].checked = false;
-    }
-  })
+async function setReadState(emailIds, unread) {
+  await props.emailRead(emailIds, unread)
+  for (const emailId of emailIds) {
+    emailStore.updateCachedEmail(emailId, {unread})
+    const item = emailList.find(email => email.emailId === emailId)
+    if (item) item.checked = false
+  }
 }
 
 function moveFromMenu(folderId) {

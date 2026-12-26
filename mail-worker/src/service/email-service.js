@@ -1447,8 +1447,8 @@ const emailService = {
 		const batchSize = 95;
 
 		while (true) {
-			// 按创建时间清理会误删刚移入回收站的旧邮件，因此跳过回收站。
-			const conditions = [lt(email.createTime, cutoff), ne(email.isDel, emailConst.TRASH)];
+			// 所有邮件按创建时间计算保留期，移入回收站不重新计时。
+			const conditions = [lt(email.createTime, cutoff)];
 			if (excludeUserIds.length) {
 				conditions.push(notInArray(email.userId, excludeUserIds));
 			}
@@ -1526,7 +1526,8 @@ const emailService = {
 
 	async read(c, params, userId) {
 		const { emailIds } = params;
-		await orm(c).update(email).set({ unread: emailConst.unread.READ }).where(and(eq(email.userId, userId), inArray(email.emailId, emailIds)));
+		const unread = params.unread === emailConst.unread.UNREAD ? emailConst.unread.UNREAD : emailConst.unread.READ;
+		await orm(c).update(email).set({ unread }).where(and(eq(email.userId, userId), inArray(email.emailId, emailIds)));
 	}
 };
 

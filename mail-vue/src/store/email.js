@@ -1,6 +1,5 @@
 import {folderList} from '@/request/folder.js'
 import { defineStore } from 'pinia'
-import { EmailUnreadEnum } from '@/enums/email-enum.js'
 import { proxyEmailImages, sanitizeEmailHtml } from '@/utils/email-html.js'
 
 export const useEmailStore = defineStore('email', {
@@ -64,16 +63,10 @@ export const useEmailStore = defineStore('email', {
                     item.content = proxyEmailImages(item.content, item.emailId)
                 }
                 if (!item.attList) item.attList = []
-                // 完整列表可能早于「标已读」返回，避免把本地已读状态盖回未读
-                const prev = this.detailMap[item.emailId]
-                const keepRead = prev?.unread === EmailUnreadEnum.READ
-                    || (currentId === item.emailId && this.contentData.email?.unread === EmailUnreadEnum.READ)
-                if (keepRead) {
-                    item.unread = EmailUnreadEnum.READ
-                }
-                // 详情加载期间可能已切换星标，以打开的邮件为准。
-                if (currentId === item.emailId && this.contentData.email.isStar != null) {
-                    item.isStar = this.contentData.email.isStar
+                // 正文返回前可能已切换已读状态或星标，保留当前邮件的本地操作。
+                if (currentId === item.emailId) {
+                    item.unread = this.contentData.email.unread ?? item.unread
+                    item.isStar = this.contentData.email.isStar ?? item.isStar
                 }
                 this.detailMap[item.emailId] = item
                 if (currentId && item.emailId === currentId) {
@@ -84,6 +77,7 @@ export const useEmailStore = defineStore('email', {
         toContentEmail(email) {
             const id = email?.emailId
             if (id && this.detailMap[id]) {
+                if (email.unread != null) this.detailMap[id].unread = email.unread
                 if (email.isStar != null) this.detailMap[id].isStar = email.isStar
                 return this.detailMap[id]
             }
