@@ -1,22 +1,22 @@
-import { errorDetails } from '../error/error-details';
+import { errorDetails } from '../error/error-details.js';
 import { Hono } from 'hono';
 const app = new Hono();
 
 import result from '../model/result.js';
-import {t} from '../i18n/resources.js';
-import {resolveLanguage} from '../i18n/language.js';
+import { translatorFor } from '../i18n/i18n.js';
 import { cors } from 'hono/cors';
 
 app.use('*', cors());
 
 app.onError((err, c) => {
-	const translate = key => t(key, {lng: resolveLanguage(c.req.header('accept-language'))});
+	const translate = translatorFor(c);
 	if (err.name === 'BizError') {
 		console.log({
 			message: err.message,
 			method: c.req.method,
 			path: c.req.routePath
 		});
+		if (err.translate) return c.json(result.fail(err.translate(translate), err.code));
 	} else {
 		console.error({
 			...errorDetails(err),
