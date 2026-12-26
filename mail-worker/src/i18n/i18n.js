@@ -1,11 +1,14 @@
-import i18next, {t} from './resources.js';
-import {resolveLanguage} from './language.js';
-import app from '../hono/hono.js';
+import i18next from './resources.js';
+import { resolveLanguage } from './language.js';
 
-app.use('*', async (c, next) => {
-	i18next.changeLanguage(resolveLanguage(c.req.header('accept-language')));
-	return await next()
-})
+// Resolve the language only for this response, never on the shared i18next instance.
+export function translatorFor(c) {
+	return i18next.getFixedT(resolveLanguage(c.req.header('accept-language')));
+}
 
-export {t};
+// BizError can be raised in helpers without a request context. Translate it at the HTTP boundary.
+export function t(key, values) {
+	return (translate = i18next.t) => translate(key, values);
+}
+
 export default i18next;

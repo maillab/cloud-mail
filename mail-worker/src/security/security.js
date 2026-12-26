@@ -5,6 +5,7 @@ import KvConst from '../const/kv-const';
 import dayjs from 'dayjs';
 import userService from '../service/user-service';
 import permService from '../service/perm-service';
+import settingService from '../service/setting-service';
 import { t } from '../i18n/i18n'
 import app from '../hono/hono';
 
@@ -14,7 +15,6 @@ const exclude = [
 	'/oss',
 	'/setting/websiteConfig',
 	'/webhooks',
-	'/init',
 	'/public/genToken',
 	'/telegram',
 	'/test',
@@ -24,9 +24,11 @@ const exclude = [
 const requirePerms = [
 	'/email/send',
 	'/email/delete',
+	'/email/trashDelete',
 	'/account/list',
 	'/account/delete',
 	'/account/add',
+	'/folder/add',
 	'/my/delete',
 	'/analysis/echarts',
 	'/role/add',
@@ -62,9 +64,10 @@ const requirePerms = [
 ];
 
 const premKey = {
-	'email:delete': ['/email/delete'],
+	'email:delete': ['/email/delete', '/email/trashDelete'],
 	'email:send': ['/email/send'],
 	'account:add': ['/account/add'],
+	'folder:add': ['/folder/add'],
 	'account:query': ['/account/list'],
 	'account:delete': ['/account/delete'],
 	'my:delete': ['/my/delete'],
@@ -91,6 +94,8 @@ const premKey = {
 
 app.use('*', async (c, next) => {
 
+	await settingService.query(c);
+
 	const path = c.req.path;
 
 	const index = exclude.findIndex(item => {
@@ -116,7 +121,7 @@ app.use('*', async (c, next) => {
 
 	const result = await jwtUtils.verifyToken(c, jwt);
 
-	if (!result) {
+	if (!result || result.gen !== constant.AUTH_GEN) {
 		throw new BizError(t('authExpired'), 401);
 	}
 

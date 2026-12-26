@@ -1,3 +1,4 @@
+import { errorDetails } from '../error/error-details';
 import { Hono } from 'hono';
 const app = new Hono();
 
@@ -11,9 +12,17 @@ app.use('*', cors());
 app.onError((err, c) => {
 	const translate = key => t(key, {lng: resolveLanguage(c.req.header('accept-language'))});
 	if (err.name === 'BizError') {
-		console.log(err.message);
+		console.log({
+			message: err.message,
+			method: c.req.method,
+			path: c.req.routePath
+		});
 	} else {
-		console.error(err);
+		console.error({
+			...errorDetails(err),
+			method: c.req.method,
+			path: c.req.routePath
+		});
 	}
 
 	if (err.message === `Cannot read properties of undefined (reading 'get')`) {

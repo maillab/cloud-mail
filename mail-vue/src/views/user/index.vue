@@ -291,11 +291,11 @@
         <div>
           <span class="details-item-title">{{ $t('sendEmail') }}:</span>
           <span>{{ formatSendCount(userDetails) }}</span>
-          <el-tag style="margin-left: 10px" v-if="userDetails.sendAction.hasPerm">
+          <el-tag style="margin-left: 10px" v-if="canSend(userDetails)">
             {{ formatSendType(userDetails) }}
           </el-tag>
           <el-button size="small" style="margin-left: 10px"
-                     v-if="userDetails.sendAction.hasPerm && userDetails.sendAction.sendCount"
+                     v-if="canSend(userDetails) && userDetails.sendAction.sendCount"
                      @click="resetSendCount(userDetails)" type="primary">{{ $t('reset') }}
           </el-button>
         </div>
@@ -781,16 +781,19 @@ function submit() {
 }
 
 
+function canSend(user) {
+  return user.sendAction.hasPerm && user.sendAction.sendType !== 'ban'
+}
+
 function formatSendType(user) {
   if (user.sendAction.sendType === 'day') return t('daily')
   if (user.sendAction.sendType === 'count') return t('total')
-  if (user.sendAction.sendType === 'ban') return t('sendBanned')
   if (user.sendAction.sendType === 'internal') return t('sendInternal')
 }
 
 function formatSendCount(user) {
 
-  if (!user.sendAction.hasPerm) {
+  if (!canSend(user)) {
     return t('unauthorized')
   }
 
@@ -851,7 +854,7 @@ function delUser(user) {
         type: "success",
         plain: true
       })
-      getUserList(true)
+      getUserList(false)
     })
   });
 }
@@ -868,7 +871,7 @@ function delOneUser(user) {
         type: "success",
         plain: true
       })
-      getUserList(true)
+      getUserList(false)
     })
   });
 }
@@ -1014,12 +1017,12 @@ function changeTimeSort() {
 
 function numChange(num) {
   params.num = num
-  getUserList()
+  getUserList(false)
 }
 
 function sizeChange(size) {
   params.size = size
-  getUserList()
+  getUserList(false)
 }
 
 function getUserList(loading = true) {
