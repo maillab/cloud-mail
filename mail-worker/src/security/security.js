@@ -24,9 +24,11 @@ const exclude = [
 const requirePerms = [
 	'/email/send',
 	'/email/delete',
+	'/email/trashDelete',
 	'/account/list',
 	'/account/delete',
 	'/account/add',
+	'/folder/add',
 	'/my/delete',
 	'/analysis/echarts',
 	'/role/add',
@@ -62,9 +64,10 @@ const requirePerms = [
 ];
 
 const premKey = {
-	'email:delete': ['/email/delete'],
+	'email:delete': ['/email/delete', '/email/trashDelete'],
 	'email:send': ['/email/send'],
 	'account:add': ['/account/add'],
+	'folder:add': ['/folder/add'],
 	'account:query': ['/account/list'],
 	'account:delete': ['/account/delete'],
 	'my:delete': ['/my/delete'],

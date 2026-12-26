@@ -11,9 +11,16 @@ import verifyUtils from '../utils/verify-utils';
 import { t } from '../i18n/i18n.js';
 import emailUtils from '../utils/email-utils';
 
+function validateFolderCount(count) {
+	if (count !== undefined && (!Number.isSafeInteger(count) || count < 0 || count > 99999)) {
+		throw new BizError(t('invalidFolderCount'));
+	}
+}
+
 const roleService = {
 
 	async add(c, params, userId) {
+		validateFolderCount(params.folderCount);
 
 		let { name, permIds, banEmail, availDomain } = params;
 
@@ -63,6 +70,7 @@ const roleService = {
 	},
 
 	async setRole(c, params) {
+		validateFolderCount(params.folderCount);
 
 		let { name, permIds, roleId, banEmail, availDomain } = params;
 
