@@ -1,5 +1,4 @@
 const en = {
-    loggingIn: "Signing in...",
     registerEmail: "Register email",
     bindEmail: "Bind",
     bindEmailRequired: "Please register and bind an email address",
@@ -334,7 +333,8 @@ const en = {
     reqFailErrorMsg: 'Request failed. Try again later',
     message: 'Messages',
     language: 'Language',
-    preferredLanguage: 'Default language',
+    preferredLanguage: 'Display language',
+    languageHint: 'This choice is temporary. Reloading uses your browser language.',
     totalUserAccount: '{msg}',
     sendBanned: 'Banned',
     sendInternal: 'Only internal',
