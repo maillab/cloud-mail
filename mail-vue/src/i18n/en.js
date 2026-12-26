@@ -403,6 +403,8 @@ const en = {
     userDetails: 'User details',
     markAsRead: 'Mark as read',
     markAsUnread: 'Mark as unread',
+    back: 'Back',
+    mailboxList: 'Mailbox list',
     unstar: 'Unstar',
     star: 'Star',
     setRole: 'Set role',
