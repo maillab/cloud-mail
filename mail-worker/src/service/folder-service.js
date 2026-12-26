@@ -1,99 +1,121 @@
-import { and, asc, eq, exists, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gt, inArray, lt, max, or, sql } from 'drizzle-orm';
 import orm from '../entity/orm';
+import user from '../entity/user';
+import role from '../entity/role';
 import folder from '../entity/folder';
 import email from '../entity/email';
 import { isDel } from '../const/entity-const';
 import BizError from '../error/biz-error';
 import { t } from '../i18n/i18n';
 
-function ownedFolder(userId, folderId) {
-	if (!Number.isSafeInteger(folderId) || folderId < 0) throw new BizError(t('folderInvalid'));
-	return and(eq(folder.userId, userId), eq(folder.folderId, folderId));
-}
-
 const folderService = {
+
+	// 按排序值列出当前用户的文件夹，排序值相同时按文件夹 ID 升序排列。
 	list(c, userId) {
 		return orm(c).select({ folderId: folder.folderId, name: folder.name }).from(folder)
 			.where(eq(folder.userId, userId)).orderBy(asc(folder.sort), asc(folder.folderId)).all();
 	},
 
-	// 新建和改名共用名称校验，由唯一索引阻止并发创建重名文件夹。
+	// 未传 folderId 时新建并返回 ID，传入时改名。两者都检查重名，只有新建受数量限制。
 	async save(c, userId, name, folderId) {
-		if (typeof name !== 'string' || !name.trim()) throw new BizError(t('folderNameRequired'));
-		const db = orm(c);
-		try {
-			if (folderId === undefined) {
-				// 数量校验和排序在同一条 INSERT 内完成，防止并发创建超额。
-				const added = await c.env.db.prepare(`
-					INSERT INTO folder (user_id, name, sort)
-					SELECT u.user_id, ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM folder WHERE user_id = u.user_id)
-					FROM user u LEFT JOIN role r ON r.role_id = u.type
-					WHERE u.user_id = ? AND (
-						u.email = ? OR r.folder_count = 0 OR
-						(SELECT COUNT(*) FROM folder WHERE user_id = u.user_id) < r.folder_count
-					)
-					RETURNING folder_id
-				`).bind(name.trim(), userId, c.env.admin ?? null).first();
-				if (!added) throw new BizError(t('folderLimit'), 403);
-				return added.folder_id;
-			} else {
-				const updated = await db.update(folder).set({ name: name.trim() })
-					.where(ownedFolder(userId, folderId)).returning({ folderId: folder.folderId }).get();
-				if (!updated) throw new BizError(t('folderMissing'));
+		if (typeof name !== 'string' || !name.trim()) {
+			throw new BizError(t('folderNameRequired'));
+		}
+		name = name.trim();
+		if ([...name].length > 50) {
+			throw new BizError(t('folderNameTooLong'));
+		}
+		const duplicate = await orm(c).select({ folderId: folder.folderId }).from(folder)
+			.where(and(eq(folder.userId, userId), sql`${folder.name} COLLATE NOCASE = ${name}`)).get();
+		if (duplicate && duplicate.folderId !== folderId) {
+			throw new BizError(t('folderDuplicate'));
+		}
+		if (folderId === undefined) {
+			// 数量校验和排序在同一条 INSERT 内完成，防止并发创建超额。
+			const added = await orm(c).insert(folder).select(orm(c).select({
+				folderId: sql`NULL`,
+				userId: user.userId,
+				name: sql`${name}`,
+				sort: sql`COALESCE(${max(folder.sort)}, 0) + 1`,
+				createTime: folder.createTime.default
+			}).from(user)
+				.leftJoin(role, eq(role.roleId, user.type))
+				.leftJoin(folder, eq(folder.userId, user.userId))
+				.where(eq(user.userId, userId))
+				.groupBy(user.userId)
+				.having(or(
+					eq(user.email, c.env.admin ?? null),
+					eq(role.folderCount, 0),
+					lt(count(folder.folderId), role.folderCount)
+				))
+			).returning({ folderId: folder.folderId }).get();
+			if (!added) {
+				throw new BizError(t('folderLimit'), 403);
 			}
-		} catch (error) {
-			const message = error.cause?.message || error.message;
-			if (message.includes('UNIQUE constraint failed: folder.user_id, folder.name')) {
-				throw new BizError(t('folderDuplicate'));
+			return added.folderId;
+		} else {
+			const updated = await orm(c).update(folder).set({ name })
+				.where(this.ownedFolder(userId, folderId)).returning({ folderId: folder.folderId }).get();
+			if (!updated) {
+				throw new BizError(t('folderMissing'));
 			}
-			throw error;
 		}
 	},
 
-	// 固定交换前的两行，在同一条 SQL 内交换排序值。首尾越界时没有相邻行可交换。
+	// 与上一个或下一个文件夹交换排序值，已到首尾时跳过对应方向的移动。
 	async sort(c, userId, { folderId, direction }) {
-		if (!Number.isSafeInteger(folderId) || !['up', 'down'].includes(direction)) throw new BizError(t('folderInvalid'));
+		if (!Number.isSafeInteger(folderId) || folderId <= 0 || !['up', 'down'].includes(direction)) {
+			return;
+		}
 		const up = direction === 'up';
-		await c.env.db.prepare(`
-			WITH current AS MATERIALIZED (
-				SELECT folder_id, sort FROM folder WHERE user_id = ? AND folder_id = ?
-			), neighbor AS MATERIALIZED (
-				SELECT folder_id, sort FROM folder
-				WHERE user_id = ? AND sort ${up ? '<' : '>'} (SELECT sort FROM current)
-				ORDER BY sort ${up ? 'DESC' : 'ASC'} LIMIT 1
-			)
-			UPDATE folder SET sort = CASE WHEN folder_id = (SELECT folder_id FROM current)
-				THEN (SELECT sort FROM neighbor) ELSE (SELECT sort FROM current) END
-			WHERE EXISTS (SELECT 1 FROM neighbor)
-				AND folder_id IN (SELECT folder_id FROM current UNION ALL SELECT folder_id FROM neighbor)
-		`).bind(userId, folderId, userId).run();
+		const currentSort = orm(c).select({ sort: folder.sort }).from(folder).where(this.ownedFolder(userId, folderId));
+		const neighbor = orm(c).select({ folderId: folder.folderId, sort: folder.sort }).from(folder)
+			.where(and(eq(folder.userId, userId), up ? lt(folder.sort, currentSort) : gt(folder.sort, currentSort)))
+			.orderBy(up ? desc(folder.sort) : asc(folder.sort))
+			.limit(1).as('neighbor');
+
+		await orm(c).update(folder).set({
+			sort: sql`CASE WHEN ${folder.folderId} = ${folderId} THEN ${neighbor.sort} ELSE ${currentSort} END`
+		}).from(neighbor).where(and(
+			eq(folder.userId, userId),
+			or(eq(folder.folderId, folderId), eq(folder.folderId, neighbor.folderId))
+		)).run();
 	},
 
-	// 同时清除回收站邮件的原文件夹归属，恢复后按收发类型回到默认位置。
+	// 批量解除邮件归属并删除文件夹，保留所有邮件，包括回收站中的邮件。
 	async delete(c, userId, folderId) {
-		const db = orm(c);
-		await db.batch([
-			db.update(email).set({ folderId: 0 }).where(and(
+		await orm(c).batch([
+			orm(c).update(email).set({ folderId: 0 }).where(and(
 				eq(email.userId, userId), eq(email.folderId, folderId), sql`${email.folderId} > 0`
 			)),
-			db.delete(folder).where(ownedFolder(userId, folderId))
+			orm(c).delete(folder).where(this.ownedFolder(userId, folderId))
 		]);
 	},
 
+	// 将当前用户的正常邮件移入指定文件夹，folderId 为 0 时移出。返回实际更新的邮件 ID。
 	async move(c, userId, { folderId, emailIds }) {
 		if (!Number.isSafeInteger(folderId) || folderId < 0 || !Array.isArray(emailIds) ||
 			!emailIds.length || emailIds.length > 95 || !emailIds.every(Number.isSafeInteger)) {
 			throw new BizError(t('folderInvalid'));
 		}
 		// 写入时校验目标文件夹，防止并发删除留下无效的 folder_id。
-		const db = orm(c);
-		const target = db.select({ folderId: folder.folderId }).from(folder).where(ownedFolder(userId, folderId));
-		const moved = await db.update(email).set({ folderId }).where(and(
+		const target = orm(c).select({ folderId: folder.folderId }).from(folder).where(this.ownedFolder(userId, folderId));
+		const moved = await orm(c).update(email).set({ folderId }).where(and(
 			eq(email.userId, userId), eq(email.isDel, isDel.NORMAL), inArray(email.emailId, emailIds),
 			folderId ? exists(target) : undefined
 		)).returning({ emailId: email.emailId }).all();
-		if (!moved.length) throw new BizError(t('folderInvalid'));
+		if (!moved.length) {
+			throw new BizError(t('folderInvalid'));
+		}
 		return moved.map(row => row.emailId);
+	},
+
+	// 校验文件夹 ID 并构造当前用户的归属条件，由调用方执行查询或更新。
+	ownedFolder(userId, folderId) {
+		if (!Number.isSafeInteger(folderId) || folderId < 0) {
+			throw new BizError(t('folderInvalid'));
+		}
+		return and(eq(folder.userId, userId), eq(folder.folderId, folderId));
 	}
 };
 

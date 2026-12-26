@@ -97,6 +97,7 @@ const zh = {
     loginSystem: '登录系统',
     browserLogin: '登录浏览器',
     unauthorized: '无权限',
+    noSendPermission: '你没有权限发送邮件',
     unlimited: '无限制',
     sendCount: '邮件发送 :',
     accountCount: '邮箱添加 :',

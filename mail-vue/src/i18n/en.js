@@ -97,6 +97,7 @@ const en = {
     loginSystem: 'Login system',
     browserLogin: 'Browser login',
     unauthorized: 'Unauthorized',
+    noSendPermission: 'You do not have permission to send email.',
     unlimited: 'Unlimited',
     sendCount: 'Send email : ',
     accountCount: 'Add address : ',

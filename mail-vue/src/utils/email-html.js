@@ -32,11 +32,17 @@ function emailProxyUrl(value, emailId) {
     }
 }
 
-function hasZeroWidth(image) {
-    const width = (image.style.getPropertyValue('width') || image.getAttribute('width') || '')
+// 与后端预览保持一致，内联样式优先于 HTML 尺寸属性。
+function imageDimension(image, name) {
+    const value = (image.style.getPropertyValue(name) || image.getAttribute(name) || '')
         .replace(/\s*!important$/i, '')
         .trim()
-    return /^(?:0+(?:\.0+)?|\.0+)(?:px|%)?$/i.test(width)
+    if (/^(?:0+(?:\.0+)?|\.0+)(?:px|%)?$/i.test(value)) {
+        return 0
+    }
+    if (/^0*1(?:\.0+)?(?:px)?$/i.test(value)) {
+        return 1
+    }
 }
 
 function isExternalImageUrl(value) {
@@ -79,12 +85,18 @@ export function proxyEmailImages(html, emailId) {
     if (!html || !emailId) return html
     const document = new DOMParser().parseFromString(String(html), 'text/html')
     document.querySelectorAll('img').forEach(image => {
-        if (!hasZeroWidth(image)) return
+        const width = imageDimension(image, 'width')
+        const height = imageDimension(image, 'height')
+        if (width !== 0 && height !== 0 && !(width === 1 && height === 1)) {
+            return
+        }
 
         const picture = image.parentElement?.localName === 'picture' ? image.parentElement : null
         const hasExternalSource = hasExternalImageSource(image)
             || (picture && Array.from(picture.querySelectorAll('source')).some(hasExternalImageSource))
-        if (hasExternalSource) (picture || image).remove()
+        if (hasExternalSource) {
+            (picture || image).remove()
+        }
     })
 
     document.querySelectorAll(IMAGE_TAGS).forEach(element => {

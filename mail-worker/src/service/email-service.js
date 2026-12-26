@@ -29,12 +29,6 @@ import verifyUtils from '../utils/verify-utils';
 import { notifyMailWsFromContext } from '../websocket/notify';
 import proxyService from './proxy-service';
 
-// 把当前用户和预期的原状态一起写入更新条件，避免重复请求覆盖已完成的操作。
-function userMailFilter(userId, emailIds, state) {
-	const ids = String(emailIds).split(',').map(Number).filter(Number.isSafeInteger);
-	return and(eq(email.userId, userId), eq(email.isDel, state), inArray(email.emailId, ids));
-}
-
 const emailService = {
 
 	async list(c, params, userId) {
@@ -350,19 +344,19 @@ const emailService = {
 	// 首次删除仅将正常邮件移入回收站（0 → 2）。重复删除不会重置移入时间。
 	async delete(c, { emailIds }, userId) {
 		await orm(c).update(email).set({ isDel: emailConst.TRASH, trashTime: sql`CURRENT_TIMESTAMP` })
-			.where(userMailFilter(userId, emailIds, isDel.NORMAL)).run();
+			.where(this.userMailFilter(userId, emailIds, isDel.NORMAL)).run();
 	},
 
 	// 恢复时清空移入时间，原 accountId 和 type 决定邮件回到哪个邮箱的收件箱或已发送。
 	async restore(c, { emailIds }, userId) {
 		await orm(c).update(email).set({ isDel: isDel.NORMAL, trashTime: null })
-			.where(userMailFilter(userId, emailIds, emailConst.TRASH)).run();
+			.where(this.userMailFilter(userId, emailIds, emailConst.TRASH)).run();
 	},
 
 	// 从回收站删除时才应用同步删除设置。关闭时标记为逻辑删除（2 → 1），开启时物理删除。
 	async trashDelete(c, { emailIds }, userId) {
 		const { syncDelete } = await settingService.query(c);
-		const filter = userMailFilter(userId, emailIds, emailConst.TRASH);
+		const filter = this.userMailFilter(userId, emailIds, emailConst.TRASH);
 		await this.deleteFromTrash(c, filter, syncDelete);
 	},
 
@@ -1560,6 +1554,12 @@ const emailService = {
 		await orm(c).update(email).set({ unread }).where(and(
 			eq(email.userId, userId), eq(email.type, emailConst.type.RECEIVE), inArray(email.emailId, emailIds)
 		));
+	},
+
+	// 把当前用户和预期的原状态一起写入更新条件，避免重复请求覆盖已完成的操作。
+	userMailFilter(userId, emailIds, state) {
+		const ids = String(emailIds).split(',').map(Number).filter(Number.isSafeInteger);
+		return and(eq(email.userId, userId), eq(email.isDel, state), inArray(email.emailId, ids));
 	}
 };
 
