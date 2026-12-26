@@ -34,7 +34,7 @@
 
 ## 界面语言
 
-支持简体中文（`zh`）、繁體中文（`zh-TW`）和 English（`en`），可在「个人设置 → 系统语言」切换。首次访问时，浏览器语言为 `zh-TW`、`zh-HK`、`zh-MO` 或 `zh-Hant` 会自动使用繁体中文；已保存的语言选择会继续保留。
+支持简体中文（`zh`）、繁體中文（`zh-TW`）和 English（`en`），可在「个人设置 → 语言环境 → 显示语言」切换。每次加载页面时，浏览器语言为 `zh-TW`、`zh-HK`、`zh-MO` 或 `zh-Hant` 会自动使用繁体中文。手动切换只在当前页面生效，不保存语言偏好。
 
 繁体中文包含前端界面、Element Plus 组件、日期显示、TinyMCE 编辑器及后端错误和权限提示。前端、后端翻译分别位于 `mail-vue/src/i18n/zh-TW.js` 和 `mail-worker/src/i18n/zh-TW.js`，API 使用 `Accept-Language: zh-TW`（也支持 `zh-Hant`）选择繁体中文。
 
