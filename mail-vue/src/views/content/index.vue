@@ -3,14 +3,18 @@
     <div class="header-actions">
       <Icon class="icon" icon="material-symbols-light:arrow-back-ios-new" width="20" height="20" @click="handleBack"/>
       <Icon v-perm="'email:delete'" class="icon" icon="uiw:delete" width="16" height="16" @click="handleDelete"/>
-      <el-button v-if="emailStore.contentData.delType === 'trash'" v-perm="'email:delete'" link type="primary"
-                 @click="handleRestore">{{ t('restore') }}</el-button>
       <span class="star" v-if="emailStore.contentData.showStar">
         <Icon class="icon" @click="changeStar" v-if="email.isStar" icon="fluent-color:star-16" width="20" height="20"/>
         <Icon class="icon" @click="changeStar" v-else icon="solar:star-line-duotone" width="18.5" height="18.5"/>
       </span>
       <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openReply" icon="fluent-mdl2:reply" width="19" height="19" />
       <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
+      <folder-menu v-if="canMove" :folders="emailStore.folders" :current-id="email.folderId"
+                   :moving="moving" @move="handleMove" />
+      <el-button v-if="emailStore.contentData.delType === 'trash'" v-perm="'email:delete'" link
+                 :aria-label="t('restore')" @click="handleRestore">
+        <Icon icon="carbon:reset-alt" width="20" height="20" />
+      </el-button>
     </div>
     <div></div>
     <el-scrollbar class="scrollbar">
@@ -86,7 +90,8 @@
 <script setup>
 import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
-import {useRouter} from 'vue-router'
+import {useRoute, useRouter} from 'vue-router'
+import FolderMenu from '@/components/email-scroll/folder-menu.vue'
 import {useMailActions} from '@/composables/useMailActions.js'
 import {emailDelete, emailRead, trashDelete} from "@/request/email.js";
 import {Icon} from "@iconify/vue";
@@ -109,6 +114,7 @@ const settingStore = useSettingStore();
 const accountStore = useAccountStore();
 const emailStore = useEmailStore();
 const router = useRouter()
+const route = useRoute()
 const sendNameRef = ref(null)
 const senderWrapped = ref(false)
 let senderResizeObserver = null
@@ -285,7 +291,17 @@ const handleBack = () => {
   router.back()
 }
 
-const {changeMail, restoreMail} = useMailActions()
+const {changeMail, restoreMail, moveMessages, moving} = useMailActions()
+const canMove = computed(() => email.value.emailId && emailStore.folders.length > 0
+    && ['inbox', 'sent', 'folder', 'starred'].includes(route.params.mailbox))
+
+async function handleMove(folderId) {
+  const id = email.value.emailId
+  const source = route.fullPath
+  if (await moveMessages(folderId, [id]) && route.fullPath === source && email.value.emailId === id) {
+    router.back()
+  }
+}
 
 // 恢复成功后返回回收站列表，列表通过 mailChange 移除已恢复的邮件。
 async function handleRestore() {
@@ -300,7 +316,7 @@ async function handleDelete() {
   if (type === 'physics') {
     success = await changeMail('physics', ids, allEmailDelete, 'delEmailConfirm')
   } else if (type === 'trash') {
-    success = await changeMail('trashDelete', ids, trashDelete, 'delEmailConfirm')
+    success = await changeMail('trashDelete', ids, trashDelete, 'trashDeleteConfirm')
   } else {
     success = await changeMail('move', ids, emailDelete)
   }

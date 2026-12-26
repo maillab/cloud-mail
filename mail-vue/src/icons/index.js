@@ -1,5 +1,18 @@
 import {addCollection} from "@iconify/vue";
 addCollection({
+    "prefix": "carbon",
+    "width": 32,
+    "height": 32,
+    "icons": {
+        "reset-alt": {
+            "body": "<path fill=\"currentColor\" d=\"M27 8H6.83l3.58-3.59L9 3L3 9l6 6l1.41-1.41L6.83 10H27v16H7v-7H5v7a2 2 0 0 0 2 2h20a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2\"/>"
+        },
+        "folder-move-to": {
+            "body": "<path fill=\"currentColor\" d=\"m18 13l-1.41 1.41L19.17 17H10v2h9.17l-2.58 2.59L18 23l5-5z\"/><path fill=\"currentColor\" d=\"m11.172 6l3.414 3.414l.586.586H28v16H4V6zm0-2H4a2 2 0 0 0-2 2v20a2 2 0 0 0 2 2h24a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2H16l-3.414-3.414A2 2 0 0 0 11.172 4\"/>"
+        }
+    }
+})
+addCollection({
     "prefix": "hugeicons",
     "lastModified": 1757879391,
     "aliases": {},
@@ -193,6 +206,9 @@ addCollection({
     "width": 24,
     "height": 24,
     "icons": {
+        "chevron-right-small": {
+            "body": "<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m9 6l6 6l-6 6\"/>"
+        },
         "triangle-right-fill": {
             "body": "<path fill=\"currentColor\" d=\"M8 6a1 1 0 0 1 1.6-.8l8 6a1 1 0 0 1 0 1.6l-8 6A1 1 0 0 1 8 18z\"/>"
         },
@@ -269,6 +285,9 @@ addCollection({
     "lastModified": 1754898645,
     "aliases": {},
     "icons": {
+        "chevron-right": {
+            "body": "<path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8L4.646 2.354a.5.5 0 0 1 0-.708\"/>"
+        },
         "send-arrow-up-fill": {
             "body": "<g fill=\"currentColor\" fill-rule=\"evenodd\"><path d=\"M15.854.146a.5.5 0 0 1 .11.54L13.026 8.03A4.5 4.5 0 0 0 8 12.5c0 .5 0 1.5-.773.36l-1.59-2.498L.644 7.184l-.002-.001l-.41-.261a.5.5 0 0 1 .083-.886l.452-.18l.001-.001L15.314.035a.5.5 0 0 1 .54.111M6.637 10.07l7.494-7.494l.471-1.178l-1.178.471L5.93 9.363l.338.215a.5.5 0 0 1 .154.154z\"/><path d=\"M12.5 16a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7m.354-5.354a.5.5 0 0 0-.722.016l-1.149 1.25a.5.5 0 1 0 .737.676l.28-.305V14a.5.5 0 0 0 1 0v-1.793l.396.397a.5.5 0 0 0 .708-.708z\"/></g>"
         },

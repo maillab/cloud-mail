@@ -57,19 +57,19 @@
           </button>
           <button class="folder-action" type="button" :aria-label="$t('newFolder')" :title="$t('newFolder')"
                   :disabled="busy" @click="openEditor()">
-            <Icon icon="ion:add-outline" width="22" height="22" />
+            <Icon icon="ion:add-outline" width="21" height="21" />
           </button>
         </div>
         <div id="folder-menu" v-show="foldersOpen">
           <div v-for="(item, index) in emailStore.folders" :key="item.folderId" class="folder-row">
             <el-menu-item :index="'folder-' + item.folderId" :class="{'choose-item': currentId === item.folderId}"
-                          @click="router.push({name: 'folder', params: {folderId: item.folderId}})">
-              <Icon icon="ion:folder-outline" width="20" height="20" />
-              <span class="menu-name folder-name" :title="item.name">{{ item.name }}</span>
+                          @click="router.push(folderRoute(item.name))">
+              <Icon icon="ion:folder-outline" width="19" height="19" />
+              <span class="menu-name folder-name">{{ item.name }}</span>
             </el-menu-item>
             <el-dropdown trigger="click" placement="bottom-end" @command="folderCommand(item, $event)">
               <button type="button" class="folder-action" :disabled="busy" :aria-label="$t('folderActions', {name: item.name})">
-                <Icon icon="ion:ellipsis-horizontal" width="19" height="19" />
+                <Icon icon="ion:ellipsis-horizontal" width="18" height="18" />
               </button>
               <template #dropdown>
                 <el-dropdown-menu>
@@ -138,7 +138,8 @@ import router from "@/router/index.js";
 import {computed, onMounted, ref, watch} from "vue";
 import {useI18n} from 'vue-i18n'
 import {useEmailStore} from '@/store/email.js'
-import {folderList, folderAdd, folderUpdate, folderSort, folderDelete} from '@/request/folder.js'
+import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder.js'
+import {folderAdd, folderUpdate, folderSort, folderDelete} from '@/request/folder.js'
 import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
 import {useSettingStore} from "@/store/setting.js";
@@ -147,38 +148,40 @@ import {useUiStore} from "@/store/ui.js";
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
 const route = useRoute();
-const moreOpen = ref(false)
+const moreOpen = computed({
+  get: () => uiStore.moreOpen ?? ['trash', 'setting'].includes(route.name),
+  set: value => { uiStore.moreOpen = value }
+})
 const {t} = useI18n()
 const emailStore = useEmailStore()
-const foldersOpen = ref(false)
+const foldersOpen = computed({
+  get: () => uiStore.foldersOpen ?? (route.name === 'folder'),
+  set: value => { uiStore.foldersOpen = value }
+})
 const busy = ref(false)
 const editorOpen = ref(false)
 const editingId = ref(null)
 const folderName = ref('')
 const nameInput = ref(null)
-const currentId = computed(() => Number(route.params.folderId))
+const currentFolder = useCurrentFolder()
+const currentId = computed(() => currentFolder.value?.folderId)
 
-watch(currentId, id => {
-  if (id) foldersOpen.value = true
+watch([() => emailStore.foldersLoaded, () => route.params.folderName], ([loaded, name]) => {
+  if (loaded && name && !currentFolder.value) router.replace({name: 'email'})
 }, {immediate: true})
 
 onMounted(async () => {
-  emailStore.folders = []
+  // 初始化时读取失败，进入侧边栏后重试一次。
+  if (emailStore.foldersLoaded) return
   busy.value = true
   try {
-    await loadFolders()
+    await emailStore.loadFolders()
+  } catch (error) {
+    console.error(error)
   } finally {
     busy.value = false
   }
 })
-
-async function loadFolders() {
-  const folders = await folderList()
-  emailStore.folders = folders
-  if (currentId.value && !folders.some(folder => folder.folderId === currentId.value)) {
-    await router.replace({name: 'email'})
-  }
-}
 
 function openEditor(item) {
   editingId.value = item?.folderId
@@ -196,11 +199,16 @@ async function saveFolder() {
   }
   busy.value = true
   try {
-    if (editingId.value) await folderUpdate(editingId.value, name)
-    else await folderAdd(name)
+    if (editingId.value) {
+      await folderUpdate(editingId.value, name)
+      if (currentId.value === editingId.value) {
+        currentFolder.value.name = name
+        await router.replace({...folderRoute(name), query: route.query, hash: route.hash})
+      }
+    } else await folderAdd(name)
     editorOpen.value = false
     foldersOpen.value = true
-    await loadFolders()
+    await emailStore.loadFolders()
   } finally {
     busy.value = false
   }
@@ -225,16 +233,11 @@ async function folderCommand(item, command) {
     } else {
       await folderSort(item.folderId, command)
     }
-    await loadFolders()
+    await emailStore.loadFolders()
   } finally {
     busy.value = false
   }
 }
-
-// 直接访问或后退到子页面时，展开菜单以显示当前选中项。
-watch(() => route.name, name => {
-  if (name === 'trash' || name === 'setting') moreOpen.value = true
-}, {immediate: true})
 
 const logoUrl = `${import.meta.env.BASE_URL}mail.png`
 const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore.settings.title || ''))
@@ -341,6 +344,10 @@ function openCompose() {
   padding: 10px !important;
 }
 
+#folder-menu .el-menu-item {
+  padding-left: 11px !important;
+}
+
 #more-menu {
   display: grid;
   row-gap: 3px;
@@ -391,7 +398,7 @@ function openCompose() {
 }
 
 .folder-name {
-  margin-left: 16px;
+  margin-left: 17px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -12,20 +12,18 @@
 
         <Icon class="icon reload" icon="ion:reload" width="18" height="18" @click="refresh"/>
         <slot name="first"></slot>
-        <folder-menu v-if="checkedEmailCount && canMove" :folders="emailStore.folders"
-                     :current-id="Number($route.params.folderId || 0)" @move="moveMessages($event, getSelectedMailsIds())">
-          <el-button link :loading="moving" :aria-label="t('moveToFolder')" :title="t('moveToFolder')">
-            <Icon icon="ion:folder-outline" width="20" height="20" />
-          </el-button>
-        </folder-menu>
-        <el-button v-if="type === 'trash' && checkedEmailCount" v-perm="'email:delete'" link type="primary"
-                   @click="restoreMail(getSelectedMailsIds())">{{ t('restore') }}</el-button>
         <Icon v-perm="'email:delete'" class="icon delete" icon="uiw:delete" width="16" height="16"
               v-if="getSelectedMailsIds().length > 0"
               @click="handleDelete"/>
         <Icon v-perm="'email:delete'" class="icon delete" icon="fluent:mail-read-20-regular" width="21" height="21"
               v-if="getSelectedMailsIds().length > 0 && showUnread"
               @click="handleRead"/>
+        <folder-menu v-if="checkedEmailCount && canMove" :folders="emailStore.folders" :moving="moving"
+                     :current-id="selectedFolderId" @move="moveMessages($event, getSelectedMailsIds())" />
+        <el-button v-if="type === 'trash' && checkedEmailCount" v-perm="'email:delete'" link
+                   :aria-label="t('restore')" @click="restoreMail(getSelectedMailsIds())">
+          <Icon icon="carbon:reset-alt" width="20" height="20" />
+        </el-button>
       </div>
 
       <div class="header-right">
@@ -163,24 +161,8 @@
         placement="bottom-start"
     >
       <template #dropdown>
-        <el-dropdown-menu>
-          <el-dropdown-item v-if="rightClickEmail.code" @click="copyCode(rightClickEmail.code)" >
-            <template #default>
-              <div class="right-dropdown-item">
-                <Icon icon="fluent-color:clipboard-24" width="20" height="20" />
-                <span>{{t('copyCode')}}</span>
-              </div>
-            </template>
-          </el-dropdown-item>
-          <el-dropdown-item v-if="showUnread" @click="emailRead(rightClickEmail.emailId)" >
-            <template #default>
-              <div class="right-dropdown-item">
-                <Icon icon="fluent:mail-read-20-regular" width="20" height="20" />
-                <span>{{t('markAsRead')}}</span>
-              </div>
-            </template>
-          </el-dropdown-item>
-          <el-dropdown-item v-if="['email','star'].includes(props.type)" @click="openReply(rightClickEmail)">
+        <el-dropdown-menu class="email-context-menu">
+          <el-dropdown-item v-if="canReply" @click="openReply(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="fluent-mdl2:reply" width="19" height="19"  />
@@ -188,7 +170,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email','send', 'star'].includes(props.type)" @click="openForward(rightClickEmail)">
+          <el-dropdown-item v-if="canForward" @click="openForward(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="iconoir:arrow-up-right" width="19" height="19"  />
@@ -196,22 +178,6 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="showStar" @click="starChange(rightClickEmail)">
-            <template #default>
-              <div class="right-dropdown-item">
-                <Icon icon="solar:star-line-duotone" width="19" height="19"/>
-                <span>{{t('star')}}</span>
-              </div>
-            </template>
-          </el-dropdown-item>
-          <folder-menu v-if="canMove && dropdownShow" :key="rightClickEmail.emailId" class="move-submenu" :folders="emailStore.folders"
-                       :current-id="rightClickEmail.folderId" @move="moveFromMenu">
-            <button type="button" class="el-dropdown-menu__item right-dropdown-item move-trigger" :disabled="moving">
-              <Icon icon="ion:folder-outline" width="20" height="20" />
-              <span>{{ t('moveToFolder') }}</span>
-              <Icon class="move-arrow" icon="akar-icons:triangle-right-fill" width="14" height="14" />
-            </button>
-          </folder-menu>
           <el-dropdown-item v-if="props.type === 'all-email'" @click="handleSearch('user', rightClickEmail.userEmail)">
             <template #default>
               <div class="right-dropdown-item">
@@ -237,13 +203,49 @@
             </template>
           </el-dropdown-item>
           <el-dropdown-item v-if="type === 'trash'" v-perm="'email:delete'" @click="restoreMail([rightClickEmail.emailId])">
-            <div class="right-dropdown-item">{{ t('restore') }}</div>
+            <div class="right-dropdown-item">
+              <Icon icon="carbon:reset-alt" width="20" height="20" />
+              <span>{{ t('restore') }}</span>
+            </div>
           </el-dropdown-item>
-          <el-dropdown-item @click="deleteMessages([rightClickEmail.emailId], 'delOneEmailConfirm')">
+          <el-dropdown-item :divided="canForward || type === 'trash' || type === 'all-email'" @click="deleteMessages([rightClickEmail.emailId], 'delOneEmailConfirm')">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="uiw:delete" width="16" height="20" style="margin-left: 1px;margin-right: 3px" />
-                <span>{{t('delete')}}</span>
+                <span>{{ t(type === 'trash' ? 'deletePermanently' : 'delete') }}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
+          <li v-if="showUnread || canMove || showStar" role="separator" class="el-dropdown-menu__item--divided"></li>
+          <el-dropdown-item v-if="showUnread" @click="emailRead(rightClickEmail.emailId)" >
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="fluent:mail-read-20-regular" width="20" height="20" />
+                <span>{{t('markAsRead')}}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
+          <folder-menu v-if="canMove && dropdownShow" :key="rightClickEmail.emailId" class="move-submenu" :folders="emailStore.folders"
+                       placement="right-start" :current-id="rightClickEmail.folderId" @move="moveFromMenu">
+            <button type="button" class="el-dropdown-menu__item right-dropdown-item move-trigger" :disabled="moving">
+              <Icon icon="carbon:folder-move-to" width="19" height="19" />
+              <span>{{ t('moveToFolder') }}</span>
+              <Icon class="move-arrow" icon="bi:chevron-right" width="14" height="14" />
+            </button>
+          </folder-menu>
+          <el-dropdown-item v-if="showStar" @click="starChange(rightClickEmail)">
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="solar:star-line-duotone" width="19" height="19"/>
+                <span>{{t('star')}}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
+          <el-dropdown-item v-if="rightClickEmail.code" @click="copyCode(rightClickEmail.code)" >
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="fluent-color:clipboard-24" width="20" height="20" />
+                <span>{{t('copyCode')}}</span>
               </div>
             </template>
           </el-dropdown-item>
@@ -258,7 +260,6 @@ import {Icon} from "@iconify/vue";
 import {useMailActions} from '@/composables/useMailActions.js'
 import skeletonBlock from "@/components/email-scroll/skeleton/index.vue"
 import {computed, onActivated, reactive, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
-import {emailMove} from '@/request/email.js'
 import FolderMenu from './folder-menu.vue'
 import {useEmailStore} from "@/store/email.js";
 import {useUiStore} from "@/store/ui.js";
@@ -271,6 +272,7 @@ import { UseVirtualList } from '@vueuse/components'
 import { useEventListener, useScroll } from '@vueuse/core'
 
 const props = defineProps({
+  folderId: {type: Number, default: 0},
   getEmailList: Function,
   emailDelete: Function,
   emailRead: Function,
@@ -330,13 +332,20 @@ const {t} = useI18n()
 const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const emailStore = useEmailStore();
-const moving = ref(false)
-const canMove = computed(() => emailStore.folders.length > 0 && ['email', 'send', 'folder'].includes(props.type))
-const {changeMail, restoreMail} = useMailActions()
+const canReply = computed(() => ['email', 'folder', 'star'].includes(props.type))
+const canForward = computed(() => canReply.value || props.type === 'send')
+const canMove = computed(() => emailStore.folders.length > 0 && ['email', 'send', 'folder', 'star'].includes(props.type))
+const {changeMail, restoreMail, moveMessages, moving} = useMailActions()
 const loading = ref(false);
 const followLoading = ref(false);
 const noLoading = ref(false);
 const emailList = reactive([])
+const selectedFolderId = computed(() => {
+  if (props.type !== 'star') return props.folderId
+  const selected = emailList.filter(item => item.checked)
+  const id = selected[0]?.folderId
+  return id && selected.every(item => item.folderId === id) ? id : 0
+})
 const expandList = reactive([])
 const total = ref(0);
 const checkAll = ref(false);
@@ -495,6 +504,22 @@ watch(
 watch(() => emailStore.mailChange, change => {
   if (!change || props.type === 'draft') return
   const {action, ids} = change
+  if (action === 'moveToFolder') {
+    // 文件夹归属已同步到缓存，移动不改变星标列表的成员和顺序。
+    if (props.type === 'star') {
+      for (const item of emailList) {
+        if (item.checked && ids.includes(item.emailId)) item.checked = false
+      }
+      return
+    }
+    if (!['email', 'send', 'folder'].includes(props.type)) return
+    if (props.type === 'folder' ? props.folderId === change.folderId : !change.folderId) {
+      refreshList()
+    } else if (emailList.some(item => ids.includes(item.emailId))) {
+      deleteEmail(ids)
+    }
+    return
+  }
   if (props.type === 'all-email') {
     // 回收站删除可能是逻辑删除或物理删除，重新查询以获取正确的标记和总数。
     if (action === 'trashDelete') refreshList()
@@ -639,27 +664,10 @@ function moveFromMenu(folderId) {
   return moveMessages(folderId, [emailId])
 }
 
-async function moveMessages(folderId, ids) {
-  if (moving.value || !ids.length) return
-  moving.value = true
-  try {
-    const moved = await emailMove(ids, folderId)
-    for (const id of moved) emailStore.updateCachedEmail(id, {folderId})
-    deleteEmail(moved)
-    if (!folderId) {
-      emailStore.emailScroll?.refreshList()
-      emailStore.sendScroll?.refreshList()
-    }
-    ElMessage.success(t('movedMail'))
-  } finally {
-    moving.value = false
-  }
-}
-
 // 右键和批量删除共用此入口。普通邮件直接移入回收站，回收站和全部邮件需要确认。
 function deleteMessages(ids, confirmKey) {
   if (props.type === 'all-email') return changeMail('physics', ids, props.emailDelete, confirmKey)
-  if (props.type === 'trash') return changeMail('trashDelete', ids, props.emailDelete, confirmKey)
+  if (props.type === 'trash') return changeMail('trashDelete', ids, props.emailDelete, 'trashDeleteConfirm')
   return changeMail('move', ids, props.emailDelete)
 }
 
@@ -1417,6 +1425,10 @@ function renderHighlight(value) {
 
 
 
+.email-context-menu {
+  min-width: 165px;
+}
+
 .right-dropdown-item {
   display: flex;
   gap: 10px;
@@ -1442,19 +1454,6 @@ function renderHighlight(value) {
   margin-left: auto;
 }
 
-:deep(.el-dropdown-menu__item:last-child:not(.move-trigger)) {
-  padding-bottom: 10px;
-}
-
-:deep(.el-dropdown-menu__item:first-child:not(.move-trigger)) {
-  padding-top: 10px;
-}
-
-:deep(.el-dropdown-menu__item) {
-  padding-right: 14px;
-  padding-left: 14px;
-}
-
 .unread {
   height: 6px;
   width: 6px;
@@ -1464,12 +1463,6 @@ function renderHighlight(value) {
   border-radius: 50%;
   display: inline-block;
   justify-content: center;
-}
-
-ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
 }
 
 </style>

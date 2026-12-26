@@ -3,6 +3,9 @@ import { defineStore } from 'pinia'
 export const useUiStore = defineStore('ui', {
     state: () => ({
         asideShow: window.innerWidth > 1024,
+        // null 表示用户尚未选择，按当前页面决定是否展开。
+        moreOpen: null,
+        foldersOpen: null,
         accountShow: false,
         backgroundLoading: true,
         changeNotice: 0,
@@ -27,6 +30,6 @@ export const useUiStore = defineStore('ui', {
         }
     },
     persist: {
-        pick: ['accountShow','dark'],
+        pick: ['accountShow', 'dark', 'moreOpen', 'foldersOpen'],
     },
 })

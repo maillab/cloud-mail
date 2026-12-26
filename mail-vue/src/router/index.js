@@ -22,7 +22,7 @@ const routes = [
                 }
             },
             {
-                path: '/folders/:folderId([1-9][0-9]*)',
+                path: '/folders/:folderName',
                 name: 'folder',
                 component: () => import('@/views/folder/index.vue'),
                 meta: { title: 'folders', name: 'folder', menu: true }
