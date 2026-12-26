@@ -1,5 +1,6 @@
 <template>
   <emailScroll type="folder" ref="scroll" :folder-id="folderId"
+               :search-params="search.searchParams"
                :get-email-list="getEmailList"
                :email-delete="emailDelete"
                :star-add="starAdd"
@@ -14,7 +15,7 @@
 </template>
 
 <script setup>
-import {onBeforeUnmount, onMounted, ref} from 'vue'
+import {onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import emailScroll from '@/components/email-scroll/index.vue'
 import {emailList, emailDelete, emailRead} from '@/request/email.js'
@@ -25,6 +26,8 @@ const props = defineProps({folderId: {type: Number, required: true}})
 const router = useRouter()
 const emailStore = useEmailStore()
 const scroll = ref(null)
+const search = emailStore.mailboxSearch('folder:' + props.folderId)
+watch(() => search.searchParams, () => scroll.value.refreshList())
 onMounted(() => {
   emailStore.folderScrolls[props.folderId] = scroll.value
 })
@@ -34,7 +37,8 @@ onBeforeUnmount(() => {
 
 function getEmailList(emailId, size) {
   const params = {folderId: props.folderId, emailId, size}
-  return emailStore.fetchList(full => emailList({...params, full}))
+  const filters = search.searchParams
+  return emailStore.fetchList(full => emailList({...params, full}, filters))
 }
 
 function jumpContent(email) {

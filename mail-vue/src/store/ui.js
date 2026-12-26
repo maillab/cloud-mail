@@ -6,6 +6,7 @@ export const useUiStore = defineStore('ui', {
         // null 表示用户尚未选择，按当前页面决定是否展开。
         moreOpen: null,
         foldersOpen: null,
+        folderEditor: { open: false, id: null, name: '', emailIds: [] },
         accountShow: false,
         backgroundLoading: true,
         changeNotice: 0,
@@ -21,6 +22,9 @@ export const useUiStore = defineStore('ui', {
         }
     }),
     actions: {
+        openFolderEditor(folder, emailIds = []) {
+            this.folderEditor = { open: true, id: folder?.folderId ?? null, name: folder?.name ?? '', emailIds }
+        },
         showNotice() {
             this.changeNotice ++
         },

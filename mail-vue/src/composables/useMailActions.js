@@ -46,11 +46,11 @@ export function useMailActions() {
         return changeMail('restore', ids, emailRestore)
     }
 
-    async function moveMessages(folderId, ids) {
+    async function moveMessages(folderId, ids, folderName) {
         if (pending.value || !ids.length) return false
         pending.value = 'moveToFolder'
         try {
-            const name = store.folders.find(folder => folder.folderId === folderId)?.name
+            const name = folderName ?? store.folders.find(folder => folder.folderId === folderId)?.name
             const moved = await emailMove(ids, folderId)
             if (!moved.length) return false
             for (const id of moved) store.updateCachedEmail(id, {folderId})

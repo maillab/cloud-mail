@@ -56,7 +56,7 @@
             <span class="menu-name">{{ $t('folders') }}</span>
           </button>
           <button class="folder-action" type="button" :aria-label="$t('newFolder')" :title="$t('newFolder')"
-                  :disabled="busy" @click="openEditor()">
+                  :disabled="busy" @click="uiStore.openFolderEditor()">
             <Icon icon="ion:add-outline" width="21" height="21" />
           </button>
         </div>
@@ -120,14 +120,14 @@
       </el-menu>
     </div>
   </el-scrollbar>
-  <el-dialog v-model="editorOpen" append-to-body :title="$t(editingId ? 'editFolder' : 'newFolder')"
-             width="min(380px, 90vw)" :close-on-click-modal="false" :close-on-press-escape="!busy"
+  <el-dialog v-model="editor.open" append-to-body :title="$t(editor.id ? 'editFolder' : 'newFolder')"
+             width="min(380px, 90vw)" :close-on-click-modal="!busy" :close-on-press-escape="!busy"
              :show-close="!busy" @opened="nameInput?.focus()">
-    <el-input ref="nameInput" v-model="folderName" :placeholder="$t('folderName')" :aria-label="$t('folderName')"
-              :disabled="busy" @keyup.enter="saveFolder" />
+    <el-input ref="nameInput" v-model="editor.name" :placeholder="$t('folderName')" :aria-label="$t('folderName')"
+              :readonly="busy" @keyup.enter="saveFolder" />
     <template #footer>
       <el-button type="primary" style="width: 100%" :loading="busy" @click="saveFolder">
-        {{ $t(editingId ? 'save' : 'add') }}
+        {{ $t(editor.id ? 'save' : 'add') }}
       </el-button>
     </template>
   </el-dialog>
@@ -139,6 +139,7 @@ import {computed, onMounted, ref, watch} from "vue";
 import {useI18n} from 'vue-i18n'
 import {useEmailStore} from '@/store/email.js'
 import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder.js'
+import {useMailActions} from '@/composables/useMailActions.js'
 import {folderAdd, folderUpdate, folderSort, folderDelete} from '@/request/folder.js'
 import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
@@ -159,9 +160,8 @@ const foldersOpen = computed({
   set: value => { uiStore.foldersOpen = value }
 })
 const busy = ref(false)
-const editorOpen = ref(false)
-const editingId = ref(null)
-const folderName = ref('')
+const editor = computed(() => uiStore.folderEditor)
+const {moveMessages} = useMailActions()
 const nameInput = ref(null)
 const currentFolder = useCurrentFolder()
 const currentId = computed(() => currentFolder.value?.folderId)
@@ -183,15 +183,10 @@ onMounted(async () => {
   }
 })
 
-function openEditor(item) {
-  editingId.value = item?.folderId
-  folderName.value = item?.name || ''
-  editorOpen.value = true
-}
-
 async function saveFolder() {
   if (busy.value) return
-  const name = folderName.value.trim()
+  const {id, emailIds} = editor.value
+  const name = editor.value.name.trim()
   if (!name) {
     ElMessage.error(t('folderNameRequired'))
     nameInput.value?.focus()
@@ -199,16 +194,23 @@ async function saveFolder() {
   }
   busy.value = true
   try {
-    if (editingId.value) {
-      await folderUpdate(editingId.value, name)
-      if (currentId.value === editingId.value) {
+    let createdId
+    if (id) {
+      await folderUpdate(id, name)
+      if (currentId.value === id) {
         currentFolder.value.name = name
         await router.replace({...folderRoute(name), query: route.query, hash: route.hash})
       }
-    } else await folderAdd(name)
-    editorOpen.value = false
+    } else {
+      createdId = await folderAdd(name)
+    }
+    editor.value.open = false
     foldersOpen.value = true
-    await emailStore.loadFolders()
+    try {
+      if (createdId && emailIds.length) await moveMessages(createdId, emailIds, name)
+    } finally {
+      await emailStore.loadFolders()
+    }
   } finally {
     busy.value = false
   }
@@ -216,7 +218,7 @@ async function saveFolder() {
 
 async function folderCommand(item, command) {
   if (busy.value) return
-  if (command === 'edit') return openEditor(item)
+  if (command === 'edit') return uiStore.openFolderEditor(item)
   if (command === 'delete') {
     const confirmed = await ElMessageBox.confirm(t('deleteFolderConfirm', {name: item.name}), {
       confirmButtonText: t('delete'), cancelButtonText: t('cancel'), type: 'warning'
@@ -357,6 +359,11 @@ function openCompose() {
   }
 }
 
+.more-toggle,
+.folder-heading > .folder-action {
+  --menu-label-color: #a7a4b5;
+}
+
 .more-toggle {
   width: calc(100% - 24px);
   border: 0;
@@ -366,7 +373,7 @@ function openCompose() {
   padding-left: 13px !important;
 
   .menu-name {
-    color: #a7a4b5;
+    color: var(--menu-label-color);
     transition: inherit;
   }
 
@@ -389,8 +396,9 @@ function openCompose() {
   }
 }
 
-.folder-heading {
-  margin-top: 0px;
+.folder-heading > .folder-action {
+  color: var(--menu-label-color);
+  transition: color var(--el-transition-duration);
 }
 
 .folder-row .el-menu-item > .iconify {
@@ -425,8 +433,20 @@ function openCompose() {
   }
 }
 
+@media (max-width: 1024px) {
+  .folder-heading .more-toggle[aria-expanded="false"] + .folder-action {
+    display: none;
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .folder-row:not(:hover):not(:focus-within) .folder-action:not([aria-expanded="true"]) {
+  .folder-row:not(.folder-heading):not(:hover):not(:focus-within) .folder-action:not([aria-expanded="true"]) {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 1025px) and (hover: hover) and (pointer: fine) {
+  .folder-heading:not(:hover):not(:focus-within) > .folder-action {
     opacity: 0;
   }
 }
@@ -445,7 +465,8 @@ function openCompose() {
   .more-toggle:hover,
   .more-toggle:hover .menu-name,
   .folder-heading:hover .more-toggle,
-  .folder-heading:hover .menu-name {
+  .folder-heading:hover .menu-name,
+  .folder-heading:hover > .folder-action {
     color: var(--el-menu-text-color);
   }
 }
