@@ -190,11 +190,6 @@ const accountService = {
 		await orm(c).insert(account).values(list).run();
 	},
 
-	async physicsDeleteByUserIds(c, userIds) {
-		await emailService.physicsDeleteUserIds(c, userIds);
-		await orm(c).delete(account).where(inArray(account.userId,userIds)).run();
-	},
-
 	async selectUserAccountCountList(c, userIds, del = isDel.NORMAL) {
 		const result = await orm(c)
 			.select({

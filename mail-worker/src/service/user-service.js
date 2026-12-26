@@ -91,9 +91,43 @@ const userService = {
 			.get();
 	},
 
-	async insert(c, params) {
-		const { userId } = await orm(c).insert(user).values({ ...params }).returning().get();
-		return userId;
+	// 用户、可选的 OAuth 绑定和主邮箱在同一个 D1 批次中提交。
+	async createUserAccount(c, params, binding = null) {
+		const db = orm(c);
+		const ip = reqUtils.getIp(c);
+		const userId = sql`last_insert_rowid()`;
+		const statements = [
+			db.insert(user).values({
+				...params, ...reqUtils.getUserAgent(c),
+				createIp: ip, activeIp: ip, activeTime: sql`CURRENT_TIMESTAMP`
+			}).returning({ userId: user.userId })
+		];
+
+		// UPDATE 保留刚插入的用户 ID，并防止并发请求覆盖已有绑定。
+		if (binding) {
+			statements.push(db.update(oauth).set({ userId }).where(and(
+				eq(oauth.oauthId, binding.oauthId),
+				eq(oauth.oauthUserId, binding.oauthUserId),
+				eq(oauth.userId, 0)
+			)));
+		}
+
+		// OAuth 更新零行时，利用 account.user_id 的非空约束让 D1 回滚整个批次。
+		statements.push(db.insert(account).values({
+			email: params.email,
+			name: emailUtils.getName(params.email),
+			userId: binding ? sql`CASE WHEN changes() = 1 THEN ${userId} END` : userId
+		}));
+
+		try {
+			const [[created]] = await db.batch(statements);
+			return created.userId;
+		} catch (error) {
+			if (binding && error.message?.includes('NOT NULL constraint failed: account.user_id')) {
+				throw new BizError(t('authExpired'));
+			}
+			throw error;
+		}
 	},
 
 	selectByEmailIncludeDel(c, email) {
@@ -127,10 +161,16 @@ const userService = {
 		let { userIds } = params;
 		userIds = userIds.split(',').map(Number);
 		await starService.removeByUserIds(c, userIds);
-		await accountService.physicsDeleteByUserIds(c, userIds);
-		await orm(c).delete(folder).where(inArray(folder.userId, userIds)).run();
+		await emailService.physicsDeleteUserIds(c, userIds);
+		const db = orm(c);
+		await db.delete(folder).where(inArray(folder.userId, userIds)).run();
 		await oauthService.deleteByUserIds(c, userIds);
-		await orm(c).delete(user).where(inArray(user.userId, userIds)).run();
+
+		// 最后一起删除邮箱账号和用户，避免用户删除失败时邮箱地址已被释放。
+		await db.batch([
+			db.delete(account).where(inArray(account.userId, userIds)),
+			db.delete(user).where(inArray(user.userId, userIds))
+		]);
 	},
 
 	async list(c, params) {
@@ -255,10 +295,7 @@ const userService = {
 		return { list, total };
 	},
 
-	async updateUserInfo(c, userId, recordCreateIp = false) {
-
-
-
+	async updateUserInfo(c, userId) {
 		const activeIp = reqUtils.getIp(c);
 
 		const {os, browser, device} = reqUtils.getUserAgent(c);
@@ -270,10 +307,6 @@ const userService = {
 			activeIp,
 			activeTime: dayjs().format('YYYY-MM-DD HH:mm:ss')
 		};
-
-		if (recordCreateIp) {
-			params.createIp = activeIp;
-		}
 
 		await orm(c)
 			.update(user)
@@ -421,11 +454,7 @@ const userService = {
 
 		const { salt, hash } = await saltHashUtils.hashPassword(password);
 
-		const userId = await userService.insert(c, { email, password: hash, salt, type });
-
-		await userService.updateUserInfo(c, userId, true);
-
-		await accountService.insert(c, { userId: userId, email, type, name: emailUtils.getName(email) });
+		await userService.createUserAccount(c, { email, password: hash, salt, type });
 	},
 
 	async resetDaySendCount(c) {
