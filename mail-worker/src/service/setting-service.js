@@ -123,6 +123,10 @@ const settingService = {
 	},
 
 	async set(c, params) {
+		const days = params.trashCleanDays;
+		if (days !== undefined && (!Number.isSafeInteger(days) || days < 0 || days > 3650)) {
+			throw new BizError(t('invalidTrashCleanDays'));
+		}
 		const settingData = await this.query(c);
 		let resendTokens = { ...settingData.resendTokens, ...params.resendTokens };
 		Object.keys(resendTokens).forEach(domain => {

@@ -2,6 +2,7 @@ const zh = {
 	folderNameRequired: '请输入文件夹名称',
 	folderDuplicate: '已存在同名文件夹',
 	folderMissing: '文件夹不存在',
+	invalidTrashCleanDays: '回收站保留天数必须是 0 到 3650 之间的整数',
 	folderInvalid: '无法完成操作，请刷新邮件和文件夹列表后重试',
 	IncorrectPwd: '密码输入错误',
 	addAccountDisabled: '添加邮箱功能已关闭',

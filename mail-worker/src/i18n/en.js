@@ -2,6 +2,7 @@ const en = {
 	folderNameRequired: 'Enter a folder name',
 	folderDuplicate: 'A folder with this name already exists',
 	folderMissing: 'Folder not found',
+	invalidTrashCleanDays: 'Trash retention must be a whole number from 0 to 3650 days.',
 	folderInvalid: 'Refresh the messages and folders and try again',
 	IncorrectPwd: 'Incorrect password',
 	addAccountDisabled: 'Add Email Address feature is disabled',

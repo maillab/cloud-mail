@@ -204,6 +204,8 @@ const zh = {
     resendToken: 'Resend Token',
     cloudflareEmailSending: 'Cloudflare 邮件发送',
     blackList: '邮件黑名单',
+    trashClean: '回收站清理',
+    trashCleanDesc: '清理用户回收站邮件，开启同步删除时会清除数据，设为 0 则关闭',
     autoClean: '全局自动清理',
     autoCleanDesc: '自动清理站内超过指定天数所有邮件，设为 0 则关闭',
     autoCleanDays: '保留天数',

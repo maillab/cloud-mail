@@ -17,7 +17,18 @@ const dbInit = {
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
+		await this.v3_8DB(c);
 		await userService.initAdmin(c);
+	},
+
+	async v3_8DB(c) {
+		try {
+			await c.env.db.prepare('ALTER TABLE setting ADD COLUMN trash_clean_days INTEGER NOT NULL DEFAULT 30').run();
+		} catch (e) {
+			if (!/duplicate column name: trash_clean_days/i.test(e.message)) throw e;
+		}
+		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_trash_expiry
+			ON email(is_del, trash_time) WHERE trash_time IS NOT NULL`).run();
 	},
 
 	// 3.7 记录邮件移入回收站的时间，历史邮件的 trash_time 默认为 NULL。

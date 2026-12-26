@@ -358,6 +358,10 @@ const emailService = {
 	async trashDelete(c, { emailIds }, userId) {
 		const { syncDelete } = await settingService.query(c);
 		const filter = userMailFilter(userId, emailIds, emailConst.TRASH);
+		await this.deleteFromTrash(c, filter, syncDelete);
+	},
+
+	async deleteFromTrash(c, filter, syncDelete) {
 		// 原子地移出回收站，只处理本次成功更新的邮件，避免误删并发恢复的邮件。
 		const deleted = await orm(c).update(email)
 			.set({ isDel: isDel.DELETE, trashTime: null })
@@ -366,6 +370,7 @@ const emailService = {
 		if (syncDelete === settingConst.syncDelete.OPEN && deleted.length) {
 			await this.physicsDelete(c, { emailIds: deleted.map(row => row.emailId).join(',') });
 		}
+		return deleted.length;
 	},
 
 	receive(c, params, cidAttList, r2domain) {
@@ -1420,8 +1425,24 @@ const emailService = {
 		).run();
 	},
 
+	async cleanTrash(c, days, syncDelete) {
+		if (!Number.isSafeInteger(days) || days <= 0) return;
+		const batchSize = 95;
+		const cutoff = dayjs().subtract(days, 'day').format('YYYY-MM-DD HH:mm:ss');
+		// 在同一条 UPDATE 内选取过期邮件，已恢复或重新移入的邮件不会被旧批次误删。
+		const expired = orm(c).select({ emailId: email.emailId }).from(email)
+			.where(and(eq(email.isDel, emailConst.TRASH), lt(email.trashTime, cutoff)))
+			.limit(batchSize);
+		const filter = inArray(email.emailId, expired);
+		while (true) {
+			const count = await this.deleteFromTrash(c, filter, syncDelete);
+			if (count < batchSize) break;
+		}
+	},
+
 	async autoClean(c) {
-		const { autoCleanDays, autoCleanExclude } = await settingService.query(c);
+		const { trashCleanDays, syncDelete, autoCleanDays, autoCleanExclude } = await settingService.query(c);
+		await this.cleanTrash(c, trashCleanDays, syncDelete);
 		const days = Number(autoCleanDays);
 
 		if (!days || days <= 0) {
