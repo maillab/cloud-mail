@@ -17,72 +17,40 @@ const dbInit = {
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
-		await this.v3_8DB(c);
-		await this.v3_9DB(c);
 		await userService.initAdmin(c);
 	},
 
-	async v3_9DB(c) {
-		try {
-			await c.env.db.prepare('ALTER TABLE role ADD COLUMN folder_count INTEGER NOT NULL DEFAULT 0').run();
-		} catch (e) {
-			if (!/duplicate column name: folder_count/i.test(e.message)) throw e;
-		}
-		// 只添加权限定义，不给默认角色或已有角色自动授权。
-		await c.env.db.prepare(`INSERT OR IGNORE INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES
-			(37, '文件夹', NULL, 0, 0, 1.1),
-			(38, '文件夹添加', 'folder:add', 37, 2, 0)`).run();
-	},
-
-	async v3_8DB(c) {
-		try {
-			await c.env.db.prepare('ALTER TABLE setting ADD COLUMN trash_clean_days INTEGER NOT NULL DEFAULT 30').run();
-		} catch (e) {
-			if (!/duplicate column name: trash_clean_days/i.test(e.message)) throw e;
-		}
-		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_trash_expiry
-			ON email(is_del, trash_time) WHERE trash_time IS NOT NULL`).run();
-	},
-
-	// 3.7 记录邮件移入回收站的时间，历史邮件的 trash_time 默认为 NULL。
+	// 3.7 记录邮件移入回收站的时间，并初始化文件夹、回收站清理和文件夹权限。
 	async v3_7DB(c) {
-		try {
-			await c.env.db.prepare('ALTER TABLE email ADD COLUMN trash_time TEXT').run();
-		} catch (e) {
-			// 升级重试时字段可能已存在，仍需继续创建索引。
-			if (!/duplicate column name: trash_time/i.test(e.message)) throw e;
-		}
-		// 0 表示原收件箱或已发送，旧邮件升级后沿用原有归属。
-		try {
-			await c.env.db.prepare('ALTER TABLE email ADD COLUMN folder_id INTEGER NOT NULL DEFAULT 0').run();
-		} catch (e) {
-			if (!/duplicate column name: folder_id/i.test(e.message)) throw e;
-		}
-		// IF NOT EXISTS 会保留旧的同名三列索引，升级时在同一事务内替换它。
-		const { results } = await c.env.db.prepare("PRAGMA index_info('idx_email_trash_created')").all();
-		const statements = [];
-		if (results.length && results.map(column => column.name).join(',') !== 'user_id,is_del,create_time,email_id,account_id') {
-			statements.push(c.env.db.prepare('DROP INDEX IF EXISTS idx_email_trash_created'));
-		}
-		statements.push(
-			c.env.db.prepare(`CREATE TABLE IF NOT EXISTS folder (
+		const db = c.env.db;
+		await db.batch([
+			db.prepare('ALTER TABLE email ADD COLUMN trash_time TEXT'),
+			db.prepare('ALTER TABLE email ADD COLUMN folder_id INTEGER NOT NULL DEFAULT 0'),
+			db.prepare('ALTER TABLE setting ADD COLUMN trash_clean_days INTEGER NOT NULL DEFAULT 30'),
+			db.prepare('ALTER TABLE role ADD COLUMN folder_count INTEGER NOT NULL DEFAULT 0'),
+			db.prepare(`CREATE TABLE IF NOT EXISTS folder (
 				folder_id INTEGER PRIMARY KEY AUTOINCREMENT,
 				user_id INTEGER NOT NULL,
 				name TEXT NOT NULL,
 				sort INTEGER NOT NULL DEFAULT 0,
 				create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 			)`),
-			c.env.db.prepare('CREATE INDEX IF NOT EXISTS idx_folder_user_sort ON folder(user_id, sort, folder_id)'),
-			c.env.db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_folder_user_name ON folder(user_id, name COLLATE NOCASE)'),
-			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_folder
+			db.prepare('CREATE INDEX IF NOT EXISTS idx_folder_user_sort ON folder(user_id, sort, folder_id)'),
+			db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_folder_user_name ON folder(user_id, name COLLATE NOCASE)'),
+			db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_folder
 				ON email(user_id, folder_id, is_del, email_id, account_id) WHERE folder_id > 0`),
+			db.prepare('DROP INDEX IF EXISTS idx_email_trash_created'),
 			// 前四列支持按用户和状态分页，account_id 用于统计时关联有效邮箱。
-			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_trash_created
+			db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_trash_created
 				ON email(user_id, is_del, create_time, email_id, account_id)
 				WHERE is_del = 2`),
-			c.env.db.prepare('DROP INDEX IF EXISTS idx_email_trash')
-		);
-		await c.env.db.batch(statements);
+			db.prepare('DROP INDEX IF EXISTS idx_email_trash'),
+			db.prepare('CREATE INDEX IF NOT EXISTS idx_email_trash_expiry ON email(is_del, trash_time) WHERE trash_time IS NOT NULL'),
+			// 只添加权限定义，不给默认角色或已有角色自动授权。
+			db.prepare(`INSERT OR IGNORE INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES
+				(37, '文件夹', NULL, 0, 0, 1.1),
+				(38, '文件夹添加', 'folder:add', 37, 2, 0)`)
+		]);
 	},
 
 	async v3_6DB(c) {
