@@ -292,7 +292,7 @@ const handleBack = () => {
 }
 
 const {changeMail, restoreMail, moveMessages, moving} = useMailActions()
-const canMove = computed(() => email.value.emailId && emailStore.folders.length > 0
+const canMove = computed(() => email.value.emailId
     && ['inbox', 'sent', 'folder', 'starred'].includes(route.params.mailbox))
 
 async function handleMove(folderId) {

@@ -701,6 +701,7 @@ const emailService = {
 			content: this.imgReplace(html, imageDataList, r2Domain),
 			status: useCloudflareEmail ? emailConst.status.DELIVERED : emailConst.status.SENT,
 			type: emailConst.type.SEND,
+			unread: emailConst.unread.READ,
 			resendEmailId: providerId,
 			recipient: JSON.stringify(receiveEmail.map(address => ({ address, name: '' }))),
 			cc: JSON.stringify(ccEmail.map(address => ({ address, name: '' }))),
@@ -986,6 +987,7 @@ const emailService = {
 
 			//把发件人邮件改成收件
 			const emailValues = {...sendEmailData}
+			emailValues.unread = emailConst.unread.UNREAD;
 			emailValues.bcc = '[]';
 			emailValues.status = emailConst.status.RECEIVE;
 			emailValues.type = emailConst.type.RECEIVE;
@@ -1548,7 +1550,9 @@ const emailService = {
 	async read(c, params, userId) {
 		const { emailIds } = params;
 		const unread = params.unread === emailConst.unread.UNREAD ? emailConst.unread.UNREAD : emailConst.unread.READ;
-		await orm(c).update(email).set({ unread }).where(and(eq(email.userId, userId), inArray(email.emailId, emailIds)));
+		await orm(c).update(email).set({ unread }).where(and(
+			eq(email.userId, userId), eq(email.type, emailConst.type.RECEIVE), inArray(email.emailId, emailIds)
+		));
 	}
 };
 

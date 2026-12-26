@@ -163,7 +163,7 @@ const handleResize = () => {
 
 .main-box-show {
   display: grid;
-  grid-template-columns: 260px  1fr;
+  grid-template-columns: var(--account-panel-width) 1fr;
   height: calc(100% - 60px);
   @media (max-width: 767px) {
     grid-template-columns: 1fr;

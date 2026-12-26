@@ -3,6 +3,7 @@ const en = {
     folders: 'Folders',
     folderName: 'Folder name',
     newFolder: 'Add folder',
+    createFolder: 'New folder',
     editFolder: 'Edit folder',
     folderActions: 'Manage folder {name}',
     folderNameRequired: 'Enter a folder name',

@@ -28,6 +28,7 @@ const dbInit = {
 			db.prepare('ALTER TABLE email ADD COLUMN folder_id INTEGER NOT NULL DEFAULT 0'),
 			db.prepare('ALTER TABLE setting ADD COLUMN trash_clean_days INTEGER NOT NULL DEFAULT 30'),
 			db.prepare('ALTER TABLE role ADD COLUMN folder_count INTEGER NOT NULL DEFAULT 0'),
+			db.prepare('UPDATE email SET unread = 1 WHERE type = 1 AND unread = 0'),
 			db.prepare(`CREATE TABLE IF NOT EXISTS folder (
 				folder_id INTEGER PRIMARY KEY AUTOINCREMENT,
 				user_id INTEGER NOT NULL,

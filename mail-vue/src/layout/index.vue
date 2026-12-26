@@ -90,6 +90,11 @@ onBeforeUnmount(() => {
 }
 
 .main-container {
+  --account-panel-width: 260px;
+  --mail-checkbox-width: 49px;
+  --mail-star-width: 40px;
+  --mail-sender-width: 240px;
+  --mail-subject-padding: 5px;
   min-height: 100%;
   background: var(--el-bg-color);
   overflow-y: auto;

@@ -35,6 +35,7 @@ const folderService = {
 					RETURNING folder_id
 				`).bind(name.trim(), userId, c.env.admin ?? null).first();
 				if (!added) throw new BizError(t('folderLimit'), 403);
+				return added.folder_id;
 			} else {
 				const updated = await db.update(folder).set({ name: name.trim() })
 					.where(ownedFolder(userId, folderId)).returning({ folderId: folder.folderId }).get();

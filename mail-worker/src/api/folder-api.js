@@ -9,8 +9,8 @@ app.get('/folder/list', async c => {
 
 app.post('/folder/add', async c => {
 	const { name } = await c.req.json();
-	await folderService.save(c, userContext.getUserId(c), name);
-	return c.json(result.ok());
+	const folderId = await folderService.save(c, userContext.getUserId(c), name);
+	return c.json(result.ok(folderId));
 });
 
 app.put('/folder/update', async c => {

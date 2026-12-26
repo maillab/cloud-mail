@@ -3,6 +3,7 @@ const zh = {
     folders: '文件夹',
     folderName: '文件夹名称',
     newFolder: '添加文件夹',
+    createFolder: '新建文件夹',
     editFolder: '编辑文件夹',
     folderActions: '管理文件夹 {name}',
     folderNameRequired: '请输入文件夹名称',
