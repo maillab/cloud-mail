@@ -2,19 +2,23 @@
   <el-dropdown class="folder-menu" :trigger="canHover ? 'hover' : 'click'" placement="bottom-start"
                :show-arrow="false" :show-timeout="80" :hide-timeout="220"
                :popper-options="{modifiers: [{name: 'offset', options: {offset: [0, 2]}}]}"
-               max-height="min(360px, 65vh)" @command="handleCommand">
+               @command="handleCommand">
     <slot>
       <button type="button" class="move-button" :disabled="moving" :aria-label="$t('moveToFolder')">
         <Icon icon="carbon:folder-move-to" width="20" height="20" />
       </button>
     </slot>
     <template #dropdown>
-      <el-dropdown-menu @wheel.stop>
-        <el-dropdown-item v-for="folder in folders" :key="folder.folderId" :command="folder.folderId"
-                          :disabled="folder.folderId === currentId">
-          <Icon icon="ion:folder-outline" width="19" height="19" />
-          <span class="folder-label">{{ folder.name }}</span>
-        </el-dropdown-item>
+      <el-dropdown-menu class="move-menu" @wheel.stop>
+        <li v-if="folders.length" class="folder-list" role="none">
+          <ul role="group" :aria-label="$t('folders')">
+            <el-dropdown-item v-for="folder in folders" :key="folder.folderId" :command="folder.folderId"
+                              :disabled="folder.folderId === currentId">
+              <Icon icon="ion:folder-outline" width="19" height="19" />
+              <span class="folder-label">{{ folder.name }}</span>
+            </el-dropdown-item>
+          </ul>
+        </li>
         <el-dropdown-item v-if="currentId" :command="0" :divided="folders.length > 0">
           <Icon icon="carbon:reset-alt" width="19" height="19" />
           <span class="folder-label">{{ $t('removeFromFolder') }}</span>
@@ -59,6 +63,29 @@ function handleCommand(command) {
 }
 .move-button:hover:not(:disabled) {
   color: var(--el-color-primary);
+}
+
+.move-menu {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: min(360px, 65vh);
+}
+
+.move-menu > .folder-list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.folder-list > ul {
+  margin: 0;
+  padding: 0;
+}
+
+.move-menu > :not(.folder-list) {
+  flex: none;
 }
 
 .folder-label {

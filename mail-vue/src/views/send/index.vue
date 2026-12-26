@@ -8,7 +8,7 @@
                show-status
                actionLeft="4px"
                :star-cancel="starCancel"
-               :highlight-text="sendStore.searchParams.text"
+               :search-params="sendStore.searchParams"
                @jump="jumpContent"
                :type="'send'"
   >

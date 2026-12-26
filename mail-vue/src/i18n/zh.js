@@ -411,6 +411,7 @@ const zh = {
     restoreUser: '恢复用户',
     searchUser: '搜索用户',
     searchEmail: '搜索邮箱',
+    searchSubject: '搜索标题',
     searchSender: '搜索发件人',
     userEmail: '用户邮箱',
     oauthSetting: 'OAuth',

@@ -121,7 +121,7 @@
     </div>
   </el-scrollbar>
   <el-dialog v-model="editor.open" append-to-body :title="$t(editor.id ? 'editFolder' : 'newFolder')"
-             width="min(380px, 90vw)" :close-on-click-modal="false" :close-on-press-escape="!busy"
+             width="min(380px, 90vw)" :close-on-click-modal="!busy" :close-on-press-escape="!busy"
              :show-close="!busy" @opened="nameInput?.focus()">
     <el-input ref="nameInput" v-model="editor.name" :placeholder="$t('folderName')" :aria-label="$t('folderName')"
               :readonly="busy" @keyup.enter="saveFolder" />
@@ -359,6 +359,11 @@ function openCompose() {
   }
 }
 
+.more-toggle,
+.folder-heading > .folder-action {
+  --menu-label-color: #a7a4b5;
+}
+
 .more-toggle {
   width: calc(100% - 24px);
   border: 0;
@@ -368,7 +373,7 @@ function openCompose() {
   padding-left: 13px !important;
 
   .menu-name {
-    color: #a7a4b5;
+    color: var(--menu-label-color);
     transition: inherit;
   }
 
@@ -392,7 +397,8 @@ function openCompose() {
 }
 
 .folder-heading > .folder-action {
-  color: var(--secondary-text-color);
+  color: var(--menu-label-color);
+  transition: color var(--el-transition-duration);
 }
 
 .folder-row .el-menu-item > .iconify {
@@ -460,8 +466,7 @@ function openCompose() {
   .more-toggle:hover .menu-name,
   .folder-heading:hover .more-toggle,
   .folder-heading:hover .menu-name,
-  .folder-heading > .folder-action:hover,
-  .folder-heading > .more-toggle:hover + .folder-action {
+  .folder-heading:hover > .folder-action {
     color: var(--el-menu-text-color);
   }
 }

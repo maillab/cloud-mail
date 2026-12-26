@@ -8,6 +8,7 @@ export const useEmailStore = defineStore('email', {
         folders: [],
         foldersLoaded: false,
         folderScrolls: {},
+        mailboxSearches: {},
         starScroll: null,
         trashScroll: null,
         emailScroll: null,
@@ -31,6 +32,14 @@ export const useEmailStore = defineStore('email', {
         pick: ['contentData'],
     },
     actions: {
+        mailboxSearch(key) {
+            const searches = this.mailboxSearches
+            const empty = {text: '', type: 'subject', startDate: '', endDate: ''}
+            return {
+                get searchParams() { return searches[key] ?? empty },
+                setSearchParams(params) { searches[key] = params }
+            }
+        },
         async loadFolders() {
             const folders = await folderList()
             this.folders = folders

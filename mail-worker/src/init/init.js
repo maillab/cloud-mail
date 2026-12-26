@@ -23,35 +23,50 @@ const dbInit = {
 	// 3.7 记录邮件移入回收站的时间，并初始化文件夹、回收站清理和文件夹权限。
 	async v3_7DB(c) {
 		const db = c.env.db;
-		await db.batch([
-			db.prepare('ALTER TABLE email ADD COLUMN trash_time TEXT'),
-			db.prepare('ALTER TABLE email ADD COLUMN folder_id INTEGER NOT NULL DEFAULT 0'),
-			db.prepare('ALTER TABLE setting ADD COLUMN trash_clean_days INTEGER NOT NULL DEFAULT 30'),
-			db.prepare('ALTER TABLE role ADD COLUMN folder_count INTEGER NOT NULL DEFAULT 0'),
-			db.prepare('UPDATE email SET unread = 1 WHERE type = 1 AND unread = 0'),
-			db.prepare(`CREATE TABLE IF NOT EXISTS folder (
-				folder_id INTEGER PRIMARY KEY AUTOINCREMENT,
-				user_id INTEGER NOT NULL,
-				name TEXT NOT NULL,
-				sort INTEGER NOT NULL DEFAULT 0,
-				create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-			)`),
-			db.prepare('CREATE INDEX IF NOT EXISTS idx_folder_user_sort ON folder(user_id, sort, folder_id)'),
-			db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_folder_user_name ON folder(user_id, name COLLATE NOCASE)'),
-			db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_folder
-				ON email(user_id, folder_id, is_del, email_id, account_id) WHERE folder_id > 0`),
-			db.prepare('DROP INDEX IF EXISTS idx_email_trash_created'),
-			// 前四列支持按用户和状态分页，account_id 用于统计时关联有效邮箱。
-			db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_trash_created
-				ON email(user_id, is_del, create_time, email_id, account_id)
-				WHERE is_del = 2`),
-			db.prepare('DROP INDEX IF EXISTS idx_email_trash'),
-			db.prepare('CREATE INDEX IF NOT EXISTS idx_email_trash_expiry ON email(is_del, trash_time) WHERE trash_time IS NOT NULL'),
-			// 只添加权限定义，不给默认角色或已有角色自动授权。
-			db.prepare(`INSERT OR IGNORE INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES
-				(37, '文件夹', NULL, 0, 0, 1.1),
-				(38, '文件夹添加', 'folder:add', 37, 2, 0)`)
-		]);
+		try {
+			await db.batch([
+				db.prepare('ALTER TABLE email ADD COLUMN trash_time TEXT'),
+				db.prepare('ALTER TABLE email ADD COLUMN folder_id INTEGER NOT NULL DEFAULT 0'),
+				db.prepare('ALTER TABLE setting ADD COLUMN trash_clean_days INTEGER NOT NULL DEFAULT 30'),
+				db.prepare('ALTER TABLE role ADD COLUMN folder_count INTEGER NOT NULL DEFAULT 0'),
+				// 旧发件一次回填已读状态和地址，保留已有地址及原始收件人数组。
+				db.prepare(`UPDATE email SET
+					unread = 1,
+					sender_email = COALESCE(NULLIF(sender_email, ''), send_email, ''),
+					to_email = COALESCE(NULLIF(to_email, ''), (
+						SELECT group_concat(NULLIF(trim(CASE r.type
+							WHEN 'object' THEN json_extract(r.value, '$.address')
+							WHEN 'text' THEN r.value END), ''), ', ')
+						FROM json_each(CASE WHEN json_valid(email.recipient) THEN email.recipient ELSE '[]' END) AS r
+						WHERE typeof(r.key) = 'integer'
+					), '')
+					WHERE type = 1 AND (unread = 0 OR sender_email = '' OR to_email = '')`),
+				db.prepare(`CREATE TABLE IF NOT EXISTS folder (
+					folder_id INTEGER PRIMARY KEY AUTOINCREMENT,
+					user_id INTEGER NOT NULL,
+					name TEXT NOT NULL,
+					sort INTEGER NOT NULL DEFAULT 0,
+					create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+				)`),
+				db.prepare('CREATE INDEX IF NOT EXISTS idx_folder_user_sort ON folder(user_id, sort, folder_id)'),
+				db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_folder_user_name ON folder(user_id, name COLLATE NOCASE)'),
+				db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_folder
+					ON email(user_id, folder_id, is_del, email_id, account_id) WHERE folder_id > 0`),
+				db.prepare('DROP INDEX IF EXISTS idx_email_trash_created'),
+				// 前四列支持按用户和状态分页，account_id 用于统计时关联有效邮箱。
+				db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_trash_created
+					ON email(user_id, is_del, create_time, email_id, account_id)
+					WHERE is_del = 2`),
+				db.prepare('DROP INDEX IF EXISTS idx_email_trash'),
+				db.prepare('CREATE INDEX IF NOT EXISTS idx_email_trash_expiry ON email(is_del, trash_time) WHERE trash_time IS NOT NULL'),
+				// 只添加权限定义，不给默认角色或已有角色自动授权。
+				db.prepare(`INSERT OR IGNORE INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES
+					(37, '文件夹', NULL, 0, 0, 1.1),
+					(38, '文件夹添加', 'folder:add', 37, 2, 0)`)
+			]);
+		} catch (error) {
+			console.warn(`3.7 migration skipped: ${error.message}`);
+		}
 	},
 
 	async v3_6DB(c) {

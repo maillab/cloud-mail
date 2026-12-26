@@ -40,7 +40,7 @@
                         :options="{ itemHeight: itemHeight, overscan: 15 }"
                         class="virtual"
                         style="height: 100%"
-                        v-if="!loading && emailList.length > 0"
+                        v-if="!showLoading && emailList.length > 0"
                         :key="keyCount"
         >
           <template #default="{ data: item, index }" >
@@ -48,7 +48,7 @@
                  :data-checked="item.checked"
                  @click="jumpDetails(item)"
                  v-if="!item.expand"
-                 :key="item.emailId"
+                 :key="props.type === 'draft' ? item.draftId : item.emailId"
                  @contextmenu="handleContextmenu($event, item)"
             >
               <el-checkbox :class=" props.type === 'all-email' ? 'all-email-checkbox' : 'checkbox'"
@@ -132,7 +132,7 @@
                        :showStatus="showStatus"
                        :showUserInfo="showUserInfo"
                        :type="type"/>
-      <skeletonBlock v-if="loading"
+      <skeletonBlock v-if="showLoading"
                        :rows="skeletonRows"
                        :showStar="showStar"
                        :accountShow="accountShow"
@@ -188,6 +188,13 @@
                 <span>{{t('searchEmail')}}</span>
               </div>
             </template>
+          </el-dropdown-item>
+          <el-dropdown-item v-if="props.type === 'all-email'" :disabled="!rightClickEmail.subject?.trim()"
+                            @click="handleSearch('subject', rightClickEmail.subject)">
+            <div class="right-dropdown-item">
+              <Icon icon="iconoir:search" width="20" height="20" />
+              <span>{{ t('searchSubject') }}</span>
+            </div>
           </el-dropdown-item>
           <el-dropdown-item v-if="props.type === 'all-email' " @click="handleSearch('name', rightClickEmail.name)">
             <template #default>
@@ -320,9 +327,9 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
-  highlightText: {
-    type: String,
-    default: ''
+  searchParams: {
+    type: Object,
+    default: () => ({})
   }
 })
 
@@ -337,6 +344,7 @@ const canForward = computed(() => canReply.value || props.type === 'send')
 const canMove = computed(() => ['email', 'send', 'folder', 'star'].includes(props.type))
 const {changeMail, restoreMail, moveMessages, moving} = useMailActions()
 const loading = ref(false);
+const showLoading = computed(() => loading.value && props.type !== 'draft')
 const followLoading = ref(false);
 const noLoading = ref(false);
 const emailList = reactive([])
@@ -721,6 +729,13 @@ function deleteEmail(emailIds) {
 }
 
 function addItem(email) {
+  if (props.type === 'star') {
+    const filters = emailStore.mailboxSearches.star
+    if (filters?.text || filters?.startDate || filters?.endDate) {
+      refreshList()
+      return false
+    }
+  }
 
   const existIndex = emailList.findIndex(item => item.emailId === email.emailId)
 
@@ -728,7 +743,9 @@ function addItem(email) {
     return false;
   }
 
-  email.formatCreateTime = fromNow(email.formatCreateTime);
+  // 同一封邮件在不同列表中的搜索条件可能不同。
+  email = {...email}
+  email.formatCreateTime = fromNow(email.createTime);
 
   if (props.timeSort) {
     if (noLoading.value) {
@@ -862,7 +879,7 @@ function getEmailList(refresh = false) {
   return props.getEmailList(emailId, queryParam.size, emailId ? emailList.at(-1).createTime : undefined).then(async data => {
     let end = Date.now();
     let duration = end - start;
-    if (duration < 300 && !emailId) {
+    if (props.type !== 'draft' && duration < 300 && !emailId) {
         await sleep(300 - duration)
     }
     firstLoad.value = false
@@ -883,8 +900,8 @@ function getEmailList(refresh = false) {
     emailList.push(...list);
     if (refresh) scrollbarRef.value?.setScrollTop(0);
 
-    noLoading.value = data.list.length < queryParam.size;
-    followLoading.value = data.list.length >= queryParam.size;
+    noLoading.value = props.type === 'draft' || data.list.length < queryParam.size;
+    followLoading.value = !noLoading.value;
 
     total.value = data.total;
     return true;
@@ -925,15 +942,27 @@ function handleList(list) {
   })
 }
 
+const highlightField = computed(() => props.searchParams.text?.trim() ? props.searchParams.type : '')
+
 function applyHighlight(email) {
-  email.nameHtml = renderHighlight(email.name);
-  email.subjectHtml = renderHighlight(email.subject);
-  email.listHtml = renderHighlight(email.listText || email.text);
-  email.userEmailHtml = renderHighlight(email.userEmail);
-  email.accountEmailHtml = renderHighlight(email.type === 0 ? email.toEmail : email.sendEmail);
+  const field = highlightField.value
+  const draft = props.type === 'draft'
+  if (field === 'senderAddress') {
+    email.nameHtml = renderHighlight(email.sendEmail, 'senderAddress')
+  } else if (draft && field !== 'sender') {
+    email.nameHtml = renderHighlight(email.receiveEmail?.join(','), 'recipientAddress')
+  } else if (field === 'recipientAddress') {
+    email.nameHtml = renderHighlight(email.toEmail, 'recipientAddress')
+  } else {
+    email.nameHtml = renderHighlight(email.name, 'sender')
+  }
+  email.subjectHtml = renderHighlight(email.subject, 'subject')
+  email.listHtml = renderHighlight(email.listText || email.text, 'content')
+  email.userEmailHtml = renderHighlight(email.userEmail, 'user')
+  email.accountEmailHtml = renderHighlight(email.type === 0 ? email.toEmail : email.sendEmail, 'account')
 }
 
-watch(() => props.highlightText, () => {
+watch([() => props.searchParams.text, () => props.searchParams.type], () => {
   emailList.forEach(applyHighlight);
 })
 
@@ -972,10 +1001,10 @@ function escapeHtml(value) {
       .replace(/"/g, '&quot;')
 }
 
-function renderHighlight(value) {
+function renderHighlight(value, field) {
   const text = value == null ? '' : String(value)
   if (!text) return '\u200B'
-  const keyword = props.highlightText?.trim()
+  const keyword = field === highlightField.value && props.searchParams.text.trim()
   if (!keyword) return escapeHtml(text)
   const pattern = new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
   let html = ''
@@ -1087,6 +1116,9 @@ function renderHighlight(value) {
   }
   &.all-email {
     height: 65px;
+    .email-status {
+      align-self: start;
+    }
     @media (max-width: 1366px) {
       height: 132px;
     }
@@ -1127,7 +1159,8 @@ function renderHighlight(value) {
     }
   }
 
-  .checkbox {
+  .checkbox,
+  .all-email-checkbox {
     display: flex;
     box-sizing: border-box;
     width: var(--mail-checkbox-width);
@@ -1137,15 +1170,19 @@ function renderHighlight(value) {
   }
 
   .all-email-checkbox {
-    display: flex;
-    padding-left: 15px;
-    padding-right: 20px;
-    justify-content: center;
     @media (min-width: 1367px) {
       justify-content: start;
       height: 100%;
       align-self: start;
       padding-bottom: 30px;
+    }
+  }
+
+  @media (min-width: 1367px) {
+    // 没有星标的列表补上星标列宽度，让主题列与收件箱对齐。
+    &.draft .title,
+    &.all-email .title {
+      grid-template-columns: calc(var(--mail-sender-width) + var(--mail-star-width)) 1fr;
     }
   }
 

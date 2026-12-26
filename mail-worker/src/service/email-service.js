@@ -236,6 +236,11 @@ const emailService = {
 			if (!allReceive) conditions.push(eq(email.accountId, accountId));
 		}
 
+		return conditions.concat(this.mailSearchFilters({ text, searchType, startDate, endDate }, userId));
+	},
+
+	mailSearchFilters({ text, searchType, startDate, endDate }, userId) {
+		const conditions = [];
 		if (text?.trim() && searchType) {
 			const searchText = `%${text.trim()}%`;
 
@@ -698,6 +703,8 @@ const emailService = {
 		}));
 		const emailData = {
 			sendEmail, name, subject, text, accountId, userId,
+			senderEmail: sendEmail,
+			toEmail: receiveEmail.join(', '),
 			content: this.imgReplace(html, imageDataList, r2Domain),
 			status: useCloudflareEmail ? emailConst.status.DELIVERED : emailConst.status.SENT,
 			type: emailConst.type.SEND,

@@ -411,6 +411,7 @@ const en = {
     restoreUser: 'Restore user',
     searchUser: 'Search by user',
     searchEmail: 'Search by email',
+    searchSubject: 'Search by subject',
     searchSender: 'Search by sender',
     userEmail: 'Email address',
     oauthSetting: 'OAuth',

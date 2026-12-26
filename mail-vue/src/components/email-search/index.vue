@@ -281,39 +281,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
-.email-search {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 10;
-  width: min(450px, calc(100% - 20px));
-  height: 36px;
-  @media (max-width: 1080px) {
-    width: min(400px, calc(100% - 20px));
-  }
-}
-
-@media (min-width: 768px) {
-  .email-search {
-    --panel-offset: 0px;
-    --subject-offset: var(--mail-checkbox-width);
-    /* 窄屏主题换到第二行，给左侧页面标题留出空间。 */
-    --search-left: max(160px, calc(var(--panel-offset) + var(--subject-offset)));
-    left: var(--search-left);
-    max-width: calc(100% - var(--search-left) - 80px);
-  }
-
-  .email-search.account-show {
-    --panel-offset: var(--account-panel-width);
-  }
-}
-
-@media (min-width: 1367px) {
-  .email-search {
-    --subject-offset: calc(var(--mail-checkbox-width) + var(--mail-star-width) + var(--mail-sender-width) + var(--mail-subject-padding));
-  }
-}
-
 .search-placeholder {
   width: 100%;
   height: 36px;
