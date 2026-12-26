@@ -41,3 +41,7 @@ export function emailSend(form,progress) {
         noMsg: true
     })
 }
+
+export function emailTranslate(params) {
+    return http.post('/email/translate', params, {timeout: 60 * 1000})
+}

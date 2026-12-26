@@ -17,7 +17,27 @@ const dbInit = {
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
+		await this.v3_8DB(c);
 		await userService.initAdmin(c);
+	},
+
+	// 3.8 邮件翻译配置：服务提供商、目标语言、凭证与限流。
+	async v3_8DB(c) {
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN translate_provider TEXT NOT NULL DEFAULT 'none'`),
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN translate_target_lang TEXT NOT NULL DEFAULT ''`),
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN translate_ai_model TEXT NOT NULL DEFAULT ''`),
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN google_translate_key TEXT NOT NULL DEFAULT ''`),
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN microsoft_translate_key TEXT NOT NULL DEFAULT ''`),
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN microsoft_translate_region TEXT NOT NULL DEFAULT ''`),
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN deeplx_endpoint TEXT NOT NULL DEFAULT ''`),
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN deeplx_token TEXT NOT NULL DEFAULT ''`),
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN translate_rate_limit INTEGER NOT NULL DEFAULT 20`)
+			]);
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
 	},
 
 	// 3.7 记录邮件移入回收站的时间，并初始化文件夹、回收站清理和文件夹权限。
