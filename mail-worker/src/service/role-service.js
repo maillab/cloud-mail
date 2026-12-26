@@ -3,6 +3,7 @@ import orm from '../entity/orm';
 import { eq, asc, inArray, and, exists, or, sql } from 'drizzle-orm';
 import BizError from '../error/biz-error';
 import rolePerm from '../entity/role-perm';
+import regKey from '../entity/reg-key';
 import perm from '../entity/perm';
 import { permConst, roleConst } from '../const/entity-const';
 import user from '../entity/user';
@@ -107,19 +108,21 @@ const roleService = {
 		const defaultRole = db.select({ id: role.roleId }).from(role)
 			.where(eq(role.isDefault, roleConst.isDefault.OPEN)).limit(1);
 
-		// 在批次内检查目标和默认角色。任一条件不满足，三次写入都跳过。
+		// 在批次内检查目标和默认角色。任一条件不满足，跳过所有写入。
 		const removable = and(target, eq(role.isDefault, roleConst.isDefault.CLOSE), exists(defaultRole));
 		const canDelete = exists(db.select({ id: role.roleId }).from(role).where(removable));
-		const [current, , , deleted] = await db.batch([
+		const results = await db.batch([
 			db.select({ isDefault: role.isDefault }).from(role).where(target),
 			db.update(user).set({ type: sql`${defaultRole}` }).where(and(eq(user.type, roleId), canDelete)),
+			db.delete(regKey).where(and(eq(regKey.roleId, roleId), canDelete)),
 			db.delete(rolePerm).where(and(eq(rolePerm.roleId, roleId), canDelete)),
 			db.delete(role).where(removable).returning({ id: role.roleId })
 		]);
 
-		if (!current.length) throw new BizError(t('notExist'));
-		if (current[0].isDefault) throw new BizError(t('delDefRole'));
-		if (!deleted.length) throw new BizError(t('roleNotExist'));
+		const [current] = results[0];
+		if (!current) throw new BizError(t('notExist'));
+		if (current.isDefault) throw new BizError(t('delDefRole'));
+		if (!results.at(-1).length) throw new BizError(t('roleNotExist'));
 	},
 
 	roleSelectUse(c) {
