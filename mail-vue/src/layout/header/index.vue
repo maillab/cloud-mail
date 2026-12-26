@@ -4,7 +4,7 @@
       <hanburger @click="changeAside"></hanburger>
       <span class="breadcrumb-item">{{ currentFolder?.name || $t(route.meta.title) }}</span>
     </div>
-    <div v-perm="'email:send'" class="writer-box">
+    <div class="writer-box">
       <el-button
         class="writer"
         size="default"
@@ -74,8 +74,7 @@
               <div>
                 <div>
                   <span v-if="sendCount" style="margin-right: 5px">{{ sendCount }}</span>
-                  <el-tag v-if="!hasPerm('email:send')">{{ sendType }}</el-tag>
-                  <el-tag v-else>{{ sendType }}</el-tag>
+                  <el-tag>{{ sendType }}</el-tag>
                 </div>
                 <div>
                   <el-tag v-if="settingStore.settings.manyEmail || settingStore.settings.addEmail">
@@ -167,16 +166,12 @@ const accountCount = computed(() => {
 
 const sendType = computed(() => {
 
-  if (settingStore.settings.send === 1) {
-    return t('disabled')
-  }
-
-  if (!hasPerm('email:send')) {
+  if (!userStore.canSendEmail) {
     return t('unauthorized')
   }
 
-  if (userStore.user.role.sendType === 'ban') {
-    return t('sendBanned')
+  if (settingStore.settings.send === 1) {
+    return t('disabled')
   }
 
   if (userStore.user.role.sendType === 'internal') {
@@ -199,11 +194,7 @@ const sendType = computed(() => {
 const sendCount = computed(() => {
 
 
-  if (!hasPerm('email:send')) {
-    return null
-  }
-
-  if (userStore.user.role.sendType === 'ban') {
+  if (!userStore.canSendEmail) {
     return null
   }
 

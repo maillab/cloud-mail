@@ -5,7 +5,7 @@
         <img class="logo" :src="logoUrl" alt="" />
         <div>{{settingStore.settings.title}}</div>
       </div>
-      <button v-perm="'email:send'" class="compose-bar" type="button" @click="openCompose">
+      <button class="compose-bar" type="button" @click="openCompose">
         <Icon icon="hugeicons:quill-write-01" width="22" height="22" />
         <span>{{ $t('compose') }}</span>
       </button>
@@ -15,12 +15,12 @@
           <Icon icon="hugeicons:mailbox-01" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('inbox')}}</span>
         </el-menu-item>
-        <el-menu-item @click="router.push({name: 'send'})" index="send" v-perm="'email:send'"
+        <el-menu-item @click="router.push({name: 'send'})" index="send"
                       :class="route.meta.name === 'send' ? 'choose-item' : ''">
           <Icon icon="cil:send" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('sent')}}</span>
         </el-menu-item>
-        <el-menu-item @click="router.push({name: 'draft'})" index="draft" v-perm="'email:send'"
+        <el-menu-item @click="router.push({name: 'draft'})" index="draft"
                       :class="route.meta.name === 'draft' ? 'choose-item' : ''">
           <Icon icon="ep:document" width="19" height="19" />
           <span class="menu-name" style="margin-left: 17px">{{$t('drafts')}}</span>
@@ -37,7 +37,7 @@
           <span class="menu-name">{{ $t(moreOpen ? 'collapse' : 'more') }}</span>
         </button>
         <div id="more-menu" v-show="moreOpen">
-          <el-menu-item @click="router.push({name: 'trash'})" index="trash" v-perm="'email:delete'"
+          <el-menu-item @click="router.push({name: 'trash'})" index="trash"
                         :class="route.meta.name === 'trash' ? 'choose-item' : ''">
             <Icon style="margin-left: 2px" icon="uiw:delete" width="17" height="17" />
             <span class="menu-name" style="margin-left: 17px">{{$t('trash')}}</span>

@@ -7,13 +7,13 @@
         <Icon class="icon" @click="changeStar" v-if="email.isStar" icon="fluent-color:star-16" width="20" height="20"/>
         <Icon class="icon" @click="changeStar" v-else icon="solar:star-line-duotone" width="18.5" height="18.5"/>
       </span>
-      <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openReply" icon="fluent-mdl2:reply" width="19" height="19" />
-      <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
+      <Icon class="icon" v-if="emailStore.contentData.showReply" @click="openReply" icon="fluent-mdl2:reply" width="19" height="19" />
+      <Icon class="icon" v-if="emailStore.contentData.showReply" @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
       <folder-menu v-if="canMove" :folders="emailStore.folders" :current-id="email.folderId"
                    :moving="moving" @move="handleMove" />
-      <el-button v-if="emailStore.contentData.delType === 'trash'" v-perm="'email:delete'" link
+      <el-button v-if="emailStore.contentData.delType === 'trash'" link class="restore-button"
                  :aria-label="t('restore')" @click="handleRestore">
-        <Icon icon="carbon:reset-alt" width="20" height="20" />
+        <Icon icon="carbon:reset-alt" width="18" height="18" />
       </el-button>
     </div>
     <div></div>
@@ -336,6 +336,11 @@ async function handleDelete() {
   gap: 20px;
   box-shadow: var(--header-actions-border);
   font-size: 18px;
+  .restore-button {
+    padding: 0;
+    border: none;
+    height: 20px;
+  }
   .star {
     display: flex;
     align-items: center;

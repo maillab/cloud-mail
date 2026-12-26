@@ -18,7 +18,20 @@ const dbInit = {
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
 		await this.v3_8DB(c);
+		await this.v3_9DB(c);
 		await userService.initAdmin(c);
+	},
+
+	async v3_9DB(c) {
+		try {
+			await c.env.db.prepare('ALTER TABLE role ADD COLUMN folder_count INTEGER NOT NULL DEFAULT 0').run();
+		} catch (e) {
+			if (!/duplicate column name: folder_count/i.test(e.message)) throw e;
+		}
+		// 只添加权限定义，不给默认角色或已有角色自动授权。
+		await c.env.db.prepare(`INSERT OR IGNORE INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES
+			(37, '文件夹', NULL, 0, 0, 1.1),
+			(38, '文件夹添加', 'folder:add', 37, 2, 0)`).run();
 	},
 
 	async v3_8DB(c) {

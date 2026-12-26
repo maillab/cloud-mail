@@ -5,23 +5,6 @@
     <div class="container">
       <div class="title">{{$t('profile')}}</div>
       <div class="item setting-row">
-        <div>{{$t('username')}}</div>
-        <div>
-          <span v-if="setNameShow" class="edit-name-input">
-            <el-input v-model="accountName"  ></el-input>
-            <span class="edit-name" @click="setName">
-             {{$t('save')}}
-            </span>
-          </span>
-          <span v-else class="user-name">
-            <span >{{ userStore.user.name }}</span>
-            <span class="edit-name" @click="showSetName">
-             {{$t('change')}}
-            </span>
-          </span>
-        </div>
-      </div>
-      <div class="item setting-row">
         <div>{{$t('emailAccount')}}</div>
         <div>{{ userStore.user.email }}</div>
       </div>
@@ -85,65 +68,21 @@ import {reactive, ref, defineOptions} from 'vue'
 import {resetPassword, userDelete} from "@/request/my.js";
 import {useUserStore} from "@/store/user.js";
 import router from "@/router/index.js";
-import {accountSetName} from "@/request/account.js";
-import {useAccountStore} from "@/store/account.js";
 import {useI18n} from "vue-i18n";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import ThemeSelector from "@/components/theme-selector/index.vue";
 
 const { t } = useI18n()
-const accountStore = useAccountStore()
 const settingStore = useSettingStore()
 const uiStore = useUiStore()
 const userStore = useUserStore();
 const setPwdLoading = ref(false)
-const setNameShow = ref(false)
-const accountName = ref(null)
 const langSelect = ref(settingStore.lang)
 
 defineOptions({
   name: 'setting'
 })
-
-function showSetName() {
-  accountName.value = userStore.user.name
-  setNameShow.value = true
-}
-
-function setName() {
-
-  if (!accountName.value) {
-    ElMessage({
-      message: t('emptyUserNameMsg'),
-      type: 'error',
-      plain: true,
-    })
-    return;
-  }
-
-  setNameShow.value = false
-  let name = accountName.value
-
-  if (name === userStore.user.name) {
-    return
-  }
-
-  userStore.user.name = accountName.value
-
-  accountSetName(userStore.user.account.accountId,name).then(() => {
-    ElMessage({
-      message: t('saveSuccessMsg'),
-      type: 'success',
-      plain: true,
-    })
-
-    accountStore.changeUserAccountName = name
-
-  }).catch(() => {
-    userStore.user.name = name
-  })
-}
 
 function changeLang(lang) {
   let setting = {}
@@ -262,37 +201,6 @@ function submitPwd() {
     gap: 20px;
     margin-bottom: 40px;
 
-    .item {
-      position: relative;
-      .user-name {
-        display: grid;
-        grid-template-columns: minmax(0, auto) max-content;
-        justify-content: start;
-        align-items: center;
-        span:first-child {
-          min-width: 0;
-          overflow: hidden;
-          white-space: nowrap;
-          text-overflow: ellipsis;
-        }
-      }
-
-      .edit-name-input {
-        position: absolute;
-        bottom: -6px;
-        .el-input {
-          width: min(200px,calc(100vw - 222px));
-        }
-      }
-
-      .edit-name {
-        color: #4dabff;
-        padding-left: 10px;
-        white-space: nowrap;
-        cursor: pointer;
-      }
-
-    }
   }
 
   .preference-item,
