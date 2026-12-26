@@ -7,6 +7,7 @@ const en = {
 	invalidTrashCleanDays: 'Trash retention must be a whole number from 0 to 3650 days.',
 	folderInvalid: 'Refresh the messages and folders and try again',
 	IncorrectPwd: 'Incorrect password',
+	emailOrPwdIncorrect: 'Email or password is incorrect',
 	addAccountDisabled: 'Add Email Address feature is disabled',
 	regDisabled: 'Sign up is disabled',
 	emptyEmail: 'Email cannot be empty',

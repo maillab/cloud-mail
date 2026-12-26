@@ -238,20 +238,32 @@ const loginService = {
 
 		const userRow = await userService.selectByEmailIncludeDel(c, email);
 
+		// Always run one password hash (with a fixed dummy salt/hash for missing
+		// accounts) so the response time does not reveal whether the account exists.
+		const passwordValid = await cryptoUtils.verifyPassword(
+			password || '',
+			userRow ? userRow.salt : cryptoUtils.DUMMY_SALT,
+			userRow ? userRow.password : cryptoUtils.DUMMY_HASH
+		);
+
 		if (!userRow) {
-			throw new BizError(t('notExistUser'));
+			console.warn(`Login failed: reason=notExistUser, email=${email}`);
+			throw new BizError(t('emailOrPwdIncorrect'));
 		}
 
-		if(userRow.isDel === isDel.DELETE) {
-			throw new BizError(t('isDelUser'));
+		if (userRow.isDel === isDel.DELETE) {
+			console.warn(`Login failed: reason=isDelUser, email=${email}`);
+			throw new BizError(t('emailOrPwdIncorrect'));
 		}
 
-		if(userRow.status === userConst.status.BAN) {
-			throw new BizError(t('isBanUser'));
+		if (userRow.status === userConst.status.BAN) {
+			console.warn(`Login failed: reason=isBanUser, email=${email}`);
+			throw new BizError(t('emailOrPwdIncorrect'));
 		}
 
-		if (!await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password) && !noVerifyPwd) {
-			throw new BizError(t('IncorrectPwd'));
+		if (!passwordValid && !noVerifyPwd) {
+			console.warn(`Login failed: reason=IncorrectPwd, email=${email}`);
+			throw new BizError(t('emailOrPwdIncorrect'));
 		}
 
 		const uuid = uuidv4();
