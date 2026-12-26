@@ -37,7 +37,14 @@ const attService = {
 
 		}
 
-		await orm(c).insert(att).values(attachments).run();
+		// D1 每条 SQL 最多绑定 100 个参数。分批生成 INSERT，整封邮件的附件记录一起提交。
+		const db = orm(c);
+		const batchSize = 6;
+		const inserts = [];
+		for (let i = 0; i < attachments.length; i += batchSize) {
+			inserts.push(db.insert(att).values(attachments.slice(i, i + batchSize)));
+		}
+		if (inserts.length) await db.batch(inserts);
 	},
 
 	list(c, params, userId) {
