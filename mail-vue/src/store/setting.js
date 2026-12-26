@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { detectLocale } from '../i18n/locale.js'
 
 export const useSettingStore = defineStore('setting', {
     state: () => ({
@@ -7,12 +8,6 @@ export const useSettingStore = defineStore('setting', {
             r2Domain: '',
             loginOpacity: 1.00,
         },
-        lang: '',
+        lang: detectLocale(navigator.language),
     }),
-    actions: {
-
-    },
-    persist: {
-        pick: ['lang'],
-    },
 })

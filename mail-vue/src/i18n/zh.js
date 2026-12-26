@@ -1,4 +1,11 @@
 const zh = {
+    registerEmail: "注册邮箱",
+    bindEmail: "绑定",
+    bindEmailRequired: "请注册绑定一个邮箱",
+    justNow: "几秒前",
+    minutesAgo: "{count}分钟前",
+    oneHourAgo: "1小时前",
+
     inbox: '收件箱',
     folders: '文件夹',
     folderName: '文件夹名称',
@@ -326,7 +333,8 @@ const zh = {
     reqFailErrorMsg: '请求失败，请稍后再试',
     message: '邮件详情',
     language: '语言环境',
-    preferredLanguage: '首选语言',
+    preferredLanguage: '显示语言',
+    languageHint: '仅在当前页面生效，刷新后将使用浏览器语言。',
     totalUserAccount: '{msg} 个',
     sendBanned: '已禁用',
     sendInternal: '仅站内',

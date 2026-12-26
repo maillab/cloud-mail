@@ -9,8 +9,8 @@
 import {ref, onMounted, onBeforeUnmount, watch, nextTick, shallowRef, defineEmits, computed} from 'vue';
 import loading from "@/components/loading/index.vue";
 import {useI18n} from 'vue-i18n'
+import {editorLanguages} from '@/i18n/locale.js'
 import {useUiStore} from '@/store/ui.js'
-import {useSettingStore} from '@/store/setting.js'
 
 defineExpose({
   clearEditor,
@@ -37,7 +37,6 @@ const isInitialized = ref(false);
 const editorRef = ref(null);
 const showLoading = ref(false);
 const uiStore = useUiStore();
-const settingStore = useSettingStore();
 
 onMounted(() => {
   initTinyMCE();
@@ -53,18 +52,14 @@ watch(() => props.defValue, (newValue) => {
   }
 });
 
-watch(() => [uiStore.dark, settingStore.lang], () => {
+watch([() => uiStore.dark, locale], () => {
+  if (!editor.value) return;
+  const content = isInitialized.value ? editor.value.getContent() : props.defValue;
   destroyEditor();
-  initEditor();
+  initEditor(content);
 });
 
-const language = computed(() => {
-  if (locale.value === 'zh') {
-    return 'zh_CN'
-  }
-
-  return 'en'
-})
+const language = computed(() => editorLanguages[locale.value] || 'en')
 
 function clearEditor() {
   if (editor.value) {
@@ -85,7 +80,7 @@ function initTinyMCE() {
   }
 }
 
-function initEditor() {
+function initEditor(content) {
   window.tinymce.init({
     selector: `#${props.editorId}`,
     statusbar: false,
@@ -113,7 +108,7 @@ function initEditor() {
     setup: (ed) => {
       editor.value = ed;
       ed.on('init', () => {
-        ed.setContent(props.defValue);
+        ed.setContent(content ?? props.defValue);
         isInitialized.value = true;
       });
       ed.on('input change', () => {
@@ -170,6 +165,7 @@ function getContent() {
 
 function destroyEditor() {
   if (editor.value) {
+    isInitialized.value = false;
     editor.value.destroy();
     editor.value = null;
   }

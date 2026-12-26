@@ -1,4 +1,9 @@
 const zh = {
+	kvNotBound: 'KV数据库未绑定<br/>KV database not bound',
+	d1NotBound: 'D1数据库未绑定<br/>D1 database not bound',
+	databaseUpdateRequired: '请按照文档更新数据库<br/>Please update the database as documented',
+	oauthEmailAlreadyBound: '用户已绑定有邮箱',
+
 	folderNameRequired: '请输入文件夹名称',
 
 	folderNameTooLong: '文件夹名称不能超过 50 个字符',

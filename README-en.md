@@ -29,6 +29,15 @@
 
 ## Description
 With only one domain, you can create multiple different email addresses, similar to major email platforms. This project can be deployed on Cloudflare Workers to reduce server costs and build your own email service.
+
+## Interface languages
+
+Choose 简体中文 (`zh`), 繁體中文 (`zh-TW`), or English (`en`) under **Settings → Language → Display language**. Each page load detects the browser language, including `zh-TW`, `zh-HK`, `zh-MO`, and `zh-Hant` for Traditional Chinese. Manual changes apply immediately in the current tab until reload. The locale feature never saves a language preference.
+
+Traditional Chinese covers the application, Element Plus components, dates, the TinyMCE editor, and API errors and permission labels. Translation dictionaries are in `mail-vue/src/i18n/zh-TW.js` and `mail-worker/src/i18n/zh-TW.js`. API clients can send `Accept-Language: zh-TW` (or `zh-Hant`).
+
+After installing dependencies in both projects, run `npm run test:i18n` from `mail-vue` to check dictionary keys, interpolation parameters, and locale switching. Run `npm run build` to build the frontend.
+
 ## Project Showcase
 
 | ![](/doc/demo/en/demo.jpg)  | ![](/doc/demo/en/demo1.jpg) |

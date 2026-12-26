@@ -17,7 +17,7 @@ const oauthService = {
 		const oauthRow = await this.getById(c, oauthUserId);
 
 		if (!oauthRow) throw new BizError(t('authExpired'));
-		if (oauthRow.userId !== 0) throw new BizError('用户已绑定有邮箱');
+		if (oauthRow.userId !== 0) throw new BizError(t('oauthEmailAlreadyBound'));
 
 		const { userId } = await loginService.register(c, { email, password: cryptoUtils.genRandomPwd(), code }, oauthRow);
 

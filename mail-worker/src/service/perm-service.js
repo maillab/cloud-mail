@@ -5,10 +5,11 @@ import rolePerm from '../entity/role-perm';
 import user from '../entity/user';
 import role from '../entity/role';
 import { permConst } from '../const/entity-const';
-import { t } from '../i18n/i18n'
+import { translatorFor } from '../i18n/i18n'
 
 const permService = {
 	async tree(c) {
+		const t = translatorFor(c);
 		const pList = await orm(c).select().from(perm).where(eq(perm.pid, 0)).orderBy(asc(perm.sort)).all();
 		const cList = await orm(c).select().from(perm).where(ne(perm.pid, 0)).orderBy(asc(perm.sort)).all();
 

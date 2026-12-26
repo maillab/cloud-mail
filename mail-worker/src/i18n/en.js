@@ -1,4 +1,9 @@
 const en = {
+	kvNotBound: 'KV database not bound',
+	d1NotBound: 'D1 database not bound',
+	databaseUpdateRequired: 'Please update the database as documented',
+	oauthEmailAlreadyBound: 'User already has a bound email address',
+
 	folderNameRequired: 'Enter a folder name',
 
 	folderNameTooLong: 'Folder names cannot exceed 50 characters',

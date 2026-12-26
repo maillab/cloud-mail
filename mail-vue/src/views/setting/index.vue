@@ -19,16 +19,13 @@
       <div class="title">{{$t('language')}}</div>
       <div class="language-row setting-row">
         <div>{{$t('preferredLanguage')}}</div>
-        <el-select
-            :model-value="langSelect"
-            class="language-select"
-            placeholder="Select"
-            @change="changeLang"
-        >
-          <el-option label="中文" value="zh" @pointerdown.prevent.stop="changeLang('zh')"/>
-          <el-option label="English" value="en" @pointerdown.prevent.stop="changeLang('en')"/>
+        <el-select v-model="settingStore.lang" class="language-select">
+          <el-option label="简体中文" value="zh"/>
+          <el-option label="繁體中文" value="zh-TW"/>
+          <el-option label="English" value="en"/>
         </el-select>
       </div>
+      <div class="language-hint">{{ $t('languageHint') }}</div>
     </div>
     <div class="preference-item">
       <div class="title" id="theme-label">{{$t('themeStyle')}}</div>
@@ -78,22 +75,10 @@ const settingStore = useSettingStore()
 const uiStore = useUiStore()
 const userStore = useUserStore();
 const setPwdLoading = ref(false)
-const langSelect = ref(settingStore.lang)
 
 defineOptions({
   name: 'setting'
 })
-
-function changeLang(lang) {
-  let setting = {}
-  try {
-    setting = JSON.parse(localStorage.getItem('setting') || '{}')
-  } catch (e) {
-    setting = {}
-  }
-  localStorage.setItem('setting', JSON.stringify({...setting, lang}))
-  window.location.reload()
-}
 
 const pwdShow = ref(false)
 const form = reactive({
@@ -237,6 +222,12 @@ function submitPwd() {
       grid-template-columns: 120px minmax(0, 1fr);
       column-gap: 24px;
     }
+  }
+
+  .language-hint {
+    color: var(--el-text-color-regular);
+    font-size: 13px;
+    line-height: 1.5;
   }
 
   .language-select {
