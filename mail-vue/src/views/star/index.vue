@@ -40,7 +40,6 @@ function getEmailList(emailId, size) {
 }
 
 function cancelStar(email) {
-  emailStore.cancelStarEmailId = email.emailId
   scroll.value.deleteEmail([email.emailId])
 }
 

@@ -5,18 +5,21 @@ import BizError from '../error/biz-error';
 import { and, desc, eq, lt, sql, inArray } from 'drizzle-orm';
 import email from '../entity/email';
 import { emailListColumns, emailBriefColumns } from '../lib/email-list-columns';
-import { isDel } from '../const/entity-const';
+import { emailConst, isDel } from '../const/entity-const';
 import attService from "./att-service";
 import { t } from '../i18n/i18n'
 const starService = {
 
 	async add(c, params, userId) {
 		const { emailId } = params;
-		const email = await emailService.selectById(c, emailId);
-		if (!email) {
-			throw new BizError(t('starNotExistEmail'));
-		}
-		if (email.userId !== userId) {
+		// 回收站允许编辑星标，恢复邮件后沿用该星标。
+		const owned = await orm(c).select({ emailId: email.emailId }).from(email)
+			.where(and(
+				eq(email.emailId, emailId),
+				eq(email.userId, userId),
+				inArray(email.isDel, [isDel.NORMAL, emailConst.TRASH])
+			)).get();
+		if (!owned) {
 			throw new BizError(t('starNotExistEmail'));
 		}
 		const exist = await orm(c).select().from(star).where(

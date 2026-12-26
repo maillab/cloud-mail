@@ -24,6 +24,8 @@ const exclude = [
 const requirePerms = [
 	'/email/send',
 	'/email/delete',
+	'/email/restore',
+	'/email/trashDelete',
 	'/account/list',
 	'/account/delete',
 	'/account/add',
@@ -62,7 +64,7 @@ const requirePerms = [
 ];
 
 const premKey = {
-	'email:delete': ['/email/delete'],
+	'email:delete': ['/email/delete', '/email/restore', '/email/trashDelete'],
 	'email:send': ['/email/send'],
 	'account:add': ['/account/add'],
 	'account:query': ['/account/list'],
@@ -133,8 +135,10 @@ app.use('*', async (c, next) => {
 		throw new BizError(t('authExpired'), 401);
 	}
 
+	// 回收站复用邮件列表接口，仍按邮件删除权限校验。
+	const permissionPath = path === '/email/list' && c.req.query('folder') === 'trash' ? '/email/delete' : path;
 	const permIndex = requirePerms.findIndex(item => {
-		return path.startsWith(item);
+		return permissionPath.startsWith(item);
 	});
 
 	if (permIndex > -1) {
@@ -144,7 +148,7 @@ app.use('*', async (c, next) => {
 		const userPaths = permKeyToPaths(permKeys);
 
 		const userPermIndex = userPaths.findIndex(item => {
-			return path.startsWith(item);
+			return permissionPath.startsWith(item);
 		});
 
 		if (userPermIndex === -1 && authInfo.user.email !== c.env.admin) {

@@ -4,11 +4,10 @@ import { proxyEmailImages, sanitizeEmailHtml } from '@/utils/email-html.js'
 
 export const useEmailStore = defineStore('email', {
     state: () => ({
-        deleteIds: 0,
+        mailChange: null,
         starScroll: null,
+        trashScroll: null,
         emailScroll: null,
-        cancelStarEmailId: 0,
-        addStarEmailId: 0,
         contentData: {
             email: null,
             delType: null,
@@ -63,6 +62,10 @@ export const useEmailStore = defineStore('email', {
                 if (keepRead) {
                     item.unread = EmailUnreadEnum.READ
                 }
+                // 详情加载期间可能已切换星标，以打开的邮件为准。
+                if (currentId === item.emailId && this.contentData.email.isStar != null) {
+                    item.isStar = this.contentData.email.isStar
+                }
                 this.detailMap[item.emailId] = item
                 if (currentId && item.emailId === currentId) {
                     this.contentData.email = item
@@ -72,6 +75,7 @@ export const useEmailStore = defineStore('email', {
         toContentEmail(email) {
             const id = email?.emailId
             if (id && this.detailMap[id]) {
+                if (email.isStar != null) this.detailMap[id].isStar = email.isStar
                 return this.detailMap[id]
             }
             return {
@@ -83,13 +87,17 @@ export const useEmailStore = defineStore('email', {
                 recipient: email?.recipient || '[]',
             }
         },
-        markListRead(emailId) {
-            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll]
+        // 同一封邮件的摘要、详情和各列表分别缓存，切换星标或标为已读时一并更新。
+        updateCachedEmail(emailId, changes) {
+            const detail = this.detailMap[emailId]
+            if (detail) Object.assign(detail, changes)
+            if (this.contentData.email?.emailId === emailId) Object.assign(this.contentData.email, changes)
+            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll, this.trashScroll]
             for (const scroll of scrolls) {
                 const list = scroll?.emailList
                 if (!list?.length) continue
                 const item = list.find(e => e.emailId === emailId)
-                if (item) item.unread = EmailUnreadEnum.READ
+                if (item) Object.assign(item, changes)
             }
         },
     },

@@ -36,6 +36,7 @@ export const permConst = {
 }
 
 export const emailConst = {
+	TRASH: 2,
 	type: {
 		SEND: 1,
 		RECEIVE: 0

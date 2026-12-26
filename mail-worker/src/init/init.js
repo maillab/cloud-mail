@@ -16,7 +16,32 @@ const dbInit = {
 		await this.v3_4DB(c);
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
+		await this.v3_7DB(c);
 		await userService.initAdmin(c);
+	},
+
+	// 3.7 记录邮件移入回收站的时间，历史邮件的 trash_time 默认为 NULL。
+	async v3_7DB(c) {
+		try {
+			await c.env.db.prepare('ALTER TABLE email ADD COLUMN trash_time TEXT').run();
+		} catch (e) {
+			// 升级重试时字段可能已存在，仍需继续创建索引。
+			if (!/duplicate column name: trash_time/i.test(e.message)) throw e;
+		}
+		// IF NOT EXISTS 会保留旧的同名三列索引，升级时在同一事务内替换它。
+		const { results } = await c.env.db.prepare("PRAGMA index_info('idx_email_trash_created')").all();
+		const statements = [];
+		if (results.length && results.map(column => column.name).join(',') !== 'user_id,is_del,create_time,email_id,account_id') {
+			statements.push(c.env.db.prepare('DROP INDEX IF EXISTS idx_email_trash_created'));
+		}
+		// 前四列支持按用户和状态分页，account_id 用于统计时关联有效邮箱。
+		statements.push(
+			c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_trash_created
+				ON email(user_id, is_del, create_time, email_id, account_id)
+				WHERE is_del = 2`),
+			c.env.db.prepare('DROP INDEX IF EXISTS idx_email_trash')
+		);
+		await c.env.db.batch(statements);
 	},
 
 	async v3_6DB(c) {

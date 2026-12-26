@@ -30,11 +30,24 @@
           <Icon icon="solar:star-line-duotone" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('starred')}}</span>
         </el-menu-item>
-        <el-menu-item @click="router.push({name: 'setting'})" index="setting"
-                      :class="route.meta.name === 'setting' ? 'choose-item' : ''">
-          <Icon icon="fluent:settings-48-regular" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 16px">{{$t('settings')}}</span>
-        </el-menu-item>
+        <button class="el-menu-item more-toggle" type="button"
+                :aria-expanded="moreOpen" aria-controls="more-menu" @click="moreOpen = !moreOpen">
+          <Icon :icon="moreOpen ? 'akar-icons:triangle-down-fill' : 'akar-icons:triangle-right-fill'"
+                width="16" height="16" aria-hidden="true" />
+          <span class="menu-name">{{ $t(moreOpen ? 'collapse' : 'more') }}</span>
+        </button>
+        <div id="more-menu" v-show="moreOpen">
+          <el-menu-item @click="router.push({name: 'trash'})" index="trash" v-perm="'email:delete'"
+                        :class="route.meta.name === 'trash' ? 'choose-item' : ''">
+            <Icon style="margin-left: 2px" icon="uiw:delete" width="17" height="17" />
+            <span class="menu-name" style="margin-left: 17px">{{$t('trash')}}</span>
+          </el-menu-item>
+          <el-menu-item @click="router.push({name: 'setting'})" index="setting"
+                        :class="route.meta.name === 'setting' ? 'choose-item' : ''">
+            <Icon icon="fluent:settings-48-regular" width="20" height="20" />
+            <span class="menu-name" style="margin-left: 16px">{{$t('settings')}}</span>
+          </el-menu-item>
+        </div>
         <div class="manage-title" v-perm="['all-email:query','user:query','role:query','setting:query','analysis:query','reg-key:query']">
           <div>{{$t('manage')}}</div>
         </div>
@@ -75,7 +88,7 @@
 
 <script setup>
 import router from "@/router/index.js";
-import {computed} from "vue";
+import {computed, ref, watch} from "vue";
 import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
 import {useSettingStore} from "@/store/setting.js";
@@ -84,6 +97,13 @@ import {useUiStore} from "@/store/ui.js";
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
 const route = useRoute();
+const moreOpen = ref(false)
+
+// 直接访问或后退到子页面时，展开菜单以显示当前选中项。
+watch(() => route.name, name => {
+  if (name === 'trash' || name === 'setting') moreOpen.value = true
+}, {immediate: true})
+
 const logoUrl = `${import.meta.env.BASE_URL}mail.png`
 const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore.settings.title || ''))
 
@@ -177,7 +197,7 @@ function openCompose() {
 }
 
 .manage-title {
-  margin-top: 12px;
+  margin-top: 25px;
   padding-left: 20px;
   color: #fff;
 }
@@ -189,6 +209,33 @@ function openCompose() {
   padding: 10px !important;
 }
 
+#more-menu {
+  display: grid;
+  row-gap: 3px;
+
+  .el-menu-item {
+    margin-block: 0 !important;
+  }
+}
+
+.more-toggle {
+  width: calc(100% - 24px);
+  border: 0;
+  font-family: inherit;
+  gap: 17px;
+  color: var(--secondary-text-color);
+  padding-left: 13px !important;
+
+  .menu-name {
+    color: #a7a4b5;
+    transition: inherit;
+  }
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+  }
+}
+
 .choose-item {
   font-weight: 400;
   background: var(--aside-menu-active-background) !important;
@@ -198,6 +245,11 @@ function openCompose() {
 @media (hover: hover) {
   .el-menu-item:hover {
     background: rgba(255, 255, 255, 0.08) !important;
+  }
+
+  .more-toggle:hover,
+  .more-toggle:hover .menu-name {
+    color: var(--el-menu-text-color);
   }
 }
 

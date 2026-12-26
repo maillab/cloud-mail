@@ -22,7 +22,7 @@ const routes = [
                 }
             },
             {
-                path: '/:mailbox(inbox|starred|sent|all-mail)/messages',
+                path: '/:mailbox(inbox|starred|trash|sent|all-mail)/messages',
                 name: 'content',
                 component: () => import('@/views/content/index.vue'),
                 meta: {
@@ -40,6 +40,12 @@ const routes = [
                     name: 'setting',
                     menu: true
                 }
+            },
+            {
+                path: '/trash',
+                name: 'trash',
+                component: () => import('@/views/trash/index.vue'),
+                meta: { title: 'trash', name: 'trash', menu: true }
             },
             {
                 path: '/starred',

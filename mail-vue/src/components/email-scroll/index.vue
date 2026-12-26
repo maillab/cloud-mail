@@ -12,6 +12,8 @@
 
         <Icon class="icon reload" icon="ion:reload" width="18" height="18" @click="refresh"/>
         <slot name="first"></slot>
+        <el-button v-if="type === 'trash' && checkedEmailCount" v-perm="'email:delete'" link type="primary"
+                   @click="restoreMail(getSelectedMailsIds())">{{ t('restore') }}</el-button>
         <Icon v-perm="'email:delete'" class="icon delete" icon="uiw:delete" width="16" height="16"
               v-if="getSelectedMailsIds().length > 0"
               @click="handleDelete"/>
@@ -61,7 +63,7 @@
                     <el-tooltip v-if="item.statusIcon" effect="dark" :content="item.statusIcon.content">
                       <Icon :icon="item.statusIcon.icon" :style="`color: ${item.statusIcon.color}`" width="20" height="20"/>
                     </el-tooltip>
-                    <div class="del-status" v-if="item.isDel && item.status !== 6">
+                    <div class="del-status" v-if="item.isDel === 1 && item.status !== 6">
                       <el-tooltip effect="dark" :content="item.isDelContent">
                         <Icon class="icon" icon="mdi:email-remove" width="20" height="20"/>
                       </el-tooltip>
@@ -164,7 +166,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email'].includes(props.type)" @click="emailRead(rightClickEmail.emailId)" >
+          <el-dropdown-item v-if="showUnread" @click="emailRead(rightClickEmail.emailId)" >
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="fluent:mail-read-20-regular" width="20" height="20" />
@@ -188,7 +190,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email','send', 'star'].includes(props.type)" @click="starChange(rightClickEmail)">
+          <el-dropdown-item v-if="showStar" @click="starChange(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="solar:star-line-duotone" width="19" height="19"/>
@@ -220,7 +222,10 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item @click="rightDelete(rightClickEmail.emailId)">
+          <el-dropdown-item v-if="type === 'trash'" v-perm="'email:delete'" @click="restoreMail([rightClickEmail.emailId])">
+            <div class="right-dropdown-item">{{ t('restore') }}</div>
+          </el-dropdown-item>
+          <el-dropdown-item @click="deleteMessages([rightClickEmail.emailId], 'delOneEmailConfirm')">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="uiw:delete" width="16" height="20" style="margin-left: 1px;margin-right: 3px" />
@@ -236,6 +241,7 @@
 
 <script setup>
 import {Icon} from "@iconify/vue";
+import {useMailActions} from '@/composables/useMailActions.js'
 import skeletonBlock from "@/components/email-scroll/skeleton/index.vue"
 import {computed, onActivated, reactive, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
 import {useEmailStore} from "@/store/email.js";
@@ -308,6 +314,7 @@ const {t} = useI18n()
 const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const emailStore = useEmailStore();
+const {changeMail, restoreMail} = useMailActions()
 const loading = ref(false);
 const followLoading = ref(false);
 const noLoading = ref(false);
@@ -324,6 +331,7 @@ const scrollbarRef = ref(null)
 // iPad can report a Mac platform when requesting desktop websites.
 const isMacOS = /Mac/.test(navigator.platform) && navigator.maxTouchPoints <= 1
 let reqLock = false
+let refreshPending = false
 let isMobile = ref(innerWidth < 1367)
 let skeletonRows = 0
 const timePaddingRight = ref('');
@@ -459,35 +467,30 @@ watch(() => arrivedState.bottom, (isBottom) => {
 watch(
     () => emailList.map(item => item.checked),
     () => {
-      checkedEmailCount.value = emailList.length
-      if (emailList.length > 0) {
-        updateCheckStatus();
-      }
+      updateCheckStatus();
     },
     {deep: true}
 );
 
 
-watch(() => emailStore.deleteIds, () => {
-  if (emailStore.deleteIds) {
-    deleteEmail(emailStore.deleteIds)
+// KeepAlive 缓存的列表同时接收操作事件，各自根据邮件是否仍应显示来更新。
+watch(() => emailStore.mailChange, change => {
+  if (!change || props.type === 'draft') return
+  const {action, ids} = change
+  if (props.type === 'all-email') {
+    // 回收站删除可能是逻辑删除或物理删除，重新查询以获取正确的标记和总数。
+    if (action === 'trashDelete') refreshList()
+    if (action === 'physics') deleteEmail(ids)
+    return
   }
-})
-
-watch(() => emailStore.cancelStarEmailId, () => {
-  emailList.forEach(email => {
-    if (email.emailId === emailStore.cancelStarEmailId) {
-      email.isStar = 0
-    }
-  })
-})
-
-watch(() => emailStore.addStarEmailId, () => {
-  emailList.forEach(email => {
-    if (email.emailId === emailStore.addStarEmailId) {
-      email.isStar = 1
-    }
-  })
+  if (props.type === 'trash') {
+    if (action === 'move') refreshList()
+    else deleteEmail(ids)
+    return
+  }
+  // 恢复的邮件可能命中不同邮箱、星标或搜索条件，由各列表重新查询。
+  if (action === 'restore') refreshList()
+  if (action === 'move' || action === 'physics') deleteEmail(ids)
 })
 
 window.addEventListener('wheel', (event) => {
@@ -571,31 +574,20 @@ const accountShow = computed(() => {
   return uiStore.accountShow && settingStore.settings.manyEmail === 0
 })
 
-function starChange(email) {
-
-  if (!email.isStar) {
-
-    if (!props.allowStar) return;
-
-    email.isStar = 1;
-    props.starAdd(email.emailId).then(() => {
-      email.isStar = 1;
-      props.starSuccess(email)
-    }).catch(e => {
-      console.error(e)
-      email.isStar = 0
-    })
-  } else {
-
-    email.isStar = 0;
-    props.starCancel(email.emailId).then(() => {
-      email.isStar = 0;
-      props.cancelSuccess?.(email)
-    }).catch(e => {
-      console.error(e)
-      email.isStar = 1;
-    })
+async function starChange(email) {
+  if (!email.isStar && !props.allowStar) return
+  const isStar = email.isStar ? 0 : 1
+  email.isStar = isStar
+  try {
+    await (isStar ? props.starAdd(email.emailId) : props.starCancel(email.emailId))
+  } catch (error) {
+    email.isStar = 1 - isStar
+    console.error(error)
+    return
   }
+  emailStore.updateCachedEmail(email.emailId, {isStar})
+  if (isStar) props.starSuccess?.(email)
+  else props.cancelSuccess?.(email)
 }
 
 function changeAccountShow() {
@@ -617,39 +609,17 @@ function localRead(emailIds) {
   emailIds.forEach(emailId => {
     const index = emailList.findIndex(email => email.emailId === emailId);
     if (index > -1) {
-      emailList[index].unread = EmailUnreadEnum.READ;
+      emailStore.updateCachedEmail(emailId, {unread: EmailUnreadEnum.READ})
       emailList[index].checked = false;
     }
   })
 }
 
-function rightDelete(emailId) {
-
-  if (props.type === 'all-email') {
-    ElMessageBox.confirm(t('delOneEmailConfirm'), {
-      confirmButtonText: t('confirm'),
-      cancelButtonText: t('cancel'),
-      type: 'warning'
-    }).then(() => {
-      props.emailDelete([emailId]).then(() => {
-        ElMessage({
-          message: t('delSuccessMsg'),
-          type: 'success',
-          plain: true
-        })
-        emailStore.deleteIds = [emailId];
-      })
-    })
-    return;
-  }
-  props.emailDelete([emailId]).then(() => {
-    ElMessage({
-      message: t('delSuccessMsg'),
-      type: 'success',
-      plain: true
-    })
-    emailStore.deleteIds = [emailId];
-  })
+// 右键和批量删除共用此入口。普通邮件直接移入回收站，回收站和全部邮件需要确认。
+function deleteMessages(ids, confirmKey) {
+  if (props.type === 'all-email') return changeMail('physics', ids, props.emailDelete, confirmKey)
+  if (props.type === 'trash') return changeMail('trashDelete', ids, props.emailDelete, confirmKey)
+  return changeMail('move', ids, props.emailDelete)
 }
 
 function handleSearch(type, value) {
@@ -674,39 +644,28 @@ async function copyCode(code) {
   }
 }
 
+// 草稿保存在本地，按草稿 ID 交给父组件删除。
 function handleDelete() {
-  ElMessageBox.confirm(t('delEmailsConfirm'), {
-    confirmButtonText: t('confirm'),
-    cancelButtonText: t('cancel'),
-    type: 'warning'
-  }).then(() => {
-
-    if (props.type === 'draft') {
-      const draftIds = getSelectedDraftsIds();
-      emit('delete-draft', draftIds);
-      return;
-    }
-
-    const emailIds = getSelectedMailsIds();
-    props.emailDelete(emailIds).then(() => {
-      ElMessage({
-        message: t('delSuccessMsg'),
-        type: 'success',
-        plain: true
-      })
-      emailStore.deleteIds = emailIds;
-    })
-  })
+  if (props.type === 'draft') {
+    const draftIds = getSelectedDraftsIds()
+    ElMessageBox.confirm(t('delEmailsConfirm'), {
+      confirmButtonText: t('confirm'),
+      cancelButtonText: t('cancel'),
+      type: 'warning'
+    }).then(() => emit('delete-draft', draftIds)).catch(() => {})
+    return
+  }
+  return deleteMessages(getSelectedMailsIds(), 'delEmailsConfirm')
 }
 
+// 从当前列表移除命中的行。多个列表收到相同的 ID，只按实际移除数扣减总数。
 function deleteEmail(emailIds) {
-  emailIds.forEach(emailId => {
-    emailList.forEach((item, index) => {
-      if (emailId === item.emailId) {
-        emailList.splice(index, 1);
-      }
-    })
-  })
+  const before = emailList.length
+  for (let i = emailList.length - 1; i >= 0; i--) {
+    if (emailIds.includes(emailList[i].emailId)) emailList.splice(i, 1)
+  }
+  if (total.value) total.value = Math.max(0, total.value - (before - emailList.length))
+  if (reqLock) refreshPending = true
   if (emailList.length < queryParam.size && !noLoading.value) {
     getEmailList()
   }
@@ -850,7 +809,8 @@ function getEmailList(refresh = false) {
   }
   let start = Date.now();
 
-  return props.getEmailList(emailId, queryParam.size).then(async data => {
+  // 回收站按创建时间和 ID 翻页。刷新时清空两个游标，从最新一页开始。
+  return props.getEmailList(emailId, queryParam.size, emailId ? emailList.at(-1).createTime : undefined).then(async data => {
     let end = Date.now();
     let duration = end - start;
     if (duration < 300 && !emailId) {
@@ -882,6 +842,11 @@ function getEmailList(refresh = false) {
   }).finally(() => {
     loading.value = false
     reqLock = false
+    // 请求期间可能已发生删除或恢复。等旧请求结束后合并刷新，避免旧结果覆盖最新状态。
+    if (refreshPending) {
+      refreshPending = false
+      refreshList()
+    }
   })
 }
 
@@ -901,7 +866,7 @@ function handleList(list) {
       7: { icon: 'ic:round-mark-email-read', color: '#FBBD08', content: t('noRecipient') },
     };
 
-    if (email.isDel) {
+    if (email.isDel === 1) {
       email.isDelContent = t('selectDeleted');
     }
     email.statusIcon = statusIconMap[email.status];
@@ -934,6 +899,10 @@ function refresh() {
 }
 
 function refreshList() {
+  if (reqLock) {
+    refreshPending = true
+    return
+  }
   checkAll.value = false;
   isIndeterminate.value = false;
   getEmailList(true);
