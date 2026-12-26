@@ -466,7 +466,7 @@ onBeforeUnmount(() => {
 
 @media (min-width: 1367px) {
   .header {
-    --subject-offset: calc(var(--mail-checkbox-width) + var(--mail-star-width) + var(--mail-sender-width) + var(--mail-subject-padding));
+    --subject-offset: calc(var(--mail-checkbox-width) + var(--mail-star-width) + var(--mail-sender-width) + var(--mail-subject-padding) - 3px);
   }
 }
 

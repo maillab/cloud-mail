@@ -355,11 +355,10 @@ const userService = {
 		const { salt, hash } = await cryptoUtils.hashPassword(password);
 		const ip = c.req ? reqUtils.getIp(c) : 'Unknown';
 		const { os, browser, device } = c.req ? reqUtils.getUserAgent(c) : { os: '', browser: '', device: 'Desktop' };
-		const db = orm(c);
 
 		// 并发初始化时，只有实际创建管理员的请求会同时创建邮箱。
-		await db.batch([
-			db.insert(user).values({
+		await orm(c).batch([
+			orm(c).insert(user).values({
 				email,
 				type: role?.roleId || 1,
 				password: hash,
@@ -371,7 +370,7 @@ const userService = {
 				browser,
 				device
 			}).onConflictDoNothing(),
-			db.insert(account).select(db.select({
+			orm(c).insert(account).select(orm(c).select({
 				accountId: sql`NULL`,
 				email: sql`${email}`,
 				name: sql`${emailUtils.getName(email)}`,

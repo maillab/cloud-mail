@@ -20,7 +20,9 @@
 
     >
       <template #first>
-        <Icon class="icon" icon="fluent:broom-sparkle-16-regular" width="22" height="22" @click="openBathDelete"/>
+        <ActionTip :label="t('clearEmail')">
+          <Icon class="icon" icon="fluent:broom-sparkle-16-regular" width="22" height="22" @click="openBathDelete"/>
+        </ActionTip>
       </template>
     </emailScroll>
     <el-dialog v-model="showBathDelete" :title="$t('clearEmail')" width="335"
@@ -52,6 +54,8 @@
 </template>
 
 <script setup>
+import ActionTip from '@/components/email-scroll/action-tip.vue'
+import {trimMailSearch} from '@/utils/mail-search.js'
 import {starAdd, starCancel} from "@/request/star.js";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {defineOptions, reactive, ref, watch, onMounted, onBeforeUnmount} from "vue";
@@ -193,7 +197,7 @@ function batchDelete() {
 function rightSearch(type, value) {
   const typeMap = {name: 'sender', user: 'user', account: 'account', subject: 'subject'}
   allEmailStore.setSearchParams({
-    text: value || '',
+    text: trimMailSearch(value),
     type: typeMap[type] || 'subject',
     startDate: '',
     endDate: '',

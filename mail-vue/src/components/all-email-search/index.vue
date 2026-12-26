@@ -85,6 +85,7 @@
 </template>
 
 <script setup>
+import {trimMailSearch} from '@/utils/mail-search.js'
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {Icon} from '@iconify/vue'
 import {useI18n} from 'vue-i18n'
@@ -259,8 +260,9 @@ function formatSearchDate(dateValue, endOfDay = false) {
 }
 
 function handleSearch() {
+  searchText.value = trimMailSearch(searchText.value)
   allEmailStore.setSearchParams({
-    text: searchText.value.trim(),
+    text: searchText.value,
     type: searchType.value,
     status: mailStatus.value,
     startDate: formatSearchDate(startDate.value),

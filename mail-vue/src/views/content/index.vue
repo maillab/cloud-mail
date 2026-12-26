@@ -1,20 +1,32 @@
 <template>
   <div class="box">
     <div class="header-actions">
-      <Icon class="icon" icon="material-symbols-light:arrow-back-ios-new" width="20" height="20" @click="handleBack"/>
-      <Icon v-perm="'email:delete'" class="icon" icon="uiw:delete" width="16" height="16" @click="handleDelete"/>
-      <span class="star" v-if="emailStore.contentData.showStar">
-        <Icon class="icon" @click="changeStar" v-if="email.isStar" icon="fluent-color:star-16" width="20" height="20"/>
-        <Icon class="icon" @click="changeStar" v-else icon="solar:star-line-duotone" width="18.5" height="18.5"/>
-      </span>
-      <Icon class="icon" v-if="emailStore.contentData.showReply" @click="openReply" icon="fluent-mdl2:reply" width="19" height="19" />
-      <Icon class="icon" v-if="emailStore.contentData.showReply" @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
+      <ActionTip :label="t('back')">
+        <Icon class="icon" icon="material-symbols-light:arrow-back-ios-new" width="20" height="20" @click="handleBack"/>
+      </ActionTip>
+      <ActionTip v-if="hasPerm('email:delete')" :label="t(emailStore.contentData.delType === 'trash' ? 'deletePermanently' : 'delete')">
+        <Icon class="icon" icon="uiw:delete" width="16" height="16" @click="handleDelete"/>
+      </ActionTip>
+      <ActionTip v-if="emailStore.contentData.showStar" :label="t(email.isStar ? 'unstar' : 'star')">
+        <span class="star">
+          <Icon class="icon" @click="changeStar" v-if="email.isStar" icon="fluent-color:star-16" width="20" height="20"/>
+          <Icon class="icon" @click="changeStar" v-else icon="solar:star-line-duotone" width="18.5" height="18.5"/>
+        </span>
+      </ActionTip>
+      <ActionTip v-if="emailStore.contentData.showReply" :label="t('reply')">
+        <Icon class="icon" @click="openReply" icon="fluent-mdl2:reply" width="19" height="19" />
+      </ActionTip>
+      <ActionTip v-if="emailStore.contentData.showReply" :label="t('forward')">
+        <Icon class="icon" @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
+      </ActionTip>
       <folder-menu v-if="canMove" :folders="emailStore.folders" :current-id="email.folderId"
                    :moving="moving" @move="handleMove" />
-      <el-button v-if="emailStore.contentData.delType === 'trash'" link class="restore-button"
-                 :aria-label="t('restore')" @click="handleRestore">
-        <Icon icon="carbon:reset-alt" width="18" height="18" />
-      </el-button>
+      <ActionTip v-if="emailStore.contentData.delType === 'trash'" :label="t('restore')">
+        <el-button link class="restore-button"
+                   :aria-label="t('restore')" @click="handleRestore">
+          <Icon icon="carbon:reset-alt" width="18" height="18" />
+        </el-button>
+      </ActionTip>
     </div>
     <div></div>
     <el-scrollbar class="scrollbar">
@@ -88,6 +100,8 @@
   </div>
 </template>
 <script setup>
+import ActionTip from '@/components/email-scroll/action-tip.vue'
+import {hasPerm} from '@/perm/perm.js'
 import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
 import {useRoute, useRouter} from 'vue-router'
@@ -333,7 +347,7 @@ async function handleDelete() {
   padding: 9px 15px 9px;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 22px;
   box-shadow: var(--header-actions-border);
   font-size: 18px;
   .restore-button {

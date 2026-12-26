@@ -12,24 +12,27 @@
 
         <Icon class="icon reload" icon="ion:reload" width="18" height="18" @click="refresh"/>
         <slot name="first"></slot>
-        <Icon v-perm="'email:delete'" class="icon delete" icon="uiw:delete" width="16" height="16"
-              v-if="getSelectedMailsIds().length > 0"
-              @click="handleDelete"/>
-        <Icon class="icon delete" icon="fluent:mail-read-20-regular" width="21" height="21"
-              v-if="showUnread && selectedReceivedIds.length"
-              @click="handleRead"/>
+        <ActionTip v-if="checkedEmailCount && canDelete" :label="t(type === 'trash' ? 'deletePermanently' : 'delete')">
+          <Icon class="icon delete" icon="uiw:delete" width="16" height="16" @click="handleDelete"/>
+        </ActionTip>
+        <ActionTip v-if="showUnread && selectedReceivedIds.length" :label="t('markAsRead')">
+          <Icon class="icon delete" icon="fluent:mail-read-20-regular" width="21" height="21" @click="handleRead"/>
+        </ActionTip>
         <folder-menu v-if="checkedEmailCount && canMove" :folders="emailStore.folders" :moving="moving"
                      :current-id="selectedFolderId" :email-ids="getSelectedMailsIds()" @move="moveMessages($event, getSelectedMailsIds())" />
-        <el-button v-if="type === 'trash' && checkedEmailCount" link class="restore-button"
-                   :aria-label="t('restore')" @click="restoreMail(getSelectedMailsIds())">
-          <Icon icon="carbon:reset-alt" width="18" height="18" />
-        </el-button>
+        <ActionTip v-if="type === 'trash' && checkedEmailCount" :label="t('restore')">
+          <el-button link class="restore-button"
+                     :aria-label="t('restore')" @click="restoreMail(getSelectedMailsIds())">
+            <Icon icon="carbon:reset-alt" width="18" height="18" />
+          </el-button>
+        </ActionTip>
       </div>
 
       <div class="header-right">
         <span class="email-count" v-if="total">{{ $t('emailCount', {total: total}) }}</span>
-        <Icon v-if="showAccountIcon" class="more-icon icon" width="16" height="16" icon="akar-icons:dot-grid-fill"
-              @click="changeAccountShow"/>
+        <ActionTip v-if="showAccountIcon" :label="t('mailboxList')">
+          <Icon class="more-icon icon" width="16" height="16" icon="akar-icons:dot-grid-fill" @click="changeAccountShow"/>
+        </ActionTip>
       </div>
     </div>
 
@@ -210,7 +213,7 @@
               <span>{{ t('restore') }}</span>
             </div>
           </el-dropdown-item>
-          <el-dropdown-item v-if="hasPerm(type === 'all-email' ? 'all-email:delete' : 'email:delete')"
+          <el-dropdown-item v-if="canDelete"
                             :divided="canForward || type === 'trash' || type === 'all-email'" @click="deleteMessages([rightClickEmail.emailId], 'delOneEmailConfirm')">
             <template #default>
               <div class="right-dropdown-item">
@@ -262,6 +265,7 @@
 </template>
 
 <script setup>
+import ActionTip from '@/components/email-scroll/action-tip.vue'
 import {Icon} from "@iconify/vue";
 import {useMailActions} from '@/composables/useMailActions.js'
 import skeletonBlock from "@/components/email-scroll/skeleton/index.vue"
@@ -341,6 +345,7 @@ const uiStore = useUiStore();
 const emailStore = useEmailStore();
 const canReply = computed(() => ['email', 'folder', 'star'].includes(props.type))
 const canForward = computed(() => canReply.value || props.type === 'send')
+const canDelete = computed(() => hasPerm(props.type === 'all-email' ? 'all-email:delete' : 'email:delete'))
 const canMove = computed(() => ['email', 'send', 'folder', 'star'].includes(props.type))
 const {changeMail, restoreMail, moveMessages, moving} = useMailActions()
 const loading = ref(false);
@@ -406,6 +411,7 @@ defineExpose({
   handleList,
   emailList,
   firstLoad,
+  loading,
   latestEmail,
   noLoading,
   total
@@ -1422,7 +1428,7 @@ function renderHighlight(value, field) {
     flex-wrap: wrap;
     align-items: center;
     position: relative;
-    column-gap: 20px;
+    column-gap: 22px;
     row-gap: 8px;
     padding-left: 2px;
     color: var(--el-text-color-primary);;
