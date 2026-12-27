@@ -1,3 +1,5 @@
+import orm from '../entity/orm';
+import { sql } from 'drizzle-orm';
 import userService from '../service/user-service';
 
 const dbInit = {
@@ -17,7 +19,18 @@ const dbInit = {
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
+		await this.initCache(c);
 		await userService.initAdmin(c);
+	},
+
+	async initCache(c) {
+		const db = orm(c);
+		await db.run(sql`CREATE TABLE IF NOT EXISTS cache (
+				key TEXT PRIMARY KEY NOT NULL,
+				value TEXT NOT NULL,
+				expire_time INTEGER
+			)`);
+		await db.run(sql`CREATE INDEX IF NOT EXISTS idx_cache_expire_time ON cache(expire_time)`);
 	},
 
 	// 3.7 记录邮件移入回收站的时间，并初始化文件夹、回收站清理和文件夹权限。
