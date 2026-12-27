@@ -20,6 +20,9 @@ importers:
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.4(@cloudflare/workers-types@5.20261207.1)
+      entities:
+        specifier: 7.0.1
+        version: 7.0.1
       hono:
         specifier: 4.13.18
         version: 4.13.18

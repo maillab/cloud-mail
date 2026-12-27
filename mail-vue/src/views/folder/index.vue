@@ -38,12 +38,12 @@ onBeforeUnmount(() => {
 function getEmailList(emailId, size) {
   const params = {folderId: props.folderId, emailId, size}
   const filters = search.searchParams
-  return emailStore.fetchList(full => emailList({...params, full}, filters))
+  return emailList(params, filters)
 }
 
 function jumpContent(email) {
   emailStore.contentData = {
-    email: emailStore.toContentEmail(email),
+    email: { ...email },
     delType: 'logic',
     showStar: true,
     showReply: true,

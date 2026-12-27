@@ -1,10 +1,11 @@
+import cache from '../infra/cache';
 import BizError from '../error/biz-error';
 import constant from '../const/constant';
 import jwtUtils from '../utils/jwt-utils';
 import KvConst from '../const/kv-const';
 import dayjs from 'dayjs';
 import userService from '../service/user-service';
-import permService from '../service/perm-service';
+import loginService from '../service/login-service';
 import settingService from '../service/setting-service';
 import { t } from '../i18n/i18n'
 import app from '../hono/hono';
@@ -37,7 +38,7 @@ const requirePerms = [
 	'/role/tree',
 	'/role/set',
 	'/role/setDefault',
-	'/allEmail/list',
+	'/allEmail/list', '/allEmail/message',
 	'/allEmail/delete',
 	'/allEmail/batchDelete',
 	'/allEmail/latest',
@@ -82,7 +83,7 @@ const premKey = {
 	'user:set-status': ['/user/setStatus', '/user/restore'],
 	'user:set-type': ['/user/setType'],
 	'user:delete': ['/user/delete','/user/deleteAccount'],
-	'all-email:query': ['/allEmail/list','/allEmail/latest'],
+	'all-email:query': ['/allEmail/list', '/allEmail/message','/allEmail/latest'],
 	'all-email:delete': ['/allEmail/delete','/allEmail/batchDelete'],
 	'setting:query': ['/setting/query'],
 	'setting:set': ['/setting/set', '/setting/setBackground','/setting/deleteBackground','/setting/setBlacklist'],
@@ -126,7 +127,8 @@ app.use('*', async (c, next) => {
 	}
 
 	const { userId, token } = result;
-	const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
+	const needsPerms = requirePerms.some(prefix => path.startsWith(prefix));
+	const { authInfo, permKeys } = await loginService.getAuthInfo(c, userId, needsPerms);
 
 	if (!authInfo) {
 		throw new BizError(t('authExpired'), 401);
@@ -136,14 +138,7 @@ app.use('*', async (c, next) => {
 		throw new BizError(t('authExpired'), 401);
 	}
 
-	const permIndex = requirePerms.findIndex(item => {
-		return path.startsWith(item);
-	});
-
-	if (permIndex > -1) {
-
-		const permKeys = await permService.userPermKeys(c, authInfo.user.userId);
-
+	if (needsPerms) {
 		const userPaths = permKeyToPaths(permKeys);
 
 		const userPermIndex = userPaths.findIndex(item => {
@@ -162,7 +157,7 @@ app.use('*', async (c, next) => {
 	if (!nowTime.isSame(refreshTime)) {
 		authInfo.refreshTime = dayjs().toISOString();
 		await userService.updateUserInfo(c, authInfo.user.userId);
-		await c.env.kv.put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+		await cache(c).put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 	}
 
 	c.set('user',authInfo.user)

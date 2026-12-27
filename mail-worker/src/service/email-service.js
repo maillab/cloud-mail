@@ -1,8 +1,8 @@
 import orm from '../entity/orm';
 import email from '../entity/email';
-import { emailListColumns, emailBriefColumns, EMAIL_LIST_TEXT_LEN } from '../lib/email-list-columns';
+import { emailListColumns } from '../lib/email-list-columns';
 import { attConst, emailConst, isDel, settingConst } from '../const/entity-const';
-import { and, desc, eq, gt, inArray, notInArray, lt, count, asc, sql, ne, or, like, lte, gte } from 'drizzle-orm';
+import { getTableColumns, isNull, and, desc, eq, gt, inArray, notInArray, lt, count, asc, sql, ne, or, like, lte, gte } from 'drizzle-orm';
 import { star } from '../entity/star';
 import settingService from './setting-service';
 import accountService from './account-service';
@@ -11,7 +11,7 @@ import emailUtils from '../utils/email-utils';
 import fileUtils from '../utils/file-utils';
 import { Resend } from 'resend';
 import attService from './att-service';
-import { parseHTML } from 'linkedom';
+import { imageTags, renderTags } from '../utils/html-tags';
 import userService from './user-service';
 import roleService from './role-service';
 import user from '../entity/user';
@@ -29,7 +29,14 @@ import verifyUtils from '../utils/verify-utils';
 import { notifyMailWsFromContext } from '../websocket/notify';
 import proxyService from './proxy-service';
 
+const EMAIL_LIST_TEXT_LEN = 200;
+
 const emailService = {
+
+	toListText(item) {
+		const raw = emailUtils.htmlToListText(item.content) || emailUtils.formatText(item.text);
+		return raw.replace(/\s+/g, ' ').trim().slice(0, EMAIL_LIST_TEXT_LEN);
+	},
 
 	async list(c, params, userId) {
 
@@ -40,7 +47,6 @@ const emailService = {
 			size,
 			timeSort,
 			allReceive,
-			full,
 			text,
 			searchType,
 			startDate,
@@ -57,7 +63,6 @@ const emailService = {
 		timeSort = Number(timeSort);
 		accountId = Number(accountId);
 		allReceive = Number(allReceive);
-		full = Number(full);
 
 		if (isNaN(type)) {
 			type = 0;
@@ -70,12 +75,6 @@ const emailService = {
 		if (isNaN(size) || (trash && size < 1)) {
 			size = 10;
 		}
-
-		if (isNaN(full)) {
-			full = 1;
-		}
-
-		full = full === 1;
 
 		if (size > 50) {
 			size = 50;
@@ -97,16 +96,16 @@ const emailService = {
 		} else if (!trash && emailId) {
 			cursor = timeSort ? gt(email.emailId, emailId) : lt(email.emailId, emailId);
 		}
-		const columns = full ? emailListColumns : emailBriefColumns;
 
 		// 回收站按当前页的邮件逐条查星标，避免关联星标表改变创建时间索引的扫描顺序。
 		const starFilter = and(eq(star.emailId, email.emailId), eq(star.userId, userId));
 		const starId = trash
 			? sql`(select ${star.starId} from ${star} where ${starFilter} limit 1)`
 			: star.starId;
-		const query = orm(c)
+		const db = orm(c);
+		const query = db
 			.select({
-				...columns,
+				...emailListColumns,
 				starId
 			})
 			.from(email)
@@ -120,69 +119,59 @@ const emailService = {
 			query.orderBy(timeSort ? asc(email.emailId) : desc(email.emailId));
 		}
 
-		const listQuery = query.limit(size).all();
+		const listQuery = query.limit(size);
+		const queries = [listQuery];
+		if (!cursor) {
+			queries.push(db.select({ total: count() }).from(email)
+				.innerJoin(account, eq(account.accountId, email.accountId))
+				.where(and(...filters)));
 
-		const totalQuery = orm(c).select({ total: count() }).from(email)
-			.innerJoin(
-				account,
-				eq(account.accountId, email.accountId)
-			)
-			.where(and(...filters))
-			.get();
+			// 只有默认收发件箱需要增量收信的最新邮件 ID。
+			if (defaultMailbox) {
+				queries.push(db.select({
+					emailId: email.emailId,
+					accountId: email.accountId,
+					userId: email.userId,
+				}).from(email).where(and(
+					eq(email.userId, userId),
+					eq(email.type, type),
+					eq(email.folderId, 0),
+					eq(email.isDel, isDel.NORMAL),
+					allReceive ? undefined : eq(email.accountId, accountId)
+				)).orderBy(desc(email.emailId)).limit(1));
+			}
+		}
 
-		// 只有默认收发件箱需要增量收信的最新邮件 ID。
-		const latestEmailQuery = !defaultMailbox ? undefined : orm(c).select({
-			emailId: email.emailId,
-			accountId: email.accountId,
-			userId: email.userId,
-		}).from(email).where(
-			and(
-				eq(email.userId, userId),
-				eq(email.type, type),
-				eq(email.folderId, 0),
-				eq(email.isDel, isDel.NORMAL),
-				allReceive ? undefined : eq(email.accountId, accountId)
-			))
-			.orderBy(desc(email.emailId)).limit(1).get();
-
-		let [list, totalRow, latestEmail] = await Promise.all([listQuery, totalQuery, latestEmailQuery]);
-
-		list = list.map(item => ({
+		const [rows, totals, latest] = cursor ? [await listQuery.all()] : await db.batch(queries);
+		await this.fillMissingSummaries(c, rows);
+		const list = rows.map(item => ({
 			...item,
 			isStar: item.starId != null ? 1 : 0
 		}));
 
-		if (full) {
-			await this.emailAddAtt(c, list);
-		} else {
-			this.applyListText(list);
-		}
-
-		if (!defaultMailbox) return { list, total: totalRow.total };
-
-		if (!latestEmail) {
-			latestEmail = {
-				emailId: 0,
-				accountId: accountId,
-				userId: userId,
-			}
-		}
-
-		return { list, total: totalRow.total, latestEmail };
+		if (cursor) return { list };
+		const total = totals[0].total;
+		if (!defaultMailbox) return { list, total };
+		const latestEmail = latest[0] ?? { emailId: 0, accountId, userId };
+		return { list, total, latestEmail };
 	},
 
-	toListText(item) {
-		const raw = emailUtils.formatText(item.text) || emailUtils.htmlToListText(item.content);
-		return raw.replace(/\s+/g, ' ').trim().slice(0, EMAIL_LIST_TEXT_LEN);
-	},
-
-	applyListText(list) {
-		for (const item of list) {
-			item.listText = this.toListText(item);
-			delete item.text;
-			delete item.content;
-		}
-		return list;
+	// 个人详情限制邮件归属和可见状态，管理端由 all-email:query 权限独立授权。
+	async message(c, id, { userId, admin = false }) {
+		const emailId = Number(id);
+		if (!Number.isSafeInteger(emailId) || emailId <= 0) throw new BizError(t('mailNotFound'), 404);
+		const db = orm(c);
+		const match = eq(email.emailId, emailId);
+		const item = admin
+			? await db.select().from(email).where(and(match, ne(email.status, emailConst.status.SAVING))).get()
+			: await db.select(getTableColumns(email)).from(email)
+				.innerJoin(account, eq(account.accountId, email.accountId))
+				.where(and(match, eq(email.userId, userId), eq(account.userId, userId),
+					eq(account.isDel, isDel.NORMAL), inArray(email.isDel, [isDel.NORMAL, emailConst.TRASH])))
+				.get();
+		if (!item) throw new BizError(t('mailNotFound'), 404);
+		item.attList = await attService.selectByEmailIds(c, [emailId]);
+		return item;
 	},
 
 	// 时间范围先通过窄索引筛出 ID，避免逐行读取大字段之后的 create_time。
@@ -270,10 +259,8 @@ const emailService = {
 		return conditions;
 	},
 
-	allEmailListFilters({ emailId, name, subject, accountEmail, userEmail, type, timeSort, withCursor = true, text, searchType, startDate, endDate }) {
-		const conditions = [
-			ne(email.status, emailConst.status.SAVING)
-		];
+	allEmailListFilters({ emailId, name, subject, accountEmail, userEmail, type, timeSort, text, searchType, startDate, endDate }) {
+		const conditions = [];
 
 		if (type === 'send') {
 			conditions.push(eq(email.type, emailConst.type.SEND));
@@ -334,7 +321,7 @@ const emailService = {
 		const timeCond = this.createTimeCondition({ startDate, endDate });
 		if (timeCond) conditions.push(timeCond);
 
-		if (withCursor && emailId) {
+		if (emailId) {
 			conditions.push(timeSort ? gt(email.emailId, emailId) : lt(email.emailId, emailId));
 		}
 
@@ -374,7 +361,7 @@ const emailService = {
 
 	receive(c, params, cidAttList, r2domain) {
 		params.content = this.imgReplace(params.content, cidAttList, r2domain)
-		return orm(c).insert(email).values({ ...params }).returning().get();
+		return orm(c).insert(email).values({ ...params, summary: this.toListText(params) }).returning().get();
 	},
 
 	normalizeAddressList(value) {
@@ -717,6 +704,7 @@ const emailService = {
 			await userService.incrUserSendCount(c, deliveredCount, userId);
 		}
 
+		emailData.summary = this.toListText(emailData);
 		const emailResult = await orm(c).insert(email).values(emailData).returning().get();
 
 		if (imageDataList.length > 0) {
@@ -1162,15 +1150,13 @@ const emailService = {
 			return ''
 		}
 
-		const { document } = parseHTML(content);
-
-		const images = Array.from(document.querySelectorAll('img'));
+		const images = imageTags(content);
 
 		const useAtts = []
 
 		for (const img of images) {
 
-			const src = img.getAttribute('src');
+			const src = img.attrs.get('src');
 			if (src && src.startsWith('cid:') && cidAttList) {
 
 				const cid = src.replace(/^cid:/, '');
@@ -1178,7 +1164,7 @@ const emailService = {
 
 				if (attCidIndex > -1) {
 					const cidAtt = cidAttList[attCidIndex];
-					img.setAttribute('src', '{{domain}}' + cidAtt.key);
+					img.attrs.set('src', '{{domain}}' + cidAtt.key);
 					useAtts.push(cidAtt)
 				}
 
@@ -1187,7 +1173,7 @@ const emailService = {
 			r2domain = domainUtils.toOssDomain(r2domain)
 
 			if (src && src.startsWith(r2domain + '/')) {
-				img.setAttribute('src', src.replace(r2domain + '/', '{{domain}}'));
+				img.attrs.set('src', src.replace(r2domain + '/', '{{domain}}'));
 			}
 
 		}
@@ -1196,7 +1182,7 @@ const emailService = {
 			att.type = attConst.type.EMBED
 		})
 
-		return document.toString();
+		return renderTags(content, images);
 	},
 
 	selectById(c, emailId) {
@@ -1233,10 +1219,7 @@ const emailService = {
 			.orderBy(desc(email.emailId))
 			.limit(50);
 
-		await this.emailAddAtt(c, list);
-		for (const item of list) {
-			item.listText = this.toListText(item);
-		}
+		await this.fillMissingSummaries(c, list);
 		return list;
 	},
 
@@ -1281,12 +1264,11 @@ const emailService = {
 
 	async allList(c, params) {
 
-		let { emailId, size, name, subject, accountEmail, userEmail, type, timeSort, full, text, searchType, startDate, endDate } = params;
+		let { emailId, size, name, subject, accountEmail, userEmail, type, timeSort, text, searchType, startDate, endDate } = params;
 
 		size = Number(size);
 		emailId = Number(emailId) || 0;
 		timeSort = Number(timeSort);
-		full = Number(full);
 
 		if (type === undefined) {
 			type = 'receive';
@@ -1300,66 +1282,51 @@ const emailService = {
 			size = 50;
 		}
 
-		if (isNaN(full)) {
-			full = 1;
-		}
-
-		full = full === 1;
-
 		const filters = this.allEmailListFilters({ emailId, name, subject, accountEmail, userEmail, type, timeSort, text, searchType, startDate, endDate });
-		const countFilters = this.allEmailListFilters({ emailId, name, subject, accountEmail, userEmail, type, timeSort, text, searchType, startDate, endDate, withCursor: false });
-		const searchUser = Boolean(text?.trim() && searchType === 'user');
-		const columns = full ? emailListColumns : emailBriefColumns;
-
-		const listWhere = and(...filters);
-		const countWhere = and(...countFilters);
-		const query = orm(c).select({ ...columns, userEmail: user.email })
+		const db = orm(c);
+		const listWhere = and(ne(email.status, emailConst.status.SAVING), ...filters);
+		const query = db.select({ ...emailListColumns, userEmail: user.email })
 			.from(email)
-			.leftJoin(user, eq(email.userId, user.userId));
-		if (listWhere) query.where(listWhere);
+			.leftJoin(user, eq(email.userId, user.userId))
+			.where(listWhere)
+			.orderBy(timeSort ? asc(email.emailId) : desc(email.emailId))
+			.limit(size);
 
-		// count 不搜用户时无需 join user
-		const queryCount = userEmail || searchUser
-			? orm(c).select({ total: count() })
-				.from(email)
-				.leftJoin(user, eq(email.userId, user.userId))
-			: orm(c).select({ total: count() })
-				.from(email);
-		if (countWhere) queryCount.where(countWhere);
-
-		if (timeSort) {
-			query.orderBy(asc(email.emailId));
-		} else {
-			query.orderBy(desc(email.emailId));
+		if (emailId) {
+			const list = await query.all();
+			await this.fillMissingSummaries(c, list);
+			return { list };
 		}
 
-		const listQuery = query.limit(size).all();
-		const totalQuery = queryCount.get();
-		const latestEmailQuery = orm(c).select({
+		let totalQuery;
+		if (!filters.length) {
+			// status 非空。无筛选时用总数减去保存中的数量，常量内联以匹配部分索引。
+			totalQuery = db.all(sql`
+				SELECT (SELECT count(*) FROM ${email})
+				     - (SELECT count(*) FROM ${email} WHERE ${email.status} = ${emailConst.status.SAVING}) AS total
+			`.inlineParams());
+		} else {
+			totalQuery = db.select({ total: count() }).from(email);
+			if (userEmail || (text?.trim() && searchType === 'user')) {
+				totalQuery.leftJoin(user, eq(email.userId, user.userId));
+			}
+			totalQuery.where(listWhere);
+		}
+		const latestEmailQuery = db.select({
 			emailId: email.emailId,
 			accountId: email.accountId,
 			userId: email.userId,
 		}).from(email)
 			.where(eq(email.type, emailConst.type.RECEIVE))
-			.orderBy(desc(email.emailId)).limit(1).get();
+			.orderBy(desc(email.emailId)).limit(1);
 
-		let [list, totalRow, latestEmail] = await Promise.all([listQuery, totalQuery, latestEmailQuery]);
-
-		if (full) {
-			await this.emailAddAtt(c, list);
-		} else {
-			this.applyListText(list);
-		}
-
-		if (!latestEmail) {
-			latestEmail = {
-				emailId: 0,
-				accountId: 0,
-				userId: 0,
-			}
-		}
-
-		return { list: list, total: totalRow.total, latestEmail };
+		const [list, [totalRow], [latestEmail]] = await db.batch([query, totalQuery, latestEmailQuery]);
+		await this.fillMissingSummaries(c, list);
+		return {
+			list,
+			total: totalRow.total,
+			latestEmail: latestEmail ?? { emailId: 0, accountId: 0, userId: 0 }
+		};
 	},
 
 	async allEmailLatest(c, params) {
@@ -1377,27 +1344,8 @@ const emailService = {
 			.orderBy(desc(email.emailId))
 			.limit(50);
 
-		await this.emailAddAtt(c, list);
-		for (const item of list) {
-			item.listText = this.toListText(item);
-		}
+		await this.fillMissingSummaries(c, list);
 		return list;
-	},
-
-	async emailAddAtt(c, list) {
-
-		const emailIds = list.map(item => item.emailId);
-
-		if (emailIds.length > 0) {
-
-			const attList = await attService.selectByEmailIds(c, emailIds);
-
-			list.forEach(emailRow => {
-				const atts = attList.filter(attRow => attRow.emailId === emailRow.emailId);
-				emailRow.attList = atts;
-			});
-		}
-
 	},
 
 	// 管理员恢复账号数据时只恢复逻辑删除的邮件，用户移入回收站的邮件仍由用户处理。
@@ -1560,6 +1508,53 @@ const emailService = {
 	userMailFilter(userId, emailIds, state) {
 		const ids = String(emailIds).split(',').map(Number).filter(Number.isSafeInteger);
 		return and(eq(email.userId, userId), eq(email.isDel, state), inArray(email.emailId, ids));
+	},
+
+	// NULL 表示尚未处理，空字符串表示已处理但没有可显示的内容。
+	async fillMissingSummaries(c, list) {
+		const missing = list.filter(item => item.summary === null);
+		if (!missing.length) return;
+
+		const db = orm(c);
+		const ids = [...new Set(missing.map(item => item.emailId))];
+		const summaries = new Map();
+		const updates = [];
+		// 限制单次正文读取量。并发请求已回填的行直接复用摘要。
+		const batchSize = 10;
+		for (let i = 0; i < ids.length; i += batchSize) {
+			const rows = await db.select({
+				emailId: email.emailId,
+				summary: email.summary,
+				text: sql`CASE WHEN ${email.summary} IS NULL THEN ${email.text} END`,
+				content: sql`CASE WHEN ${email.summary} IS NULL THEN ${email.content} END`
+			}).from(email).where(inArray(email.emailId, ids.slice(i, i + batchSize)));
+
+			for (const row of rows) {
+				const summary = row.summary ?? this.toListText(row);
+				summaries.set(row.emailId, summary);
+				if (row.summary === null) {
+					updates.push(db.update(email).set({ summary })
+						.where(and(eq(email.emailId, row.emailId), isNull(email.summary))));
+				}
+			}
+		}
+		for (const item of missing) item.summary = summaries.get(item.emailId) ?? '';
+		if (!updates.length) return;
+
+		// 当前列表直接使用生成的摘要，后台一次性回写。失败的记录在下次读取时重试。
+		let ctx;
+		try {
+			ctx = c.executionCtx;
+		} catch {
+			// 非 Worker 环境下 Hono 可能没有执行上下文。
+		}
+		if (!ctx?.waitUntil) {
+			await db.batch(updates);
+			return;
+		}
+		ctx.waitUntil(db.batch(updates).catch(error => {
+			console.error('Failed to save email summaries', error.message);
+		}));
 	}
 };
 

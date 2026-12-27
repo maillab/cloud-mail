@@ -1,5 +1,5 @@
 <template>
-  <div class="box">
+  <div v-if="email" class="box">
     <div class="header-actions">
       <ActionTip :label="t('back')">
         <Icon class="icon" icon="material-symbols-light:arrow-back-ios-new" width="20" height="20" @click="handleBack"/>
@@ -7,9 +7,9 @@
       <ActionTip v-if="hasPerm('email:delete')" :label="t(emailStore.contentData.delType === 'trash' ? 'deletePermanently' : 'delete')">
         <Icon class="icon" icon="uiw:delete" width="16" height="16" @click="handleDelete"/>
       </ActionTip>
-      <ActionTip v-if="emailStore.contentData.showStar" :label="t(email.isStar ? 'unstar' : 'star')">
+      <ActionTip v-if="summary && emailStore.contentData.showStar" :label="t(summary.isStar ? 'unstar' : 'star')">
         <span class="star">
-          <Icon class="icon" @click="changeStar" v-if="email.isStar" icon="fluent-color:star-16" width="20" height="20"/>
+          <Icon class="icon" @click="changeStar" v-if="summary.isStar" icon="fluent-color:star-16" width="20" height="20"/>
           <Icon class="icon" @click="changeStar" v-else icon="solar:star-line-duotone" width="18.5" height="18.5"/>
         </span>
       </ActionTip>
@@ -131,10 +131,12 @@ import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
 import {useRoute, useRouter} from 'vue-router'
 import FolderMenu from '@/components/email-scroll/folder-menu.vue'
+import {useMailDetail} from '@/composables/useMailDetail.js'
 import {useMailActions} from '@/composables/useMailActions.js'
 import {emailDelete, emailRead, emailTranslate, trashDelete} from "@/request/email.js";
 import {Icon} from "@iconify/vue";
 import {useEmailStore} from "@/store/email.js";
+import {useUserStore} from '@/store/user.js'
 import {useAccountStore} from "@/store/account.js";
 import {formatDetailDate} from "@/utils/day.js";
 import {starAdd, starCancel} from "@/request/star.js";
@@ -168,12 +170,32 @@ const showPreview = ref(false)
 const srcList = reactive([])
 
 
-const email = computed(() => emailStore.contentData.email || {
-  emailId: 0,
-  attList: [],
-  content: '',
-  text: '',
-  recipient: '[]',
+const summary = computed(() => emailStore.contentData.email)
+const readDetail = useMailDetail()
+const admin = route.params.mailbox === 'all-mail'
+const userId = useUserStore().user.userId
+const email = ref(emailStore.openDetail(summary.value?.emailId, admin, userId))
+
+onMounted(async () => {
+  // Older sessions may only have the selected summary.
+  if (!email.value) {
+    const source = router.currentRoute.value
+    const id = summary.value?.emailId
+    const detail = id && await readDetail(id, admin)
+    if (source !== router.currentRoute.value) return
+    if (!detail) return router.replace({name: 'email'})
+    email.value = emailStore.openDetail(id, admin, userId)
+    await nextTick()
+  }
+  senderResizeObserver = new ResizeObserver(updateSenderWrap)
+  if (sendNameRef.value) senderResizeObserver.observe(sendNameRef.value)
+  nextTick(updateSenderWrap)
+  const {emailId, unread} = email.value
+  if (emailStore.contentData.showUnread && !admin && unread === EmailUnreadEnum.UNREAD) {
+    emailRead([emailId]).then(() => {
+      emailStore.updateCachedEmail(emailId, {unread: EmailUnreadEnum.READ})
+    }).catch(console.error)
+  }
 })
 
 const translation = ref(null)
@@ -191,7 +213,7 @@ const translateActionText = computed(() => {
   return showTranslated.value ? t('showOriginal') : t('showTranslation')
 })
 
-const ccText = computed(() => formateReceive(email.value.cc))
+const ccText = computed(() => formateReceive(email.value?.cc))
 
 watch(() => email.value?.emailId, () => {
   resetTranslationState()
@@ -235,7 +257,7 @@ async function toggleTranslate() {
 }
 
 const sentViaEmail = computed(() => {
-  const raw = String(email.value.senderEmail || '').trim()
+  const raw = String(email.value?.senderEmail || '').trim()
   if (!raw) return ''
   const matched = raw.match(/<([^>]+)>/)
   const address = (matched ? matched[1] : raw).trim()
@@ -247,7 +269,6 @@ watch(() => accountStore.currentAccountId, () => {
   handleBack()
 })
 
-let readRequesting = false
 
 function contentWidth(el) {
   const range = document.createRange()
@@ -274,51 +295,17 @@ function updateSenderWrap() {
 }
 
 
-function tryMarkRead() {
-  if (!emailStore.contentData.showUnread || readRequesting) return
-  const current = email.value
-  if (!current?.emailId || current.unread !== EmailUnreadEnum.UNREAD) return
-
-  // 等详情数据就绪（detailMap 已写入，或正文已有内容）再标已读
-  const full = emailStore.detailMap[current.emailId]
-  const detailReady = !!full || !!(current.content || current.text)
-  if (!detailReady) return
-
-  readRequesting = true
-  const emailId = current.emailId
-  emailStore.updateCachedEmail(emailId, {unread: EmailUnreadEnum.READ})
-  emailRead([emailId]).finally(() => {
-    readRequesting = false
-  })
-}
-
-watch(
-  () => [
-    email.value?.emailId,
-    email.value?.content,
-    email.value?.text,
-    emailStore.detailMap[email.value?.emailId]
-  ],
-  () => tryMarkRead(),
-  { flush: 'post' }
-)
-
 watch(
   () => [email.value?.name, email.value?.sendEmail, sentViaEmail.value],
   () => nextTick(updateSenderWrap)
 )
 
 onMounted(() => {
-  tryMarkRead()
   window.addEventListener('keydown', handleKeyDown);
-  senderResizeObserver = new ResizeObserver(() => updateSenderWrap())
-  if (sendNameRef.value) senderResizeObserver.observe(sendNameRef.value)
-  nextTick(updateSenderWrap)
 })
 
 onUnmounted(() => {
   emailStore.contentData.showUnread = false;
-  readRequesting = false
   window.removeEventListener('keydown', handleKeyDown);
   senderResizeObserver?.disconnect()
 })
@@ -369,7 +356,7 @@ function formateReceive(recipient) {
 }
 
 async function changeStar() {
-  const item = email.value
+  const item = summary.value
   const id = item.emailId
   const inTrash = emailStore.contentData.delType === 'trash'
   const next = item.isStar ? 0 : 1
@@ -393,7 +380,7 @@ const handleBack = () => {
 }
 
 const {changeMail, restoreMail, moveMessages, moving} = useMailActions()
-const canMove = computed(() => email.value.emailId
+const canMove = computed(() => email.value?.emailId
     && ['inbox', 'sent', 'folder', 'starred'].includes(route.params.mailbox))
 
 async function handleMove(folderId) {

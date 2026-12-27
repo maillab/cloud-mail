@@ -1,28 +1,23 @@
-import { parseHTML } from 'linkedom';
+import { scanTags, renderTags } from '../utils/html-tags';
 
-export default function emailHtmlTemplate(html) {
-
-	const { document } = parseHTML(html);
-	document.querySelectorAll('script').forEach(script => script.remove());
-	// 去掉内联事件和 javascript: 伪协议，避免 innerHTML 后再执行。
-	document.querySelectorAll('*').forEach(el => {
-		for (const name of el.getAttributeNames()) {
-			const lower = name.toLowerCase();
-			if (lower.startsWith('on') || lower === 'srcdoc') {
-				el.removeAttribute(name);
-				continue;
-			}
-			if (!['href', 'src', 'xlink:href', 'action', 'formaction', 'poster', 'background'].includes(lower)) {
-				continue;
-			}
-			const value = (el.getAttribute(name) || '').trim();
-			if (/^(javascript|vbscript):/i.test(value)) {
-				el.removeAttribute(name);
+export default function emailHtmlTemplate(html, nonce) {
+	html = html.replace(/{{domain}}/g, '/');
+	const tags = scanTags(html, (name, tail, closing) => !closing &&
+		(/^(script|iframe|object|embed|base|meta)$/.test(name) || /\b(?:on[\w-]*|srcdoc|href|src|action|formaction|poster|background)\s*=/i.test(tail)));
+	for (const tag of tags) {
+		if (/^(script|iframe|object|embed|base|meta)$/.test(tag.name)) {
+			tag.remove = true;
+			continue;
+		}
+		for (const [name, value] of tag.attrs) {
+			if (name.startsWith('on') || name === 'srcdoc' ||
+				(/^(href|src|xlink:href|action|formaction|poster|background)$/.test(name) &&
+					/^(javascript|vbscript):/i.test(value.replace(/[\x00-\x20]/g, '')))) {
+				tag.attrs.delete(name);
 			}
 		}
-	});
-	html = document.toString();
-	html = html.replace(/{{domain}}/g, '/');
+	}
+	html = renderTags(html, tags);
 	const safeHtmlJson = JSON.stringify(html).replace(/</g, '\\u003C');
 
 	return `<!DOCTYPE html>
@@ -57,7 +52,7 @@ export default function emailHtmlTemplate(html) {
         <div id='container' class='content-html'></div>
     </div>
 
-    <script>
+    <script nonce="${nonce}">
 
         function renderHTML(html) {
             const container = document.getElementById('container');

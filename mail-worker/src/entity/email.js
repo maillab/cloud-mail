@@ -8,6 +8,7 @@ export const email = sqliteTable('email', {
 	accountId: integer('account_id').notNull(),
 	userId: integer('user_id').notNull(),
 	subject: text('subject'),
+	summary: text('summary'),
 	code: text('code').default('').notNull(),
 	text: text('text'),
 	content: text('content'),

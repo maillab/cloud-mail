@@ -1,4 +1,4 @@
-import { parseHTML } from 'linkedom';
+import { decodeHTML } from 'entities';
 
 const emailUtils = {
 
@@ -35,46 +35,21 @@ const emailUtils = {
 			.trim();
 	},
 
-	htmlToText(content) {
-		if (!content) return ''
-		try {
-			const wrappedContent = content.includes('<body')
-				? content
-				: `<!DOCTYPE html><html><body>${content}</body></html>`;
-			const { document } = parseHTML(wrappedContent);
-			document.querySelectorAll('style, script, title').forEach(el => el.remove());
-			let text = document.body.innerText;
-			return this.formatText(text);
-		} catch (e) {
-			console.error(e)
-			return ''
+	htmlToText(content, separator = '\n') {
+		if (!content) return '';
+		let text = String(content)
+			.replace(/<!--[\s\S]*?-->/g, ' ')
+			.replace(/<(script|style|title|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
+		// 列表只需空格，跳过正文的分段处理。
+		if (separator !== ' ') {
+			text = text.replace(/<\/?(?:br|p|div|li|tr|td|th|h[1-6]|blockquote|section|article|table|ul|ol)(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi, separator);
 		}
+		text = text.replace(/<\/?[a-z!](?:[^"'<>]|"[^"]*"|'[^']*')*>/gi, ' ');
+		return this.formatText(decodeHTML(text).replace(/\u00a0/g, ' '));
 	},
 
-	// 邮件列表只需纯文本摘要，避免为整封正文构造 DOM。
 	htmlToListText(content) {
-		if (!content) return '';
-		const text = String(content)
-			.replace(/<!--[\s\S]*?-->/g, ' ')
-			.replace(/<(script|style|title|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
-			.replace(/<\/?(?:br|p|div|li|tr|td|th|h[1-6]|blockquote|section|article|table|ul|ol)\b[^>]*>/gi, ' ')
-			.replace(/<[^>]*>/g, ' ')
-			.replace(/&(#(?:x[\da-f]+|\d+)|amp|lt|gt|quot|apos|nbsp|ndash|mdash|hellip|copy|reg|trade);/gi, (entity, name) => {
-				const named = {
-					amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
-					ndash: '–', mdash: '—', hellip: '…', copy: '©', reg: '®', trade: '™'
-				};
-				if (name[0] !== '#') return named[name.toLowerCase()] || entity;
-				const codePoint = name[1]?.toLowerCase() === 'x'
-					? Number.parseInt(name.slice(2), 16)
-					: Number.parseInt(name.slice(1), 10);
-				try {
-					return Number.isFinite(codePoint) ? String.fromCodePoint(codePoint) : entity;
-				} catch {
-					return entity;
-				}
-			});
-		return this.formatText(text);
+		return this.htmlToText(content, ' ');
 	}
 };
 

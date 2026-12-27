@@ -174,6 +174,7 @@ const en = {
     bounced: 'Bounced',
     attachments: 'Attachments',
     attCount: 'Total {total}',
+    trashCleanupHint: 'Auto-delete after 1 day | Auto-delete after {days} days',
     emailCount: 'Total {total}',
     error404: '404 Not Found',
     home: 'Home',

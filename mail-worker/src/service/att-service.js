@@ -5,7 +5,7 @@ import r2Service from './r2-service';
 import constant from '../const/constant';
 import fileUtils from '../utils/file-utils';
 import { attConst } from '../const/entity-const';
-import { parseHTML } from 'linkedom';
+import { imageTags, renderTags } from '../utils/html-tags';
 import { v4 as uuidv4 } from 'uuid';
 import domainUtils from '../utils/domain-uitls';
 import settingService from "./setting-service";
@@ -37,7 +37,14 @@ const attService = {
 
 		}
 
-		await orm(c).insert(att).values(attachments).run();
+		// D1 每条 SQL 最多绑定 100 个参数。分批生成 INSERT，整封邮件的附件记录一起提交。
+		const db = orm(c);
+		const batchSize = 6;
+		const inserts = [];
+		for (let i = 0; i < attachments.length; i += batchSize) {
+			inserts.push(db.insert(att).values(attachments.slice(i, i + batchSize)));
+		}
+		if (inserts.length) await db.batch(inserts);
 	},
 
 	list(c, params, userId) {
@@ -57,23 +64,21 @@ const attService = {
 
 		const { r2Domain } = await settingService.query(c);
 
-		const { document } = parseHTML(content);
-
-		const images = Array.from(document.querySelectorAll('img'));
+		const images = imageTags(content);
 
 		let imageDataList = [];
 
 		for (const img of images) {
 
 			//邮件正文base64图片转cid附件
-			const src = img.getAttribute('src');
+			const src = img.attrs.get('src');
 			if (src && src.startsWith('data:image')) {
 				const file = fileUtils.base64ToFile(src);
 				const buff = await file.arrayBuffer();
 				const cid = uuidv4().replace(/-/g, '');
 				const key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(buff) + fileUtils.getExtFileName(file.name);
 
-				img.setAttribute('src', 'cid:' + cid);
+				img.attrs.set('src', 'cid:' + cid);
 
 				const attData = {};
 				attData.key = key;
@@ -90,7 +95,7 @@ const attService = {
 			// TinyMCE 可能把路径收成 ../attachments 或 /attachments
 			const proxyUrl = proxyService.fromProxyPath(src);
 			if (proxyUrl) {
-				img.setAttribute('src', proxyUrl);
+				img.attrs.set('src', proxyUrl);
 			}
 
 			const attKey = this.fromAttSrc(src);
@@ -101,7 +106,7 @@ const attService = {
 			if (fromOss || attKey) {
 
 				const cid = uuidv4().replace(/-/g, '')
-				img.setAttribute('src', 'cid:' + cid);
+				img.attrs.set('src', 'cid:' + cid);
 
 				const attData = {};
 
@@ -119,13 +124,13 @@ const attService = {
 
 			}
 
-			const hasInlineWidth = img.hasAttribute('width');
-			const style = img.getAttribute('style') || '';
+			const hasInlineWidth = img.attrs.has('width');
+			const style = img.attrs.get('style') || '';
 			const hasStyleWidth = /(^|\s)width\s*:\s*[^;]+/.test(style);
 
 			if (!hasInlineWidth && !hasStyleWidth) {
 				const newStyle = (style ? style.trim().replace(/;$/, '') + '; ' : '') + 'max-width: 100%;';
-				img.setAttribute('style', newStyle);
+				img.attrs.set('style', newStyle);
 			}
 		}
 
@@ -159,7 +164,7 @@ const attService = {
 
 		imageDataList = imageDataList.filter(image => image.content);
 
-		return { imageDataList, html: document.toString() };
+		return { imageDataList, html: renderTags(content, images) };
 	},
 
 	async saveSendAtt(c, attList, userId, accountId, emailId) {

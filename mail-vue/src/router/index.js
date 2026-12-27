@@ -4,6 +4,8 @@ import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
 import {cvtR2Url} from "@/utils/convert.js";
 
+import {useEmailStore} from '@/store/email.js'
+
 const routes = [
     {
         path: '/',
@@ -133,6 +135,7 @@ router.beforeEach((to, from, next) => {
     }
 
     if (!token && to.path.startsWith('/login')) {
+        useEmailStore().clearDetails()
         loadBackground(next)
         return
     }

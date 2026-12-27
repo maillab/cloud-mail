@@ -1,11 +1,11 @@
 import role from '../entity/role';
 import orm from '../entity/orm';
-import { eq, asc, inArray, and } from 'drizzle-orm';
+import { eq, asc, inArray, and, exists, or, sql } from 'drizzle-orm';
 import BizError from '../error/biz-error';
 import rolePerm from '../entity/role-perm';
+import regKey from '../entity/reg-key';
 import perm from '../entity/perm';
 import { permConst, roleConst } from '../const/entity-const';
-import userService from './user-service';
 import user from '../entity/user';
 import verifyUtils from '../utils/verify-utils';
 import { t } from '../i18n/i18n.js';
@@ -72,55 +72,57 @@ const roleService = {
 	async setRole(c, params) {
 		validateFolderCount(params.folderCount);
 
-		let { name, permIds, roleId, banEmail, availDomain } = params;
-
-		if (!name) {
-			throw new BizError(t('emptyRoleName'));
-		}
-
-		delete params.isDefault
-
-		const notEmailIndex = banEmail.findIndex(item => (!verifyUtils.isEmail(item) && !verifyUtils.isDomain(item)) && item !== "*")
-
-		if (notEmailIndex > -1) {
+		const { name, permIds, roleId, banEmail, availDomain, isDefault, ...fields } = params;
+		if (!name) throw new BizError(t('emptyRoleName'));
+		if (banEmail.some(item => item !== '*' && !verifyUtils.isEmail(item) && !verifyUtils.isDomain(item))) {
 			throw new BizError(t('notEmail'));
 		}
 
-		banEmail = banEmail.join(',')
+		const db = orm(c);
+		const target = eq(role.roleId, roleId);
+		const roleExists = exists(db.select({ id: role.roleId }).from(role).where(target));
+		const statements = [
+			db.update(role).set({
+				...fields, name, banEmail: banEmail.join(','), availDomain: availDomain.join(',')
+			}).where(target).returning({ id: role.roleId }),
+			db.delete(rolePerm).where(and(eq(rolePerm.roleId, roleId), roleExists))
+		];
 
-		availDomain = availDomain.join(',')
-
-		await orm(c).update(role).set({...params, banEmail, availDomain}).where(eq(role.roleId, roleId)).run();
-		await orm(c).delete(rolePerm).where(eq(rolePerm.roleId, roleId)).run();
-
-		if (permIds.length > 0) {
-			const rolePermList = permIds.map(permId => ({ permId, roleId: roleId }));
-			await orm(c).insert(rolePerm).values(rolePermList).run();
+		// 权限列表只绑定一个 JSON 参数。角色已被删除时，不写入孤立权限。
+		if (permIds.length) {
+			const permissions = db.select({
+				id: sql`NULL`,
+				roleId: sql`${roleId}`,
+				permId: sql`value`
+			}).from(sql`json_each(${JSON.stringify(permIds)})`).where(roleExists);
+			statements.push(db.insert(rolePerm).select(permissions));
 		}
 
+		const [updated] = await db.batch(statements);
+		if (!updated.length) throw new BizError(t('roleNotExist'));
 	},
 
-	async delete(c, params) {
+	async delete(c, { roleId }) {
+		const db = orm(c);
+		const target = eq(role.roleId, roleId);
+		const defaultRole = db.select({ id: role.roleId }).from(role)
+			.where(eq(role.isDefault, roleConst.isDefault.OPEN)).limit(1);
 
-		const { roleId } = params;
+		// 在批次内检查目标和默认角色。任一条件不满足，跳过所有写入。
+		const removable = and(target, eq(role.isDefault, roleConst.isDefault.CLOSE), exists(defaultRole));
+		const canDelete = exists(db.select({ id: role.roleId }).from(role).where(removable));
+		const results = await db.batch([
+			db.select({ isDefault: role.isDefault }).from(role).where(target),
+			db.update(user).set({ type: sql`${defaultRole}` }).where(and(eq(user.type, roleId), canDelete)),
+			db.delete(regKey).where(and(eq(regKey.roleId, roleId), canDelete)),
+			db.delete(rolePerm).where(and(eq(rolePerm.roleId, roleId), canDelete)),
+			db.delete(role).where(removable).returning({ id: role.roleId })
+		]);
 
-		const roleRow = await orm(c).select().from(role).where(eq(role.roleId, roleId)).get();
-
-		if (!roleRow) {
-			throw new BizError(t('notExist'));
-		}
-
-		if (roleRow.isDefault) {
-			throw new BizError(t('delDefRole'));
-		}
-
-		const defRoleRow = await orm(c).select().from(role).where(eq(role.isDefault, roleConst.isDefault.OPEN)).get();
-
-		await userService.updateAllUserType(c, defRoleRow.roleId, roleId);
-
-		await orm(c).delete(rolePerm).where(eq(rolePerm.roleId, roleId)).run();
-		await orm(c).delete(role).where(eq(role.roleId, roleId)).run();
-
+		const [current] = results[0];
+		if (!current) throw new BizError(t('notExist'));
+		if (current.isDefault) throw new BizError(t('delDefRole'));
+		if (!results.at(-1).length) throw new BizError(t('roleNotExist'));
 	},
 
 	roleSelectUse(c) {
@@ -131,13 +133,20 @@ const roleService = {
 		return await orm(c).select().from(role).where(eq(role.isDefault, roleConst.isDefault.OPEN)).get();
 	},
 
-	async setDefault(c, params) {
-		const roleRow = await orm(c).select().from(role).where(eq(role.roleId, params.roleId)).get();
-		if (!roleRow) {
-			throw new BizError(t('roleNotExist'));
-		}
-		await orm(c).update(role).set({ isDefault: 0 }).run();
-		await orm(c).update(role).set({ isDefault: 1 }).where(eq(role.roleId, params.roleId)).run();
+	async setDefault(c, { roleId }) {
+		const db = orm(c);
+		const target = eq(role.roleId, roleId);
+		const { OPEN, CLOSE } = roleConst.isDefault;
+
+		// 只更新原默认角色和目标角色。目标不存在时保留原默认角色。
+		const updated = await db.update(role).set({
+			isDefault: sql`CASE WHEN ${target} THEN ${OPEN} ELSE ${CLOSE} END`
+		}).where(and(
+			or(target, eq(role.isDefault, OPEN)),
+			exists(db.select({ id: role.roleId }).from(role).where(target))
+		)).returning({ id: role.roleId });
+
+		if (!updated.length) throw new BizError(t('roleNotExist'));
 	},
 
 	selectById(c, roleId) {

@@ -174,6 +174,7 @@ const zh = {
     bounced: '发送失败',
     attachments: '附件列表',
     attCount: '共 {total} 个',
+    trashCleanupHint: '{days}天后自动清理',
     emailCount: '共 {total} 封',
     error404: '404错误, 找不到页面',
     home: '返回首页',

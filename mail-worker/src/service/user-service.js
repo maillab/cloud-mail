@@ -1,12 +1,13 @@
+import cache from '../infra/cache';
 import BizError from '../error/biz-error';
 import accountService from './account-service';
 import orm from '../entity/orm';
 import user from '../entity/user';
 import account from '../entity/account';
+import role from '../entity/role';
 import folder from '../entity/folder';
-import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { emailConst, isDel, roleConst, settingConst, userConst } from '../const/entity-const';
-import kvConst from '../const/kv-const';
 import KvConst from '../const/kv-const';
 import cryptoUtils from '../utils/crypto-utils';
 import emailService from './email-service';
@@ -27,37 +28,41 @@ import userContext from '../security/user-context';
 const userService = {
 
 	async loginUserInfo(c, userId) {
+		const db = orm(c);
+		// D1 batch 按列名返回结果，关联查询中的同名字段需要不同的别名。
+		const profile = db.select({
+			userId: sql`${user.userId}`.as('profile_id'),
+			email: sql`${user.email}`.as('profile_email'),
+			sendCount: sql`${user.sendCount}`.as('profile_send_count'),
+			type: user.type,
+			account,
+			role: {
+				...getTableColumns(role),
+				name: sql`${role.name}`.as('role_name'),
+				createTime: sql`${role.createTime}`.as('role_create_time'),
+				sort: sql`${role.sort}`.as('role_sort'),
+				userId: sql`${role.userId}`.as('role_user_id')
+			}
+		}).from(user)
+			.leftJoin(account, sql`${account.email} COLLATE NOCASE = ${user.email}`)
+			.leftJoin(role, eq(role.roleId, user.type))
+			.where(and(eq(user.userId, userId), eq(user.isDel, isDel.NORMAL)))
+			.limit(1);
 
-		const userRow = await userService.selectById(c, userId);
-
-		if (!userRow) {
+		const [[info], perms] = await db.batch([profile, permService.userPermKeysQuery(db, userId)]);
+		if (!info?.account) {
 			throw new BizError(t('authExpired'), 401);
 		}
 
-		const [account, roleRow, permKeys] = await Promise.all([
-			accountService.selectByEmailIncludeDel(c, userRow.email),
-			roleService.selectById(c, userRow.type),
-			userRow.email === c.env.admin ? Promise.resolve(['*']) : permService.userPermKeys(c, userId)
-		]);
-
-		const user = {};
-		user.userId = userRow.userId;
-		user.sendCount = userRow.sendCount;
-		user.email = userRow.email;
-		user.account = account;
-		user.name = account.name;
-		user.permKeys = permKeys;
-		user.role = roleRow;
-		user.type = userRow.type;
-
-		if (c.env.admin === userRow.email) {
-			user.role = constant.ADMIN_ROLE
-			user.type = 0;
-		}
-
-		return user;
+		const isAdmin = info.email === c.env.admin;
+		return {
+			...info,
+			name: info.account.name,
+			permKeys: isAdmin ? ['*'] : perms.map(perm => perm.permKey),
+			role: isAdmin ? constant.ADMIN_ROLE : info.role,
+			type: isAdmin ? 0 : info.type
+		};
 	},
-
 
 	async resetPassword(c, params, userId) {
 
@@ -75,12 +80,12 @@ const userService = {
 		}
 
 		const sessionToken = await userContext.getToken(c);
-		const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
+		const authInfo = await cache(c).get(KvConst.AUTH_INFO + userId, { type: 'json' });
 		if (!authInfo) {
 			return;
 		}
 		authInfo.tokens = sessionToken ? [sessionToken] : [];
-		await c.env.kv.put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+		await cache(c).put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 	},
 
 	selectByEmail(c, email) {
@@ -91,9 +96,43 @@ const userService = {
 			.get();
 	},
 
-	async insert(c, params) {
-		const { userId } = await orm(c).insert(user).values({ ...params }).returning().get();
-		return userId;
+	// 用户、可选的 OAuth 绑定和主邮箱在同一个 D1 批次中提交。
+	async createUserAccount(c, params, binding = null) {
+		const db = orm(c);
+		const ip = reqUtils.getIp(c);
+		const userId = sql`last_insert_rowid()`;
+		const statements = [
+			db.insert(user).values({
+				...params, ...reqUtils.getUserAgent(c),
+				createIp: ip, activeIp: ip, activeTime: sql`CURRENT_TIMESTAMP`
+			}).returning({ userId: user.userId })
+		];
+
+		// UPDATE 保留刚插入的用户 ID，并防止并发请求覆盖已有绑定。
+		if (binding) {
+			statements.push(db.update(oauth).set({ userId }).where(and(
+				eq(oauth.oauthId, binding.oauthId),
+				eq(oauth.oauthUserId, binding.oauthUserId),
+				eq(oauth.userId, 0)
+			)));
+		}
+
+		// OAuth 更新零行时，利用 account.user_id 的非空约束让 D1 回滚整个批次。
+		statements.push(db.insert(account).values({
+			email: params.email,
+			name: emailUtils.getName(params.email),
+			userId: binding ? sql`CASE WHEN changes() = 1 THEN ${userId} END` : userId
+		}));
+
+		try {
+			const [[created]] = await db.batch(statements);
+			return created.userId;
+		} catch (error) {
+			if (binding && error.message?.includes('NOT NULL constraint failed: account.user_id')) {
+				throw new BizError(t('authExpired'));
+			}
+			throw error;
+		}
 	},
 
 	selectByEmailIncludeDel(c, email) {
@@ -116,21 +155,27 @@ const userService = {
 		const { syncDelete } = await settingService.query(c);
 		if (syncDelete === settingConst.syncDelete.OPEN) {
 			await this.physicsDelete(c, { userIds: String(userId) });
-			await c.env.kv.delete(kvConst.AUTH_INFO + userId)
+			await cache(c).delete(KvConst.AUTH_INFO + userId)
 			return;
 		}
 		await orm(c).update(user).set({ isDel: isDel.DELETE }).where(eq(user.userId, userId)).run();
-		await c.env.kv.delete(kvConst.AUTH_INFO + userId)
+		await cache(c).delete(KvConst.AUTH_INFO + userId)
 	},
 
 	async physicsDelete(c, params) {
 		let { userIds } = params;
 		userIds = userIds.split(',').map(Number);
 		await starService.removeByUserIds(c, userIds);
-		await accountService.physicsDeleteByUserIds(c, userIds);
-		await orm(c).delete(folder).where(inArray(folder.userId, userIds)).run();
+		await emailService.physicsDeleteUserIds(c, userIds);
+		const db = orm(c);
+		await db.delete(folder).where(inArray(folder.userId, userIds)).run();
 		await oauthService.deleteByUserIds(c, userIds);
-		await orm(c).delete(user).where(inArray(user.userId, userIds)).run();
+
+		// 最后一起删除邮箱账号和用户，避免用户删除失败时邮箱地址已被释放。
+		await db.batch([
+			db.delete(account).where(inArray(account.userId, userIds)),
+			db.delete(user).where(inArray(user.userId, userIds))
+		]);
 	},
 
 	async list(c, params) {
@@ -255,10 +300,7 @@ const userService = {
 		return { list, total };
 	},
 
-	async updateUserInfo(c, userId, recordCreateIp = false) {
-
-
-
+	async updateUserInfo(c, userId) {
 		const activeIp = reqUtils.getIp(c);
 
 		const {os, browser, device} = reqUtils.getUserAgent(c);
@@ -271,10 +313,6 @@ const userService = {
 			activeTime: dayjs().format('YYYY-MM-DD HH:mm:ss')
 		};
 
-		if (recordCreateIp) {
-			params.createIp = activeIp;
-		}
-
 		await orm(c)
 			.update(user)
 			.set(params)
@@ -286,7 +324,7 @@ const userService = {
 
 		const { password, userId } = params;
 		await this.resetPassword(c, { password }, userId);
-		await c.env.kv.delete(KvConst.AUTH_INFO + userId);
+		await cache(c).delete(KvConst.AUTH_INFO + userId);
 	},
 
 	async setStatus(c, params) {
@@ -300,7 +338,7 @@ const userService = {
 			.run();
 
 		if (status === userConst.status.BAN) {
-			await c.env.kv.delete(KvConst.AUTH_INFO + userId);
+			await cache(c).delete(KvConst.AUTH_INFO + userId);
 		}
 	},
 
@@ -421,11 +459,7 @@ const userService = {
 
 		const { salt, hash } = await saltHashUtils.hashPassword(password);
 
-		const userId = await userService.insert(c, { email, password: hash, salt, type });
-
-		await userService.updateUserInfo(c, userId, true);
-
-		await accountService.insert(c, { userId: userId, email, type, name: emailUtils.getName(email) });
+		await userService.createUserAccount(c, { email, password: hash, salt, type });
 	},
 
 	async resetDaySendCount(c) {

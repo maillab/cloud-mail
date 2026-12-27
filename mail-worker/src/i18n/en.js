@@ -31,6 +31,7 @@ const en = {
 	senderAccountNotExist: 'Sender email does not exist',
 	noSendProvider: 'Email sending service is not configured',
 	sendEmailNotCurUser: 'Sender email does not belong to current user',
+	mailNotFound: 'Message not found or deleted',
 	notExistEmailReply: 'Mail does not exist and cannot be replied to',
 	imageAttLimit: 'The maximum number of image attachments is 10',
 	attLimit: 'The maximum number of attachments is 10.',

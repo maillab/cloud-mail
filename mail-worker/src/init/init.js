@@ -85,6 +85,22 @@ const dbInit = {
 		} catch (error) {
 			console.warn(`3.7 migration skipped: ${error.message}`);
 		}
+
+		try {
+			await db.batch([
+				db.prepare('ALTER TABLE email ADD COLUMN summary TEXT DEFAULT NULL'),
+				db.prepare('DROP INDEX IF EXISTS idx_email_name_nocase'),
+				db.prepare('DROP INDEX IF EXISTS idx_email_subject_nocase'),
+				db.prepare(`CREATE TABLE IF NOT EXISTS cache (
+					key TEXT PRIMARY KEY NOT NULL,
+					value TEXT NOT NULL,
+					expire_time INTEGER
+				)`),
+				db.prepare('CREATE INDEX IF NOT EXISTS idx_cache_expire_time ON cache(expire_time)')
+			]);
+		} catch (error) {
+			console.warn(`3.7 summary and cache migration skipped: ${error.message}`);
+		}
 	},
 
 	async v3_6DB(c) {
@@ -166,8 +182,6 @@ const dbInit = {
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_list_account ON email(user_id, account_id, type, is_del, email_id)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_star_user_email ON star(user_id, email_id)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_star_email_user ON star(email_id, user_id)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_name_nocase ON email(name COLLATE NOCASE)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_subject_nocase ON email(subject COLLATE NOCASE)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_to_email_nocase ON email(to_email COLLATE NOCASE)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_send_email_nocase ON email(send_email COLLATE NOCASE)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_noone_id ON email(email_id) WHERE status = 7`),

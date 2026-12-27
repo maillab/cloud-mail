@@ -1,4 +1,4 @@
-import { parseHTML } from 'linkedom';
+import { scanTags, renderTags } from '../utils/html-tags';
 import { and, eq, or, sql } from 'drizzle-orm';
 import orm from '../entity/orm';
 import email from '../entity/email';
@@ -213,24 +213,43 @@ const proxyService = {
 		}
 	},
 
+	mediaTags(html) {
+		return scanTags(html, (name, tail, closing) => name === 'picture' || (!closing &&
+			(/^(img|source|video|audio|track|input|style)$/.test(name) || /\s(?:style|background)\s*=/i.test(tail))));
+	},
+
 	// 在生成代理链接前移除疑似追踪图：宽或高为 0，或宽高均为 1px 的外链图片。
 	// 检查普通、懒加载和响应式图片来源，也识别已经改写过的代理链接。
-	removeTrackingImages(document, r2Domain) {
-		const isExternal = url => this.fromProxyPath(url) || this.shouldProxyUrl(url, r2Domain);
-		const hasExternalImage = el => ATTRS.some(attr => isExternal(el.getAttribute(attr))) ||
-			el.getAttribute('srcset')?.split(',').some(candidate => isExternal(candidate.trim().split(/\s+/, 1)[0]));
+	removeTrackingImages(tags, r2Domain) {
+		const external = url => this.fromProxyPath(url) || this.shouldProxyUrl(url, r2Domain);
+		const hasExternal = tag => ATTRS.some(key => external(tag.attrs.get(key))) ||
+			tag.attrs.get('srcset')?.split(',').some(part => external(part.trim().split(/\s+/, 1)[0]));
+		const tiny = tag => {
+			const width = this.imageDimension(tag, 'width');
+			const height = this.imageDimension(tag, 'height');
+			return width === 0 || height === 0 || (width === 1 && height === 1);
+		};
 
-		for (const img of document.querySelectorAll('img')) {
-			const width = this.imageDimension(img, 'width');
-			const height = this.imageDimension(img, 'height');
-			if (width !== 0 && height !== 0 && !(width === 1 && height === 1)) {
-				continue;
-			}
-
-			// picture 的 source 也可能提供外链，命中后一起移除。
-			const picture = img.parentElement?.localName === 'picture' ? img.parentElement : null;
-			if (hasExternalImage(img) || (picture && Array.from(picture.querySelectorAll('source')).some(hasExternalImage))) {
-				(picture || img).remove();
+		let picture;
+		for (const tag of tags) {
+			if (tag.name === 'picture') {
+				if (!tag.closing) {
+					picture = { start: tag, external: false, tiny: false };
+				} else {
+					if (picture?.tiny && picture.external) {
+						picture.start.remove = true;
+						picture.start.end = tag.end;
+					}
+					picture = null;
+				}
+			} else if (tag.name === 'source' && picture && hasExternal(tag)) {
+				picture.external = true;
+			} else if (tag.name === 'img' && tiny(tag)) {
+				if (picture) picture.tiny = true;
+				if (hasExternal(tag)) {
+					tag.remove = true;
+					if (picture) picture.external = true;
+				}
 			}
 		}
 	},
@@ -238,7 +257,9 @@ const proxyService = {
 	// 优先读取内联样式，再回退到对应的 HTML 属性。
 	// 仅识别过滤规则所需的 0 和 1px，其余值返回 undefined。
 	imageDimension(img, name) {
-		const value = (img.style.getPropertyValue(name) || img.getAttribute(name) || '').replace(/\s*!important$/i, '').trim();
+		const style = img.attrs.get('style') || '';
+		const dimension = style.split(';').reverse().find(rule => rule.split(':', 1)[0].trim().toLowerCase() === name);
+		const value = (dimension?.split(':')[1] || img.attrs.get(name) || '').replace(/\s*!important$/i, '').trim();
 		if (/^(?:0+(?:\.0+)?|\.0+)(?:px|%)?$/i.test(value)) {
 			return 0;
 		}
@@ -249,63 +270,46 @@ const proxyService = {
 
 	// Telegram 预览将图片属性、srcset 和 CSS url 改成同源代理地址。
 	async applyRewrite(html, rewriteUrl, r2Domain) {
-		const { document } = parseHTML(html);
-		this.removeTrackingImages(document, r2Domain);
+		const tags = this.mediaTags(html);
+		this.removeTrackingImages(tags, r2Domain);
 		const updates = [];
-		const rewriteAttr = async (el, attr) => {
-			const path = await rewriteUrl(el.getAttribute(attr));
-			if (path) {
-				el.setAttribute(attr, path);
+		for (const tag of tags) {
+			if (tag.remove || tag.closing) continue;
+			const { attrs } = tag;
+			for (const key of ATTRS) {
+				if (!attrs.has(key)) continue;
+				updates.push(Promise.resolve(rewriteUrl(attrs.get(key))).then(path => {
+					if (path) attrs.set(key, path);
+				}));
 			}
-		};
-
-		document.querySelectorAll('img,source,video,audio,track,input').forEach(el => {
-			ATTRS.forEach(attr => updates.push(rewriteAttr(el, attr)));
-			const srcset = el.getAttribute('srcset');
-			if (srcset) {
-				updates.push(this.rewriteSrcset(srcset, rewriteUrl).then(value => el.setAttribute('srcset', value)));
+			if (attrs.has('srcset')) {
+				updates.push(this.rewriteSrcset(attrs.get('srcset'), rewriteUrl).then(value => attrs.set('srcset', value)));
 			}
-		});
-
-		document.querySelectorAll('[background]').forEach(el => updates.push(rewriteAttr(el, 'background')));
-		document.querySelectorAll('[style]').forEach(el => {
-			updates.push(this.rewriteCssUrls(el.getAttribute('style'), rewriteUrl).then(value => el.setAttribute('style', value)));
-		});
-		document.querySelectorAll('style').forEach(el => {
-			updates.push(this.rewriteCssUrls(el.textContent, rewriteUrl).then(value => { el.textContent = value; }));
-		});
-
+			if (attrs.has('style')) {
+				updates.push(this.rewriteCssUrls(attrs.get('style'), rewriteUrl).then(value => attrs.set('style', value)));
+			}
+			if (tag.name === 'style') {
+				updates.push(this.rewriteCssUrls(tag.body, rewriteUrl).then(value => { tag.body = value; }));
+			}
+		}
 		await Promise.all(updates);
-		return document.toString();
+		return renderTags(html, tags);
 	},
 
 	// 把正文里的 /proxy?url= 还原成原始地址。
 	applyRestore(html) {
-		const { document } = parseHTML(html);
-		const restoreAttr = (el, attr) => {
-			const original = this.fromProxyPath(el.getAttribute(attr));
-			if (original) {
-				el.setAttribute(attr, original);
+		const tags = this.mediaTags(html);
+		for (const tag of tags) {
+			const { attrs } = tag;
+			for (const key of ATTRS) {
+				const original = this.fromProxyPath(attrs.get(key));
+				if (original) attrs.set(key, original);
 			}
-		};
-
-		document.querySelectorAll('img,source,video,audio,track,input').forEach(el => {
-			ATTRS.forEach(attr => restoreAttr(el, attr));
-			const srcset = el.getAttribute('srcset');
-			if (srcset) {
-				el.setAttribute('srcset', this.restoreSrcset(srcset));
-			}
-		});
-
-		document.querySelectorAll('[background]').forEach(el => restoreAttr(el, 'background'));
-		document.querySelectorAll('[style]').forEach(el => {
-			el.setAttribute('style', this.restoreCssUrls(el.getAttribute('style')));
-		});
-		document.querySelectorAll('style').forEach(el => {
-			el.textContent = this.restoreCssUrls(el.textContent);
-		});
-
-		return document.toString();
+			if (attrs.has('srcset')) attrs.set('srcset', this.restoreSrcset(attrs.get('srcset')));
+			if (attrs.has('style')) attrs.set('style', this.restoreCssUrls(attrs.get('style')));
+			if (tag.name === 'style') tag.body = this.restoreCssUrls(tag.body);
+		}
+		return renderTags(html, tags);
 	},
 
 	// 从新旧代理链接中还原原图地址，兼容编辑器输出的相对地址。

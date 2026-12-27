@@ -63,6 +63,37 @@ button, input, select, textarea {
     white-space: nowrap !important;
 }
 
+.el-message.message-detail.is-plain {
+    top: 1px !important;
+    left: 50%;
+    right: auto;
+    margin: 0;
+    background-color: #f9edbe;
+    border: 1px solid #f0c36d;
+    border-radius: 0 0 2px 2px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .2);
+    color: #222;
+    padding: 6px 10px;
+    transition: none !important;
+    animation: none !important;
+    transform: translateX(-50%) !important;
+}
+
+@media (max-width: 767px) {
+    .el-message.message-detail.is-plain {
+        left: 50% !important;
+    }
+}
+
+.el-message.message-detail .el-message__content {
+    color: inherit;
+    font-weight: 600;
+}
+
+.el-message.message-detail .el-message__icon {
+    display: none !important;
+}
+
 .message-bottom {
     top: auto !important;
     bottom: 20px !important;
