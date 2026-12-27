@@ -11,7 +11,7 @@ import emailUtils from '../utils/email-utils';
 import fileUtils from '../utils/file-utils';
 import { Resend } from 'resend';
 import attService from './att-service';
-import { parseHTML } from 'linkedom';
+import { imageTags, renderTags } from '../utils/html-tags';
 import userService from './user-service';
 import roleService from './role-service';
 import user from '../entity/user';
@@ -34,7 +34,7 @@ const EMAIL_LIST_TEXT_LEN = 300;
 const emailService = {
 
 	toListText(item) {
-		const raw = emailUtils.formatText(item.text) || emailUtils.htmlToListText(item.content);
+		const raw = emailUtils.htmlToListText(item.content) || emailUtils.formatText(item.text);
 		return raw.replace(/\s+/g, ' ').trim().slice(0, EMAIL_LIST_TEXT_LEN);
 	},
 
@@ -53,7 +53,7 @@ const emailService = {
 				emailId: email.emailId,
 				summary: email.summary,
 				text: sql`CASE WHEN ${email.summary} IS NULL THEN ${email.text} END`,
-				content: sql`CASE WHEN ${email.summary} IS NULL AND trim(coalesce(${email.text}, ''), char(9,10,11,12,13,32,160,8203,8204,8205,8206,8207,65279)) = '' THEN ${email.content} END`
+				content: sql`CASE WHEN ${email.summary} IS NULL THEN ${email.content} END`
 			}).from(email).where(inArray(email.emailId, ids.slice(i, i + batchSize)));
 
 			const updates = [];
@@ -1192,15 +1192,13 @@ const emailService = {
 			return ''
 		}
 
-		const { document } = parseHTML(content);
-
-		const images = Array.from(document.querySelectorAll('img'));
+		const images = imageTags(content);
 
 		const useAtts = []
 
 		for (const img of images) {
 
-			const src = img.getAttribute('src');
+			const src = img.attrs.get('src');
 			if (src && src.startsWith('cid:') && cidAttList) {
 
 				const cid = src.replace(/^cid:/, '');
@@ -1208,7 +1206,7 @@ const emailService = {
 
 				if (attCidIndex > -1) {
 					const cidAtt = cidAttList[attCidIndex];
-					img.setAttribute('src', '{{domain}}' + cidAtt.key);
+					img.attrs.set('src', '{{domain}}' + cidAtt.key);
 					useAtts.push(cidAtt)
 				}
 
@@ -1217,7 +1215,7 @@ const emailService = {
 			r2domain = domainUtils.toOssDomain(r2domain)
 
 			if (src && src.startsWith(r2domain + '/')) {
-				img.setAttribute('src', src.replace(r2domain + '/', '{{domain}}'));
+				img.attrs.set('src', src.replace(r2domain + '/', '{{domain}}'));
 			}
 
 		}
@@ -1226,7 +1224,7 @@ const emailService = {
 			att.type = attConst.type.EMBED
 		})
 
-		return document.toString();
+		return renderTags(content, images);
 	},
 
 	selectById(c, emailId) {
