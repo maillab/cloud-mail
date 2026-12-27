@@ -1,5 +1,3 @@
-import verifyRecordService from '../service/verify-record-service';
-
 export const userConst = {
 	status: {
 		NORMAL: 0,
@@ -36,6 +34,7 @@ export const permConst = {
 }
 
 export const emailConst = {
+	TRASH: 2,
 	type: {
 		SEND: 1,
 		RECEIVE: 0

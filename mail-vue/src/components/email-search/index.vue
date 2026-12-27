@@ -75,6 +75,7 @@
 </template>
 
 <script setup>
+import {trimMailSearch} from '@/utils/mail-search.js'
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {Icon} from '@iconify/vue'
 import {useI18n} from 'vue-i18n'
@@ -244,13 +245,14 @@ function formatSearchDate(dateValue, endOfDay = false) {
 }
 
 function handleSearch() {
+  searchText.value = trimMailSearch(searchText.value)
   props.store.setSearchParams({
-    text: searchText.value.trim(),
+    text: searchText.value,
     type: searchType.value,
     startDate: formatSearchDate(startDate.value),
     endDate: formatSearchDate(endDate.value, true),
   })
-  emit('search', searchText.value.trim(), searchType.value)
+  emit('search', searchText.value, searchType.value)
   closeSearch()
 }
 
@@ -281,25 +283,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
-.email-search {
-  position: absolute;
-  left: -1;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 10;
-  width: min(450px, calc(100% - 20px));
-  height: 36px;
-  @media (max-width: 1080px) {
-    width: min(400px, calc(100% - 20px));
-  }
-}
-
-@media (min-width: 768px) {
-  .email-search.account-show {
-    left: 259px;
-  }
-}
-
 .search-placeholder {
   width: 100%;
   height: 36px;

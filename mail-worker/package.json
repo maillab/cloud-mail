@@ -9,21 +9,22 @@
 		"start": "wrangler dev"
 	},
 	"devDependencies": {
-		"@cloudflare/vitest-pool-workers": "^0.7.5",
-		"vitest": "~3.0.7",
-		"wrangler": "^4.90.0"
+		"@cloudflare/vitest-plugin": "^1.10.3",
+		"vitest": "~4.1.11",
+		"vite": "~6.4.4",
+		"wrangler": "^4.171.0"
 	},
 	"dependencies": {
-		"@aws-sdk/client-s3": "^3.882.0",
+		"@aws-sdk/client-s3": "~3.1185.0",
 		"@cloudflare/vite-plugin": "1.6.0",
 		"dayjs": "^1.11.13",
-		"drizzle-orm": "^0.42.0",
-		"hono": "4.12.16",
-		"i18next": "^25.3.2",
+		"drizzle-orm": "^0.45.2",
+		"hono": "4.13.18",
+		"i18next": "26.3.4",
 		"linkedom": "^0.18.10",
-		"postal-mime": "^2.4.3",
+		"postal-mime": "4.2.1",
 		"resend": "^6.4.1",
-		"ua-parser-js": "^2.0.3",
+		"ua-parser-js": "2.0.10",
 		"uuid": "^11.1.0"
 	}
 }

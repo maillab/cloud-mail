@@ -1,20 +1,36 @@
 import http from '@/axios/index.js';
 
-export function emailList(accountId, allReceive, emailId, timeSort, size, type, full, searchParams = {}) {
+// 回收站翻页时同时传入上一页末条的 emailId 和 createTime。
+export function emailList(params, searchParams = {}) {
     const {type: searchType, text, startDate, endDate} = searchParams
-    return http.get('/email/list', {params: {accountId, allReceive, emailId, timeSort, size, type, full, searchType, text, startDate, endDate}})
+    return http.get('/email/list', {params: {...params, searchType, text, startDate, endDate}})
 }
 
+// 普通列表的删除操作只将邮件移入回收站。
 export function emailDelete(emailIds) {
     return http.delete('/email/delete?emailIds=' + emailIds)
+}
+
+// 从回收站删除，服务端按同步删除设置决定是否保留邮件记录。
+export function trashDelete(emailIds) {
+    return http.delete('/email/trashDelete?emailIds=' + emailIds)
+}
+
+// 将选中的回收站邮件恢复到各自的原邮箱。
+export function emailRestore(emailIds) {
+    return http.put('/email/restore', {emailIds})
 }
 
 export function emailLatest(emailId, accountId, allReceive) {
     return http.get('/email/latest', {params: {emailId, accountId, allReceive}, noMsg: true, timeout: 35 * 1000})
 }
 
-export function emailRead(emailIds) {
-    return http.put('/email/read', {emailIds})
+export function emailMove(emailIds, folderId) {
+    return http.put('/email/move', {emailIds, folderId})
+}
+
+export function emailRead(emailIds, unread) {
+    return http.put('/email/read', {emailIds, unread})
 }
 
 export function emailSend(form,progress) {

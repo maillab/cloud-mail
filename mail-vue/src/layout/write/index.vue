@@ -453,7 +453,20 @@ function chooseFile() {
   }
 }
 
+function notifySendFailure({code, message}) {
+  ElNotification({
+    title: t('sendFailMsg'),
+    type: code === 403 ? 'warning' : 'error',
+    message: h('span', {style: 'color: teal'}, message),
+    position: 'bottom-right'
+  })
+}
+
 async function sendEmail() {
+  if (!userStore.canSendEmail) {
+    notifySendFailure({code: 403, message: t('noSendPermission')})
+    return
+  }
   hideEmptyCcBcc()
 
   if (form.receiveEmail.length === 0) {
@@ -547,12 +560,7 @@ async function sendEmail() {
     show.value = false
     resetForm();
   }).catch((e) => {
-    ElNotification({
-      title: t('sendFailMsg'),
-      type: e.code === 403 ? 'warning' : 'error',
-      message: h('span', {style: 'color: teal'}, e.message),
-      position: 'bottom-right'
-    })
+    notifySendFailure(e)
     if (e.code === 401) {
       localStorage.removeItem('token');
       router.replace('/login');

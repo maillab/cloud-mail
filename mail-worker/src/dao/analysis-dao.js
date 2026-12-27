@@ -1,4 +1,5 @@
 const analysisDao = {
+	// 统计口径与管理员「全部邮件」一致：正常数包含回收站（2），已删除数只计逻辑删除（1）。
 	async numberCount(c) {
 		const { results } = await c.env.db.prepare(`
             SELECT
@@ -21,8 +22,8 @@ const analysisDao = {
                         SUM(CASE WHEN type = 1 THEN 1 ELSE 0 END) AS sendTotal,
                         SUM(CASE WHEN type = 0 AND is_del = 1 THEN 1 ELSE 0 END) AS delReceiveTotal,
                         SUM(CASE WHEN type = 1 AND is_del = 1 THEN 1 ELSE 0 END) AS delSendTotal,
-                        SUM(CASE WHEN type = 0 AND is_del = 0 THEN 1 ELSE 0 END) AS normalReceiveTotal,
-                        SUM(CASE WHEN type = 1 AND is_del = 0 THEN 1 ELSE 0 END) AS normalSendTotal
+                        SUM(CASE WHEN type = 0 AND is_del IN (0, 2) THEN 1 ELSE 0 END) AS normalReceiveTotal,
+                        SUM(CASE WHEN type = 1 AND is_del IN (0, 2) THEN 1 ELSE 0 END) AS normalSendTotal
                     FROM
                         email
                 ) e

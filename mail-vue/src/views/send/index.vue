@@ -8,7 +8,7 @@
                show-status
                actionLeft="4px"
                :star-cancel="starCancel"
-               :highlight-text="sendStore.searchParams.text"
+               :search-params="sendStore.searchParams"
                @jump="jumpContent"
                :type="'send'"
   >
@@ -69,7 +69,7 @@ function getEmailList(emailId, size) {
   const accountId =  accountStore.currentAccountId;
   const allReceive = accountStore.currentAccount.allReceive;
   return emailStore.fetchList(full =>
-    emailList(accountId, allReceive, emailId, 0, size, 1, full, sendStore.searchParams)
+    emailList({accountId, allReceive, emailId, timeSort: 0, size, type: 1, full}, sendStore.searchParams)
   ).then(data => {
     data.latestEmail.reqAccountId = accountId;
     data.latestEmail.allReceive = allReceive;

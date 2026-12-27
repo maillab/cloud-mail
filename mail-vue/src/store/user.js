@@ -6,6 +6,12 @@ export const useUserStore = defineStore('user', {
         user: {},
         refreshList: 0,
     }),
+    getters: {
+        canSendEmail({user}) {
+            const keys = user.permKeys ?? []
+            return user.role?.sendType !== 'ban' && (keys.includes('*') || keys.includes('email:send'))
+        }
+    },
     actions: {
         refreshUserList() {
             loginUserInfo().then(user => {

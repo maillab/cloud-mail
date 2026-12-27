@@ -1,3 +1,4 @@
+import { errorDetails } from '../error/error-details';
 import { Hono } from 'hono';
 const app = new Hono();
 
@@ -8,9 +9,27 @@ app.use('*', cors());
 
 app.onError((err, c) => {
 	if (err.name === 'BizError') {
-		console.log(err.message);
+		console.log({
+			message: err.message,
+			method: c.req.method,
+			path: c.req.routePath
+		});
 	} else {
-		console.error(err);
+		const details = errorDetails(err);
+		console.error({
+			...details,
+			method: c.req.method,
+			path: c.req.routePath
+		});
+
+		// Drizzle 外层消息包含 SQL 和参数，前端只显示脱敏后的第一层原因。
+		if (details.name === 'DrizzleQueryError' || /^Failed query:/i.test(details.message)) {
+			const cause = details.cause?.trim();
+			const message = cause && !/^Failed query:/i.test(cause)
+				? cause
+				: 'Database operation failed. Please try again later.';
+			return c.json(result.fail(message, err.code));
+		}
 	}
 
 	if (err.message === `Cannot read properties of undefined (reading 'get')`) {

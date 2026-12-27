@@ -7,6 +7,10 @@ let systemListenerBound = false
 export const useUiStore = defineStore('ui', {
     state: () => ({
         asideShow: window.innerWidth > 1024,
+        // null 表示用户尚未选择，按当前页面决定是否展开
+        moreOpen: null,
+        foldersOpen: null,
+        folderEditor: { open: false, id: null, name: '', emailIds: [] },
         accountShow: false,
         backgroundLoading: true,
         changeNotice: 0,
@@ -30,6 +34,9 @@ export const useUiStore = defineStore('ui', {
         dark: (state) => state.mode === 'dark' || (state.mode === 'system' && state.systemDark)
     },
     actions: {
+        openFolderEditor(folder, emailIds = []) {
+            this.folderEditor = { open: true, id: folder?.folderId ?? null, name: folder?.name ?? '', emailIds }
+        },
         showNotice() {
             this.changeNotice ++
         },
@@ -74,6 +81,15 @@ export const useUiStore = defineStore('ui', {
         }
     },
     persist: {
-        pick: ['accountShow', 'mode', 'lightTheme', 'darkTheme', 'customLightColor', 'customDarkColor'],
+        pick: [
+            'accountShow',
+            'moreOpen',
+            'foldersOpen',
+            'mode',
+            'lightTheme',
+            'darkTheme',
+            'customLightColor',
+            'customDarkColor'
+        ],
     },
 })

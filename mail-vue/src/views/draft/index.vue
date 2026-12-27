@@ -1,5 +1,6 @@
 <template>
   <emailScroll ref="scroll"
+               :search-params="search.searchParams"
                :allow-star="false"
                :getEmailList="getEmailList"
                :emailDelete="emailDelete"
@@ -14,10 +15,13 @@
                :type="'draft'"
   >
     <template #name="props">
-      <span class="send-email">{{ props.email.receiveEmail?.join(',') || '(' + $t('noRecipient') + ')' }}</span>
+      <span v-if="props.email.receiveEmail?.length || (search.searchParams.text && ['sender', 'senderAddress'].includes(search.searchParams.type))"
+            class="send-email" v-html="props.email.nameHtml"></span>
+      <span v-else class="send-email">({{ $t('noRecipient') }})</span>
     </template>
     <template #subject="props">
-      {{ props.email.subject || '(' + $t('noSubject') + ')' }}
+      <span v-if="props.email.subject" v-html="props.email.subjectHtml"></span>
+      <span v-else>({{ $t('noSubject') }})</span>
     </template>
   </emailScroll>
 </template>
@@ -28,6 +32,7 @@ import {emailDelete} from "@/request/email.js";
 import {starAdd, starCancel} from "@/request/star.js";
 import {defineOptions, ref, watch, toRaw} from "vue";
 import {useUiStore} from "@/store/ui.js";
+import {useEmailStore} from '@/store/email.js'
 import {userDraftStore} from "@/store/draft.js";
 import db from "@/db/db.js"
 
@@ -36,6 +41,7 @@ defineOptions({
 })
 
 const draftStore = userDraftStore();
+const search = useEmailStore().mailboxSearch('draft')
 const uiStore = useUiStore();
 const scroll = ref({})
 
@@ -62,19 +68,40 @@ watch(() => draftStore.setDraft, async () => {
   deep: true
 })
 
-watch(() => draftStore.refreshList, async () => {
-  const {list} = await getEmailList();
-    scroll.value.emailList.length = 0
-    scroll.value.handleList(list);
-    scroll.value.emailList.push(...list)
+watch([() => draftStore.refreshList, () => search.searchParams], () => {
+  scroll.value.refreshList()
 })
 
-function getEmailList() {
-  return new Promise((resolve, reject) => {
-    db.value.draft.orderBy('createTime').reverse().toArray().then(list => {
-      resolve({list})
+async function getEmailList() {
+  const {type, text, startDate, endDate} = search.searchParams
+  const keyword = text.trim().toLowerCase()
+  // 草稿和搜索日期均为 UTC，直接按 createTime 索引限定范围。
+  const drafts = db.value.draft
+  let query
+  if (startDate && endDate) query = drafts.where('createTime').between(startDate, endDate, true, true)
+  else if (startDate) query = drafts.where('createTime').aboveOrEqual(startDate)
+  else if (endDate) query = drafts.where('createTime').belowOrEqual(endDate)
+  else query = drafts.orderBy('createTime')
+
+  if (keyword) {
+    const matches = value => String(value ?? '').toLowerCase().includes(keyword)
+    query = query.filter(draft => {
+      switch (type) {
+        case 'sender': return matches(draft.name)
+        case 'senderAddress': return matches(draft.sendEmail)
+        case 'recipientAddress': return draft.receiveEmail?.some(matches) ?? false
+        case 'content': {
+          if (draft.text || !draft.content) return matches(draft.text)
+          const template = document.createElement('template')
+          template.innerHTML = draft.content
+          return matches(template.content.textContent)
+        }
+        default: return matches(draft.subject)
+      }
     })
-  })
+  }
+  const list = await query.reverse().toArray()
+  return {list, total: list.length}
 }
 
 async function deleteDraft(draftIds) {
