@@ -49,6 +49,9 @@
           <template #default="{ data: item, index }" >
             <div :class="['email-row', props.type, { 'right-checked': item.rightChecked }]"
                  :data-checked="item.checked"
+                 @pointerenter="schedulePrefetch($event, item.emailId)"
+                 @pointerleave="cancelPrefetch"
+                 @pointerdown="cancelPrefetch"
                  @click="jumpDetails(item)"
                  v-if="!item.expand"
                  :key="props.type === 'draft' ? item.draftId : item.emailId"
@@ -267,9 +270,11 @@
 <script setup>
 import ActionTip from '@/components/email-scroll/action-tip.vue'
 import {Icon} from "@iconify/vue";
+import {useMailDetail} from '@/composables/useMailDetail.js'
 import {useMailActions} from '@/composables/useMailActions.js'
 import skeletonBlock from "@/components/email-scroll/skeleton/index.vue"
-import {computed, onActivated, reactive, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
+import {computed, onActivated, onDeactivated, reactive, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
+import {useAccountStore} from '@/store/account.js'
 import FolderMenu from './folder-menu.vue'
 import {useEmailStore} from "@/store/email.js";
 import {useUiStore} from "@/store/ui.js";
@@ -343,6 +348,7 @@ const {t} = useI18n()
 const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const emailStore = useEmailStore();
+const readDetail = useMailDetail()
 const canReply = computed(() => ['email', 'folder', 'star'].includes(props.type))
 const canForward = computed(() => canReply.value || props.type === 'send')
 const canDelete = computed(() => hasPerm(props.type === 'all-email' ? 'all-email:delete' : 'email:delete'))
@@ -560,12 +566,12 @@ useEventListener(window, 'wheel', () => {
 })
 
 async function openReply(email) {
-  const detail = await emailStore.loadDetail(email.emailId).catch(console.error)
+  const detail = await readDetail(email.emailId)
   if (detail) uiStore.writerRef.openReply(detail)
 }
 
 async function openForward(email) {
-  const detail = await emailStore.loadDetail(email.emailId).catch(console.error)
+  const detail = await readDetail(email.emailId)
   if (detail) uiStore.writerRef.openForward(detail)
 }
 
@@ -827,7 +833,28 @@ function toggleRowChecked(email) {
   email.checked = !email.checked
 }
 
-function jumpDetails(email) {
+let hoverTimer
+function cancelPrefetch() {
+  clearTimeout(hoverTimer)
+}
+
+function schedulePrefetch(event, id) {
+  cancelPrefetch()
+  if (event.pointerType !== 'mouse' || !id || props.type === 'draft') return
+  const row = event.currentTarget
+  const admin = props.type === 'all-email'
+  hoverTimer = setTimeout(() => {
+    if (!row.isConnected || !row.matches(':hover') || checkedEmailCount.value || dropdownShow.value) return
+    if (!emailStore.cachedDetail(id, admin)) emailStore.loadDetail(id, admin, true).catch(() => {})
+  }, 120)
+}
+
+watch(() => useAccountStore().currentAccountId, cancelPrefetch, {flush: 'sync'})
+onDeactivated(cancelPrefetch)
+onUnmounted(cancelPrefetch)
+
+async function jumpDetails(email) {
+  cancelPrefetch()
 
   if (dropdownShow.value) {
     dropdownRef.value.handleClose();
@@ -846,6 +873,10 @@ function jumpDetails(email) {
     return
   }
 
+  if (props.type !== 'draft') {
+    const detail = await readDetail(email.emailId, props.type === 'all-email')
+    if (!detail) return
+  }
   emit('jump', email)
 }
 
