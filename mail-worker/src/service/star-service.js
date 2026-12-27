@@ -4,9 +4,8 @@ import emailService from './email-service';
 import BizError from '../error/biz-error';
 import { and, desc, eq, lt, sql, inArray } from 'drizzle-orm';
 import email from '../entity/email';
-import { emailListColumns, emailBriefColumns } from '../lib/email-list-columns';
+import { emailListColumns } from '../lib/email-list-columns';
 import { emailConst, isDel } from '../const/entity-const';
-import attService from "./att-service";
 import { t } from '../i18n/i18n'
 const starService = {
 
@@ -45,16 +44,14 @@ const starService = {
 	},
 
 	async list(c, params, userId) {
-		let { emailId, size, full } = params;
+		let { emailId, size } = params;
 		emailId = Number(emailId) || 0;
 		size = Number(size);
-		full = Number(full) === 1;
-		const columns = full ? emailListColumns : emailBriefColumns;
 
 		const list = await orm(c).select({
 			isStar: sql`1`.as('isStar'),
 			starId: star.starId,
-			...columns
+			...emailListColumns
 		}).from(star)
 			.leftJoin(email, eq(email.emailId, star.emailId))
 			.where(
@@ -67,20 +64,7 @@ const starService = {
 			.limit(size)
 			.all();
 
-		if (full) {
-			const emailIds = list.map(item => item.emailId);
-			const attsList = await attService.selectByEmailIds(c, emailIds);
-			list.forEach(emailRow => {
-				emailRow.attList = attsList.filter(attsRow => attsRow.emailId === emailRow.emailId);
-			});
-		} else {
-			list.forEach(emailRow => {
-				emailRow.listText = emailService.toListText(emailRow);
-				delete emailRow.text;
-				delete emailRow.content;
-			});
-		}
-
+		await emailService.fillMissingSummaries(c, list);
 		return { list };
 	},
 	async removeByEmailIds(c, emailIds) {

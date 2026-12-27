@@ -31,16 +31,15 @@ onMounted(() => {
   emailStore.trashScroll = scroll
 })
 
-// 摘要和完整邮件共用同一组分页参数，确保两次请求从相同位置开始。
 function getEmailList(emailId, size, createTime) {
   const params = search.searchParams
-  return emailStore.fetchList(full => emailList({folder: 'trash', emailId, size, full, createTime}, params))
+  return emailList({folder: 'trash', emailId, size, createTime}, params)
 }
 
 // 详情页根据来源提供恢复操作，并在回收站内同步星标。
 function jumpContent(email) {
   emailStore.contentData = {
-    email: emailStore.toContentEmail(email),
+    email: { ...email },
     delType: 'trash',
     showStar: true,
     showReply: false,

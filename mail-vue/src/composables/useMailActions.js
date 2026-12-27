@@ -33,6 +33,7 @@ export function useMailActions() {
             }
             await request(ids)
             // 请求成功后再通知缓存的列表，避免操作失败时邮件提前从界面消失。
+            store.removeDetails(ids)
             store.mailChange = {action, ids}
             ElMessage({message: t(successMessages[action]), type: 'success', plain: true})
             return true

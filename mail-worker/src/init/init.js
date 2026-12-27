@@ -65,6 +65,18 @@ const dbInit = {
 		} catch (error) {
 			console.warn(`3.7 migration skipped: ${error.message}`);
 		}
+
+		// 已执行过 3.7 批次的数据库也需要独立添加摘要列。
+		await this.addEmailSummary(c);
+	},
+
+	async addEmailSummary(c) {
+		try {
+			await c.env.db.prepare('ALTER TABLE email ADD COLUMN summary TEXT DEFAULT NULL').run();
+		} catch (error) {
+			// 仅忽略重复加列，其他错误必须阻止更新设置缓存版本。
+			if (!/duplicate column name: summary\b/i.test(error.message)) throw error;
+		}
 	},
 
 	async v3_6DB(c) {

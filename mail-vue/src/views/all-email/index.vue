@@ -205,7 +205,7 @@ function rightSearch(type, value) {
 }
 
 function jumpContent(email) {
-  emailStore.contentData.email = emailStore.toContentEmail(email)
+  emailStore.contentData.email = { ...email }
   emailStore.contentData.delType = 'physics'
   emailStore.contentData.showStar = false
   emailStore.contentData.showReply = false
@@ -215,17 +215,16 @@ function jumpContent(email) {
 
 function getEmailList(emailId, size) {
   const search = allEmailStore.searchParams
-  return emailStore.fetchList(full => allEmailList({
+  return allEmailList({
     emailId,
     size,
-    full,
     timeSort: params.timeSort,
     type: search.status || 'all',
     text: search.text,
     searchType: search.type,
     startDate: search.startDate,
     endDate: search.endDate,
-  }))
+  })
 }
 
 // 短时间多条推送合并成一次补拉。
@@ -268,8 +267,6 @@ async function pullLatest() {
     if (params.timeSort !== curTimeSort || allEmailStore.searchParams.status !== curStatus) {
       return
     }
-
-    emailStore.applyFullList(list)
 
     for (let email of list) {
       sysEmailScroll.value.addItem(email)
