@@ -7,9 +7,9 @@
       <ActionTip v-if="hasPerm('email:delete')" :label="t(emailStore.contentData.delType === 'trash' ? 'deletePermanently' : 'delete')">
         <Icon class="icon" icon="uiw:delete" width="16" height="16" @click="handleDelete"/>
       </ActionTip>
-      <ActionTip v-if="emailStore.contentData.showStar" :label="t(email.isStar ? 'unstar' : 'star')">
+      <ActionTip v-if="summary && emailStore.contentData.showStar" :label="t(summary.isStar ? 'unstar' : 'star')">
         <span class="star">
-          <Icon class="icon" @click="changeStar" v-if="email.isStar" icon="fluent-color:star-16" width="20" height="20"/>
+          <Icon class="icon" @click="changeStar" v-if="summary.isStar" icon="fluent-color:star-16" width="20" height="20"/>
           <Icon class="icon" @click="changeStar" v-else icon="solar:star-line-duotone" width="18.5" height="18.5"/>
         </span>
       </ActionTip>
@@ -137,12 +137,16 @@ const showPreview = ref(false)
 const srcList = reactive([])
 
 
-const email = computed(() => emailStore.contentData.email || {
-  emailId: 0,
-  attList: [],
-  content: '',
-  text: '',
-  recipient: '[]',
+const summary = computed(() => emailStore.contentData.email)
+// 路由守卫已完成读取，只有实际打开邮件才标记已读。
+const email = ref(route.meta.detail)
+onMounted(() => {
+  const {emailId, unread} = email.value
+  if (emailStore.contentData.showUnread && route.params.mailbox !== 'all-mail' && unread === EmailUnreadEnum.UNREAD) {
+    emailRead([emailId]).then(() => {
+      emailStore.updateCachedEmail(emailId, {unread: EmailUnreadEnum.READ})
+    }).catch(console.error)
+  }
 })
 
 const ccText = computed(() => formateReceive(email.value.cc))
@@ -160,7 +164,6 @@ watch(() => accountStore.currentAccountId, () => {
   handleBack()
 })
 
-let readRequesting = false
 
 function contentWidth(el) {
   const range = document.createRange()
@@ -187,42 +190,12 @@ function updateSenderWrap() {
 }
 
 
-function tryMarkRead() {
-  if (!emailStore.contentData.showUnread || readRequesting) return
-  const current = email.value
-  if (!current?.emailId || current.unread !== EmailUnreadEnum.UNREAD) return
-
-  // 等详情数据就绪（detailMap 已写入，或正文已有内容）再标已读
-  const full = emailStore.detailMap[current.emailId]
-  const detailReady = !!full || !!(current.content || current.text)
-  if (!detailReady) return
-
-  readRequesting = true
-  const emailId = current.emailId
-  emailStore.updateCachedEmail(emailId, {unread: EmailUnreadEnum.READ})
-  emailRead([emailId]).finally(() => {
-    readRequesting = false
-  })
-}
-
-watch(
-  () => [
-    email.value?.emailId,
-    email.value?.content,
-    email.value?.text,
-    emailStore.detailMap[email.value?.emailId]
-  ],
-  () => tryMarkRead(),
-  { flush: 'post' }
-)
-
 watch(
   () => [email.value?.name, email.value?.sendEmail, sentViaEmail.value],
   () => nextTick(updateSenderWrap)
 )
 
 onMounted(() => {
-  tryMarkRead()
   window.addEventListener('keydown', handleKeyDown);
   senderResizeObserver = new ResizeObserver(() => updateSenderWrap())
   if (sendNameRef.value) senderResizeObserver.observe(sendNameRef.value)
@@ -231,7 +204,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   emailStore.contentData.showUnread = false;
-  readRequesting = false
   window.removeEventListener('keydown', handleKeyDown);
   senderResizeObserver?.disconnect()
 })
@@ -282,7 +254,7 @@ function formateReceive(recipient) {
 }
 
 async function changeStar() {
-  const item = email.value
+  const item = summary.value
   const id = item.emailId
   const inTrash = emailStore.contentData.delType === 'trash'
   const next = item.isStar ? 0 : 1

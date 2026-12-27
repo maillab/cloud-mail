@@ -1,5 +1,9 @@
 import http from '@/axios/index.js';
 
+export function emailDetail(emailId, admin = false, signal) {
+    return http.get(admin ? '/allEmail/detail' : '/email/detail', {params: {emailId}, signal})
+}
+
 // 回收站翻页时同时传入上一页末条的 emailId 和 createTime。
 export function emailList(params, searchParams = {}) {
     const {type: searchType, text, startDate, endDate} = searchParams

@@ -2,6 +2,11 @@ import app from '../hono/hono';
 import emailService from '../service/email-service';
 import result from '../model/result';
 
+app.get('/allEmail/detail', async (c) => {
+	const data = await emailService.detail(c, c.req.query('emailId'), { admin: true });
+	return c.json(result.ok(data));
+});
+
 app.get('/allEmail/list', async (c) => {
 	const data = await emailService.allList(c, c.req.query());
 	return c.json(result.ok(data));
