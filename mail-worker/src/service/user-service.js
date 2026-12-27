@@ -4,8 +4,9 @@ import accountService from './account-service';
 import orm from '../entity/orm';
 import user from '../entity/user';
 import account from '../entity/account';
+import role from '../entity/role';
 import folder from '../entity/folder';
-import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { emailConst, isDel, roleConst, settingConst, userConst } from '../const/entity-const';
 import KvConst from '../const/kv-const';
 import cryptoUtils from '../utils/crypto-utils';
@@ -27,37 +28,41 @@ import userContext from '../security/user-context';
 const userService = {
 
 	async loginUserInfo(c, userId) {
+		const db = orm(c);
+		// D1 batch 按列名返回结果，关联查询中的同名字段需要不同的别名。
+		const profile = db.select({
+			userId: sql`${user.userId}`.as('profile_id'),
+			email: sql`${user.email}`.as('profile_email'),
+			sendCount: sql`${user.sendCount}`.as('profile_send_count'),
+			type: user.type,
+			account,
+			role: {
+				...getTableColumns(role),
+				name: sql`${role.name}`.as('role_name'),
+				createTime: sql`${role.createTime}`.as('role_create_time'),
+				sort: sql`${role.sort}`.as('role_sort'),
+				userId: sql`${role.userId}`.as('role_user_id')
+			}
+		}).from(user)
+			.leftJoin(account, sql`${account.email} COLLATE NOCASE = ${user.email}`)
+			.leftJoin(role, eq(role.roleId, user.type))
+			.where(and(eq(user.userId, userId), eq(user.isDel, isDel.NORMAL)))
+			.limit(1);
 
-		const userRow = await userService.selectById(c, userId);
-
-		if (!userRow) {
+		const [[info], perms] = await db.batch([profile, permService.userPermKeysQuery(db, userId)]);
+		if (!info?.account) {
 			throw new BizError(t('authExpired'), 401);
 		}
 
-		const [account, roleRow, permKeys] = await Promise.all([
-			accountService.selectByEmailIncludeDel(c, userRow.email),
-			roleService.selectById(c, userRow.type),
-			userRow.email === c.env.admin ? Promise.resolve(['*']) : permService.userPermKeys(c, userId)
-		]);
-
-		const user = {};
-		user.userId = userRow.userId;
-		user.sendCount = userRow.sendCount;
-		user.email = userRow.email;
-		user.account = account;
-		user.name = account.name;
-		user.permKeys = permKeys;
-		user.role = roleRow;
-		user.type = userRow.type;
-
-		if (c.env.admin === userRow.email) {
-			user.role = constant.ADMIN_ROLE
-			user.type = 0;
-		}
-
-		return user;
+		const isAdmin = info.email === c.env.admin;
+		return {
+			...info,
+			name: info.account.name,
+			permKeys: isAdmin ? ['*'] : perms.map(perm => perm.permKey),
+			role: isAdmin ? constant.ADMIN_ROLE : info.role,
+			type: isAdmin ? 0 : info.type
+		};
 	},
-
 
 	async resetPassword(c, params, userId) {
 
