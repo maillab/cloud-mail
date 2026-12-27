@@ -135,6 +135,7 @@ router.beforeEach((to, from, next) => {
     }
 
     if (!token && to.path.startsWith('/login')) {
+        useEmailStore().clearDetails()
         loadBackground(next)
         return
     }
@@ -145,23 +146,6 @@ router.beforeEach((to, from, next) => {
 
     next()
 
-})
-
-router.beforeResolve(async (to, from) => {
-    if (to.name === 'login') useEmailStore().clearDetails()
-    if (to.name !== 'content') return
-
-    const store = useEmailStore()
-    const selected = store.contentData.email
-    if (!selected?.emailId) return {name: 'email'}
-    try {
-        const detail = await store.loadDetail(selected.emailId, to.params.mailbox === 'all-mail')
-        if (!detail || selected !== store.contentData.email) return false
-        to.meta.detail = detail
-    } catch (error) {
-        console.error(error)
-        return from.matched.length ? false : {name: 'email'}
-    }
 })
 
 function loadBackground(next) {

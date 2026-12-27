@@ -7,7 +7,10 @@ let http = axios.create({
     baseURL: import.meta.env.VITE_BASE_URL
 });
 
-http.interceptors.request.use(config => {
+http.interceptors.request.use(async config => {
+    if (import.meta.env.DEV) {
+        await new Promise(resolve => setTimeout(resolve, 1000))
+    }
     const { lang } = useSettingStore();
     config.headers.Authorization = `${localStorage.getItem('token')}`
     config.headers['accept-language'] = lang

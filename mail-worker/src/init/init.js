@@ -66,16 +66,20 @@ const dbInit = {
 			console.warn(`3.7 migration skipped: ${error.message}`);
 		}
 
-		// 已执行过 3.7 批次的数据库也需要独立添加摘要列。
-		await this.addEmailSummary(c);
-	},
-
-	async addEmailSummary(c) {
+		// 独立执行，兼容已完成上述 3.7 批次的数据库。
+		const dropIndexes = [
+			db.prepare('DROP INDEX IF EXISTS idx_email_name_nocase'),
+			db.prepare('DROP INDEX IF EXISTS idx_email_subject_nocase')
+		];
 		try {
-			await c.env.db.prepare('ALTER TABLE email ADD COLUMN summary TEXT DEFAULT NULL').run();
+			await db.batch([
+				db.prepare('ALTER TABLE email ADD COLUMN summary TEXT DEFAULT NULL'),
+				...dropIndexes
+			]);
 		} catch (error) {
-			// 仅忽略重复加列，其他错误必须阻止更新设置缓存版本。
+			// 已有摘要列时整批会回滚，单独重试删除索引。
 			if (!/duplicate column name: summary\b/i.test(error.message)) throw error;
+			await db.batch(dropIndexes);
 		}
 	},
 
@@ -158,8 +162,6 @@ const dbInit = {
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_list_account ON email(user_id, account_id, type, is_del, email_id)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_star_user_email ON star(user_id, email_id)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_star_email_user ON star(email_id, user_id)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_name_nocase ON email(name COLLATE NOCASE)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_subject_nocase ON email(subject COLLATE NOCASE)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_to_email_nocase ON email(to_email COLLATE NOCASE)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_send_email_nocase ON email(send_email COLLATE NOCASE)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_noone_id ON email(email_id) WHERE status = 7`),

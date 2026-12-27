@@ -1,5 +1,5 @@
 <template>
-  <div class="box">
+  <div v-if="email" class="box">
     <div class="header-actions">
       <ActionTip :label="t('back')">
         <Icon class="icon" icon="material-symbols-light:arrow-back-ios-new" width="20" height="20" @click="handleBack"/>
@@ -106,10 +106,12 @@ import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
 import {useRoute, useRouter} from 'vue-router'
 import FolderMenu from '@/components/email-scroll/folder-menu.vue'
+import {useMailDetail} from '@/composables/useMailDetail.js'
 import {useMailActions} from '@/composables/useMailActions.js'
 import {emailDelete, emailRead, trashDelete} from "@/request/email.js";
 import {Icon} from "@iconify/vue";
 import {useEmailStore} from "@/store/email.js";
+import {useUserStore} from '@/store/user.js'
 import {useAccountStore} from "@/store/account.js";
 import {formatDetailDate} from "@/utils/day.js";
 import {starAdd, starCancel} from "@/request/star.js";
@@ -138,21 +140,37 @@ const srcList = reactive([])
 
 
 const summary = computed(() => emailStore.contentData.email)
-// 路由守卫已完成读取，只有实际打开邮件才标记已读。
-const email = ref(route.meta.detail)
-onMounted(() => {
+const readDetail = useMailDetail()
+const admin = route.params.mailbox === 'all-mail'
+const userId = useUserStore().user.userId
+const email = ref(emailStore.openDetail(summary.value?.emailId, admin, userId))
+
+onMounted(async () => {
+  // Older sessions may only have the selected summary.
+  if (!email.value) {
+    const source = router.currentRoute.value
+    const id = summary.value?.emailId
+    const detail = id && await readDetail(id, admin)
+    if (source !== router.currentRoute.value) return
+    if (!detail) return router.replace({name: 'email'})
+    email.value = emailStore.openDetail(id, admin, userId)
+    await nextTick()
+  }
+  senderResizeObserver = new ResizeObserver(updateSenderWrap)
+  if (sendNameRef.value) senderResizeObserver.observe(sendNameRef.value)
+  nextTick(updateSenderWrap)
   const {emailId, unread} = email.value
-  if (emailStore.contentData.showUnread && route.params.mailbox !== 'all-mail' && unread === EmailUnreadEnum.UNREAD) {
+  if (emailStore.contentData.showUnread && !admin && unread === EmailUnreadEnum.UNREAD) {
     emailRead([emailId]).then(() => {
       emailStore.updateCachedEmail(emailId, {unread: EmailUnreadEnum.READ})
     }).catch(console.error)
   }
 })
 
-const ccText = computed(() => formateReceive(email.value.cc))
+const ccText = computed(() => formateReceive(email.value?.cc))
 
 const sentViaEmail = computed(() => {
-  const raw = String(email.value.senderEmail || '').trim()
+  const raw = String(email.value?.senderEmail || '').trim()
   if (!raw) return ''
   const matched = raw.match(/<([^>]+)>/)
   const address = (matched ? matched[1] : raw).trim()
@@ -197,9 +215,6 @@ watch(
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeyDown);
-  senderResizeObserver = new ResizeObserver(() => updateSenderWrap())
-  if (sendNameRef.value) senderResizeObserver.observe(sendNameRef.value)
-  nextTick(updateSenderWrap)
 })
 
 onUnmounted(() => {
@@ -278,7 +293,7 @@ const handleBack = () => {
 }
 
 const {changeMail, restoreMail, moveMessages, moving} = useMailActions()
-const canMove = computed(() => email.value.emailId
+const canMove = computed(() => email.value?.emailId
     && ['inbox', 'sent', 'folder', 'starred'].includes(route.params.mailbox))
 
 async function handleMove(folderId) {

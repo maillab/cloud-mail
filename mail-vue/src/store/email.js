@@ -1,4 +1,4 @@
-import {emailDetail} from '@/request/email.js'
+import {emailMessage} from '@/request/email.js'
 import {folderList} from '@/request/folder.js'
 import { defineStore } from 'pinia'
 import { proxyEmailImages, sanitizeEmailHtml } from '@/utils/email-html.js'
@@ -8,7 +8,7 @@ const detailKey = (id, admin) => admin ? 'admin:' + id : 'mail:' + id
 
 export const useEmailStore = defineStore('email', {
     state: () => ({
-        // 正文和进行中的请求只保留在内存中。
+        currentDetail: null,
         details: new Map(),
         detailRequests: new Map(),
         mailChange: null,
@@ -35,7 +35,7 @@ export const useEmailStore = defineStore('email', {
         },
     }),
     persist: {
-        pick: ['contentData'],
+        pick: ['contentData', 'currentDetail'],
         omit: ['contentData.email.content', 'contentData.email.text', 'contentData.email.attList'],
     },
     actions: {
@@ -58,7 +58,22 @@ export const useEmailStore = defineStore('email', {
                 ...params,
             }
         },
-        async loadDetail(emailId, admin = false) {
+        // Persist only the open message. Restore it into the memory cache on reload.
+        openDetail(emailId, admin, userId) {
+            const key = detailKey(emailId, admin)
+            const saved = this.currentDetail
+            let detail = this.details.get(key)
+            if (!detail && userId && saved?.userId === userId && saved.key === key) {
+                detail = saved.email
+                this.details.set(key, detail)
+            }
+            this.currentDetail = detail ? {key, userId, email: detail} : null
+            return detail
+        },
+        cachedDetail(emailId, admin = false) {
+            return this.details.get(detailKey(emailId, admin))
+        },
+        async loadDetail(emailId, admin = false, prefetch = false) {
             const key = detailKey(emailId, admin)
             const cached = this.details.get(key)
             if (cached) {
@@ -68,10 +83,16 @@ export const useEmailStore = defineStore('email', {
                 return cached
             }
             const pending = this.detailRequests.get(key)
-            if (pending) return pending.request
+            if (pending) {
+                // Retry a failed silent prefetch normally if the user has since clicked.
+                if (pending.prefetch && !prefetch) {
+                    return pending.request.catch(() => this.loadDetail(emailId, admin))
+                }
+                return pending.request
+            }
 
             const controller = new AbortController()
-            const request = emailDetail(emailId, admin, controller.signal).then(detail => {
+            const request = emailMessage(emailId, admin, controller.signal, prefetch).then(detail => {
                 // 切换账号或删除邮件后，丢弃尚未完成的旧请求。
                 if (controller.signal.aborted) return null
                 if (detail.content) {
@@ -86,10 +107,11 @@ export const useEmailStore = defineStore('email', {
             }).finally(() => {
                 if (this.detailRequests.get(key)?.request === request) this.detailRequests.delete(key)
             })
-            this.detailRequests.set(key, {request, controller})
+            this.detailRequests.set(key, {request, controller, prefetch})
             return request
         },
         clearDetails() {
+            this.currentDetail = null
             this.details.clear()
             for (const {controller} of this.detailRequests.values()) controller.abort()
             this.detailRequests.clear()
@@ -97,6 +119,7 @@ export const useEmailStore = defineStore('email', {
         removeDetails(ids) {
             for (const id of ids) {
                 for (const key of [detailKey(id, false), detailKey(id, true)]) {
+                    if (this.currentDetail?.key === key) this.currentDetail = null
                     this.details.delete(key)
                     this.detailRequests.get(key)?.controller.abort()
                     this.detailRequests.delete(key)

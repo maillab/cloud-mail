@@ -197,7 +197,7 @@ const emailService = {
 	},
 
 	// 个人详情限制邮件归属和可见状态，管理端由 all-email:query 权限独立授权。
-	async detail(c, id, { userId, admin = false }) {
+	async message(c, id, { userId, admin = false }) {
 		const emailId = Number(id);
 		if (!Number.isSafeInteger(emailId) || emailId <= 0) throw new BizError(t('mailNotFound'), 404);
 		const db = orm(c);
