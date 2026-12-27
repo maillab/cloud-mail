@@ -1,9 +1,10 @@
+import cache from '../infra/cache';
 import jwtUtils from '../utils/jwt-utils';
 import constant from '../const/constant';
 import KvConst from '../const/kv-const';
 import permService from '../service/perm-service';
 
-// 校验握手 token（query 或 Authorization），确认会话仍在 KV 中。
+// 校验握手 token（query 或 Authorization），确认会话仍然有效。
 export async function getWsUser(env, token) {
 	if (!token) {
 		return null;
@@ -19,7 +20,7 @@ export async function getWsUser(env, token) {
 		return null;
 	}
 
-	const authInfo = await env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
+	const authInfo = await cache({ env }).get(KvConst.AUTH_INFO + userId, { type: 'json' });
 	if (!authInfo?.tokens?.includes(sessionToken)) {
 		return null;
 	}

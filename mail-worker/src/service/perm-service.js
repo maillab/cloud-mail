@@ -23,13 +23,16 @@ const permService = {
 		return pList;
 	},
 
-	async userPermKeys(c, userId) {
-		const userPerms = await orm(c).select({permKey: perm.permKey}).from(user)
+	userPermKeysQuery(db, userId) {
+		return db.select({permKey: perm.permKey}).from(user)
 			.leftJoin(role, eq(role.roleId,user.type))
 			.rightJoin(rolePerm, eq(rolePerm.roleId,role.roleId))
 			.leftJoin(perm, eq(rolePerm.permId,perm.permId))
-			.where(and(eq(user.userId,userId),eq(perm.type,permConst.type.BUTTON)))
-			.all();
+			.where(and(eq(user.userId,userId),eq(perm.type,permConst.type.BUTTON)));
+	},
+
+	async userPermKeys(c, userId) {
+		const userPerms = await this.userPermKeysQuery(orm(c), userId).all();
 		return userPerms.map(perm => perm.permKey);
 	}
 }
