@@ -1,5 +1,3 @@
-import orm from '../entity/orm';
-import { sql } from 'drizzle-orm';
 import userService from '../service/user-service';
 
 const dbInit = {
@@ -19,18 +17,7 @@ const dbInit = {
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
-		await this.initCache(c);
 		await userService.initAdmin(c);
-	},
-
-	async initCache(c) {
-		const db = orm(c);
-		await db.run(sql`CREATE TABLE IF NOT EXISTS cache (
-				key TEXT PRIMARY KEY NOT NULL,
-				value TEXT NOT NULL,
-				expire_time INTEGER
-			)`);
-		await db.run(sql`CREATE INDEX IF NOT EXISTS idx_cache_expire_time ON cache(expire_time)`);
 	},
 
 	// 3.7 记录邮件移入回收站的时间，并初始化文件夹、回收站清理和文件夹权限。
@@ -79,20 +66,20 @@ const dbInit = {
 			console.warn(`3.7 migration skipped: ${error.message}`);
 		}
 
-		// 独立执行，兼容已完成上述 3.7 批次的数据库。
-		const dropIndexes = [
-			db.prepare('DROP INDEX IF EXISTS idx_email_name_nocase'),
-			db.prepare('DROP INDEX IF EXISTS idx_email_subject_nocase')
-		];
 		try {
 			await db.batch([
 				db.prepare('ALTER TABLE email ADD COLUMN summary TEXT DEFAULT NULL'),
-				...dropIndexes
+				db.prepare('DROP INDEX IF EXISTS idx_email_name_nocase'),
+				db.prepare('DROP INDEX IF EXISTS idx_email_subject_nocase'),
+				db.prepare(`CREATE TABLE IF NOT EXISTS cache (
+					key TEXT PRIMARY KEY NOT NULL,
+					value TEXT NOT NULL,
+					expire_time INTEGER
+				)`),
+				db.prepare('CREATE INDEX IF NOT EXISTS idx_cache_expire_time ON cache(expire_time)')
 			]);
 		} catch (error) {
-			// 已有摘要列时整批会回滚，单独重试删除索引。
-			if (!/duplicate column name: summary\b/i.test(error.message)) throw error;
-			await db.batch(dropIndexes);
+			console.warn(`3.7 summary and cache migration skipped: ${error.message}`);
 		}
 	},
 
