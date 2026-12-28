@@ -176,40 +176,18 @@ const attService = {
 		return { imageDataList, html: renderTags(content, images) };
 	},
 
-	async saveSendAtt(c, attList, userId, accountId, emailId) {
-
-		const attDataList = [];
-
-		for (let att of attList) {
-			att.buff = fileUtils.base64ToUint8Array(att.content);
-			att.key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(att.buff) + fileUtils.getExtFileName(att.filename);
-			const attData = { userId, accountId, emailId };
-			attData.key = att.key;
-			attData.size = att.buff.length;
-			attData.filename = att.filename;
-			attData.mimeType = att.type;
-			attData.type = attConst.type.ATT;
-			attDataList.push(attData);
+	async prepareSendAttachments(attachments) {
+		const files = [];
+		for (const { content, filename, type } of attachments) {
+			const buff = fileUtils.base64ToUint8Array(content);
+			const key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(buff) + fileUtils.getExtFileName(filename);
+			files.push({ key, filename, mimeType: type, size: buff.length, type: attConst.type.ATT, buff });
 		}
-
-		await orm(c).insert(att).values(attDataList).run();
-
-		for (let att of attList) {
-			await r2Service.putObj(c, att.key, att.buff, {
-				contentType: att.type,
-				contentDisposition: `attachment;filename=${att.filename}`
-			});
-		}
-
+		return files;
 	},
 
-	async saveArticleAtt(c, attDataList, userId, accountId, emailId) {
-
-		for (let attData of attDataList) {
-			attData.userId = userId;
-			attData.emailId = emailId;
-			attData.accountId = accountId;
-			attData.type = attConst.type.EMBED;
+	async uploadSentAttachments(c, images, files) {
+		for (const attData of images) {
 			if (!attData.buff) {
 				continue;
 			}
@@ -222,10 +200,13 @@ const attService = {
 					? `inline;filename=${attData.filename}`
 					: `attachment;filename=${attData.filename}`
 			});
-			delete attData.buff;
 		}
-
-		await orm(c).insert(att).values(attDataList).run();
+		for (const file of files) {
+			await r2Service.putObj(c, file.key, file.buff, {
+				contentType: file.mimeType,
+				contentDisposition: `attachment;filename=${file.filename}`
+			});
+		}
 
 	},
 

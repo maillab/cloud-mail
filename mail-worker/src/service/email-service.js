@@ -362,13 +362,24 @@ const emailService = {
 	async receive(c, params, attachments, r2domain) {
 		if (attachments.length) await attService.prepareAttachments(attachments);
 
-		const db = orm(c);
 		const cidAttList = attachments.filter(item => item.contentId);
 		params.content = this.imgReplace(params.content, cidAttList, r2domain);
-		const insertEmail = db.insert(email).values({ ...params, summary: this.toListText(params) }).returning();
-		if (!attachments.length) return insertEmail.get();
+		const emailRow = await this.insertEmailWithAttachments(c, params, attachments);
+		if (attachments.length) await attService.uploadAttachments(c, attachments, emailRow.emailId);
+		return emailRow;
+	},
 
-		// 本批次只插入一封自增主键的邮件，事务内不会穿插其他收信写入。
+	async insertEmailWithAttachments(c, params, attachments) {
+		const db = orm(c);
+		const insertEmail = db.insert(email).values({ ...params, summary: this.toListText(params) }).returning();
+		const sent = params.type === emailConst.type.SEND;
+		if (!attachments.length) {
+			const row = await insertEmail.get();
+			if (sent) row.attList = [];
+			return row;
+		}
+
+		// 本批次只插入一封自增主键的邮件，事务内不会穿插其他邮件写入。
 		const insertedEmail = db.select({ emailId: email.emailId }).from(email)
 			.orderBy(desc(email.emailId)).limit(1);
 		const emailId = sql`${insertedEmail}`;
@@ -379,10 +390,11 @@ const emailService = {
 			const rows = attachments.slice(i, i + batchSize).map(item => ({
 				...item, emailId, userId: params.userId, accountId: params.accountId
 			}));
-			statements.push(db.insert(att).values(rows));
+			const insert = db.insert(att).values(rows);
+			statements.push(sent ? insert.returning() : insert);
 		}
-		const [[emailRow]] = await db.batch(statements);
-		await attService.uploadAttachments(c, attachments, emailRow.emailId);
+		const [[emailRow], ...groups] = await db.batch(statements);
+		if (sent) emailRow.attList = groups.flat().filter(item => item.type === attConst.type.ATT);
 		return emailRow;
 	},
 
@@ -702,7 +714,7 @@ const emailService = {
 			roleRow, r2Domain, attachments
 		} = params;
 		const imageDataList = params.imageDataList.map(item => ({
-			...item, contentId: `<${item.contentId.replace(/^<|>$/g, '')}>`
+			...item, type: attConst.type.EMBED, contentId: `<${item.contentId.replace(/^<|>$/g, '')}>`
 		}));
 		const emailData = {
 			sendEmail, name, subject, text, accountId, userId,
@@ -726,19 +738,9 @@ const emailService = {
 			await userService.incrUserSendCount(c, deliveredCount, userId);
 		}
 
-		emailData.summary = this.toListText(emailData);
-		const emailResult = await orm(c).insert(email).values(emailData).returning().get();
-
-		if (imageDataList.length > 0) {
-			await attService.saveArticleAtt(c, imageDataList, userId, accountId, emailResult.emailId);
-		}
-
-		if (attachments?.length > 0) {
-			await attService.saveSendAtt(c, attachments, userId, accountId, emailResult.emailId);
-		}
-
-		const attList = await attService.selectByEmailIds(c, [emailResult.emailId]);
-		emailResult.attList = attList;
+		const files = await attService.prepareSendAttachments(attachments ?? []);
+		const emailResult = await this.insertEmailWithAttachments(c, emailData, [...imageDataList, ...files]);
+		await attService.uploadSentAttachments(c, imageDataList, files);
 
 		const dateStr = dayjs().format('YYYY-MM-DD');
 		let daySendTotal = await c.env.kv.get(kvConst.SEND_DAY_COUNT + dateStr);
