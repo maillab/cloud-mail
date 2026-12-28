@@ -856,7 +856,7 @@ watch(() => useAccountStore().currentAccountId, cancelPrefetch, {flush: 'sync'})
 onDeactivated(cancelPrefetch)
 onUnmounted(cancelPrefetch)
 
-async function jumpDetails(email) {
+function jumpDetails(email) {
   cancelPrefetch()
 
   if (dropdownShow.value) {
@@ -876,10 +876,6 @@ async function jumpDetails(email) {
     return
   }
 
-  if (props.type !== 'draft') {
-    const detail = await readDetail(email.emailId, props.type === 'all-email')
-    if (!detail) return
-  }
   emit('jump', email)
 }
 
@@ -1476,7 +1472,7 @@ function renderHighlight(value, field) {
     color: var(--el-text-color-primary);;
 
     .trash-cleanup-hint {
-      margin: 6px 15px 0 0;
+      margin-top: 6px;
 
       @media (width < 390px) {
         &.has-selection {
@@ -1484,8 +1480,12 @@ function renderHighlight(value, field) {
         }
       }
 
-      @media (min-width: 1367px) {
-        margin-right: 20px;
+      &:has(+ .email-count) {
+        margin-right: 15px;
+
+        @media (min-width: 1367px) {
+          margin-right: 20px;
+        }
       }
     }
 
