@@ -10,6 +10,7 @@ import {t} from '../i18n/i18n'
 import verifyRecordService from './verify-record-service';
 import userContext from '../security/user-context';
 import domainUtils from '../utils/domain-uitls';
+import userService from './user-service';
 import { dbInit } from '../init/init';
 import {
 	DEFAULT_TRANSLATE_RATE_LIMIT,
@@ -83,11 +84,13 @@ export function normalizeTranslateSettingParams(params) {
 
 const settingService = {
 
-	async refresh(c) {
+	async refresh(c, cached = c.get?.('setting')) {
 		const settingRow = await orm(c).select().from(setting).get();
 		settingRow.resendTokens = JSON.parse(settingRow.resendTokens);
 		settingRow.r2Domain = '';
 		settingRow.version = constant.SETTING_VERSION;
+		settingRow.admin = cached?.admin;
+		await this.syncAdmin(c, settingRow);
 		await c.env.kv.put(KvConst.SETTING, JSON.stringify(settingRow));
 		return this.load(c, settingRow);
 	},
@@ -95,7 +98,7 @@ const settingService = {
 	async query(c) {
 
 		const current = c.get?.('setting');
-		if (current?.version === constant.SETTING_VERSION) {
+		if (current?.version === constant.SETTING_VERSION && this.adminCacheMatches(c.env, current)) {
 			return current;
 		}
 
@@ -103,10 +106,25 @@ const settingService = {
 
 		if (setting?.version !== constant.SETTING_VERSION) {
 			await dbInit.init(c);
-			return this.refresh(c);
+			return this.refresh(c, setting);
+		}
+
+		if (await this.syncAdmin(c, setting)) {
+			await c.env.kv.put(KvConst.SETTING, JSON.stringify(setting));
 		}
 
 		return this.load(c, setting);
+	},
+
+	async syncAdmin(c, setting) {
+		if (this.adminCacheMatches(c.env, setting)) return false;
+		setting.admin = c.env.admin && c.env.password ? await userService.initAdmin(c) : undefined;
+		return true;
+	},
+
+	adminCacheMatches(env, cached) {
+		if (cached?.admin) return cached.admin === env.admin;
+		return !env.admin || !env.password;
 	},
 
 	load(c, setting) {

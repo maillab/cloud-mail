@@ -1,5 +1,3 @@
-import userService from '../service/user-service';
-
 const dbInit = {
 	async init(c) {
 		await this.intDB(c);
@@ -18,7 +16,6 @@ const dbInit = {
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
 		await this.v3_8DB(c);
-		await userService.initAdmin(c);
 	},
 
 	// 3.8 邮件翻译配置：服务提供商、目标语言、凭证与限流。
