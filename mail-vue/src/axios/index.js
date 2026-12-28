@@ -1,5 +1,4 @@
 import axios from "axios";
-import {sleep} from '@/utils/time-utils.js'
 import router from "@/router";
 import i18n from "@/i18n/index.js";
 import {useSettingStore} from "@/store/setting.js";
@@ -8,8 +7,7 @@ let http = axios.create({
     baseURL: import.meta.env.VITE_BASE_URL
 });
 
-http.interceptors.request.use(async config => {
-    if (import.meta.env.DEV) await sleep(1500)
+http.interceptors.request.use(config => {
     const { lang } = useSettingStore();
     config.headers.Authorization = `${localStorage.getItem('token')}`
     config.headers['accept-language'] = lang

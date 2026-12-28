@@ -29,7 +29,7 @@
       </div>
 
       <div class="header-right">
-        <span v-if="type === 'trash' && !loading && settingStore.settings.trashCleanDays > 0" class="trash-cleanup-hint" :class="{ 'has-selection': checkedEmailCount }">
+        <span v-if="type === 'trash' && !firstLoad && settingStore.settings.trashCleanDays > 0" class="trash-cleanup-hint" :class="{ 'has-selection': checkedEmailCount }">
           {{ t('trashCleanupHint', { days: settingStore.settings.trashCleanDays }, settingStore.settings.trashCleanDays) }}
         </span>
         <span class="email-count" v-if="total">{{ $t('emailCount', {total: total}) }}</span>
