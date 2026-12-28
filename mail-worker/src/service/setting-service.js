@@ -15,8 +15,11 @@ import { dbInit } from '../init/init';
 
 const settingService = {
 
-	async refresh(c, cached = c.get?.('setting')) {
-		const settingRow = await orm(c).select().from(setting).get();
+	async refresh(c) {
+		const [settingRow, cached] = await Promise.all([
+			orm(c).select().from(setting).get(),
+			c.env.kv.get(KvConst.SETTING, { type: 'json' })
+		]);
 		settingRow.resendTokens = JSON.parse(settingRow.resendTokens);
 		settingRow.r2Domain = '';
 		settingRow.version = constant.SETTING_VERSION;
@@ -37,7 +40,7 @@ const settingService = {
 
 		if (setting?.version !== constant.SETTING_VERSION) {
 			await dbInit.init(c);
-			return this.refresh(c, setting);
+			return this.refresh(c);
 		}
 
 		if (await this.syncAdmin(c, setting)) {
