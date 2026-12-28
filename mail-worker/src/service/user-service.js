@@ -219,7 +219,8 @@ const userService = {
 		}
 
 
-		const query = orm(c).select({
+		const db = orm(c);
+		const query = db.select({
 			...user,
 			username: oauth.username,
 			trustLevel: oauth.trustLevel,
@@ -236,24 +237,24 @@ const userService = {
 			query.orderBy(desc(user.userId));
 		}
 
-		const list = await query.limit(size).offset(num);
+		const [list, [{ total }]] = await db.batch([
+			query.limit(size).offset(num),
+			db.select({ total: count() }).from(user).where(and(...conditions))
+		]);
+		if (!list.length) return { list, total };
 
-		const { total } = await orm(c)
-			.select({ total: count() })
-			.from(user)
-			.where(and(...conditions)).get();
 		const userIds = list.map(user => user.userId);
 
 		const types = [...new Set(list.map(user => user.type))];
 
-		const [emailCounts, delEmailCounts, sendCounts, delSendCounts, accountCounts, delAccountCounts, roleList] = await Promise.all([
-			emailService.selectUserEmailCountList(c, userIds, emailConst.type.RECEIVE),
-			emailService.selectUserEmailCountList(c, userIds, emailConst.type.RECEIVE, isDel.DELETE),
-			emailService.selectUserEmailCountList(c, userIds, emailConst.type.SEND),
-			emailService.selectUserEmailCountList(c, userIds, emailConst.type.SEND, isDel.DELETE),
-			accountService.selectUserAccountCountList(c, userIds),
-			accountService.selectUserAccountCountList(c, userIds, isDel.DELETE),
-			roleService.selectByIdsHasPermKey(c, types,'email:send')
+		const [emailCounts, delEmailCounts, sendCounts, delSendCounts, accountCounts, delAccountCounts, roleList] = await db.batch([
+			emailService.userEmailCountQuery(db, userIds, emailConst.type.RECEIVE),
+			emailService.userEmailCountQuery(db, userIds, emailConst.type.RECEIVE, isDel.DELETE),
+			emailService.userEmailCountQuery(db, userIds, emailConst.type.SEND),
+			emailService.userEmailCountQuery(db, userIds, emailConst.type.SEND, isDel.DELETE),
+			accountService.userAccountCountQuery(db, userIds),
+			accountService.userAccountCountQuery(db, userIds, isDel.DELETE),
+			roleService.rolesWithPermissionQuery(db, types, 'email:send')
 		]);
 
 		const receiveMap = Object.fromEntries(emailCounts.map(item => [item.userId, item.count]));
