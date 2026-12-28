@@ -152,6 +152,12 @@ const email = computed(() => {
 })
 
 onMounted(async () => {
+  if (sendNameRef.value) {
+    updateSenderWrap()
+    senderResizeObserver = new ResizeObserver(updateSenderWrap)
+    senderResizeObserver.observe(sendNameRef.value)
+  }
+
   // 先显示列表中的邮件头，正文与附件就绪后再替换。
   if (!detail.value) {
     const source = router.currentRoute.value
@@ -166,9 +172,6 @@ onMounted(async () => {
     }
     await nextTick()
   }
-  senderResizeObserver = new ResizeObserver(updateSenderWrap)
-  if (sendNameRef.value) senderResizeObserver.observe(sendNameRef.value)
-  nextTick(updateSenderWrap)
   const {emailId, unread} = email.value
   if (emailStore.contentData.showUnread && !admin && unread === EmailUnreadEnum.UNREAD) {
     emailRead([emailId]).then(() => {
