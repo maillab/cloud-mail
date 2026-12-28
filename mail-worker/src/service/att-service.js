@@ -11,40 +11,49 @@ import domainUtils from '../utils/domain-uitls';
 import settingService from "./setting-service";
 import proxyService from './proxy-service';
 import { ATT_CACHE_CONTROL, isDangerousAttType, isSafeInlineAtt } from '../utils/att-headers';
+import { sleep } from '../utils/time-utils';
+import { errorDetails } from '../error/error-details';
 
 const attService = {
 
-	async addAtt(c, attachments) {
+	async prepareAttachments(attachments) {
+		for (const attachment of attachments) {
+			attachment.key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(attachment.content) + fileUtils.getExtFileName(attachment.filename);
+			attachment.size = attachment.content.length ?? attachment.content.byteLength;
+		}
+	},
 
-		for (let attachment of attachments) {
-
-			let metadate = {
+	async uploadAttachments(c, attachments, emailId) {
+		const maxAttempts = 3;
+		for (const [index, attachment] of attachments.entries()) {
+			const metadata = {
 				contentType: isDangerousAttType(attachment.mimeType)
 					? 'application/octet-stream'
 					: attachment.mimeType,
 			}
 
 			if (attachment.contentId) {
-				metadate.cacheControl = ATT_CACHE_CONTROL
-				metadate.contentDisposition = isSafeInlineAtt(attachment.mimeType)
+				metadata.cacheControl = ATT_CACHE_CONTROL
+				metadata.contentDisposition = isSafeInlineAtt(attachment.mimeType)
 					? `inline;filename=${attachment.filename}`
 					: `attachment;filename=${attachment.filename}`
 			} else {
-				metadate.contentDisposition = `attachment;filename=${attachment.filename}`
+				metadata.contentDisposition = `attachment;filename=${attachment.filename}`
 			}
 
-			await r2Service.putObj(c, attachment.key, attachment.content, metadate);
-
+			for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+				try {
+					await r2Service.putObj(c, attachment.key, attachment.content, metadata);
+					break;
+				} catch (error) {
+					if (attempt === maxAttempts) {
+						console.error({ operation: 'attachment.upload', emailId, index, attempt, ...errorDetails(error) });
+						break;
+					}
+					await sleep(attempt * 1000);
+				}
+			}
 		}
-
-		// D1 每条 SQL 最多绑定 100 个参数。分批生成 INSERT，整封邮件的附件记录一起提交。
-		const db = orm(c);
-		const batchSize = 6;
-		const inserts = [];
-		for (let i = 0; i < attachments.length; i += batchSize) {
-			inserts.push(db.insert(att).values(attachments.slice(i, i + batchSize)));
-		}
-		if (inserts.length) await db.batch(inserts);
 	},
 
 	list(c, params, userId) {
