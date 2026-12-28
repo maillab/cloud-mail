@@ -86,6 +86,14 @@
 
 - **文件存储**：[Cloudflare R2](https://developers.cloudflare.com/r2/)
 
+## 数据库初始化
+
+从 3.7.0 开始，更新项目或重新部署后，**不再需要手动调用 `/api/init/xxx` 初始化数据库**。
+
+数据库结构迁移现在在首次请求后自动执行：`settingService.query` 会将 KV 中的设置版本与 `SETTING_VERSION` 比对，版本不一致时自动运行 `dbInit.init` 完成表结构升级，重复执行是安全的（已有列会被跳过）。
+
+`/api/init/xxx` 接口已移除，再次调用会返回 `401 Authentication has expired. Please sign in again`，请勿再使用。
+
 ## 目录结构
 
 ```

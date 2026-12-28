@@ -81,6 +81,14 @@ With only one domain, you can create multiple different email addresses, similar
 
 - **File Storage**: [Cloudflare R2](https://developers.cloudflare.com/r2/)
 
+## Database Initialization
+
+Starting from 3.7.0, you no longer need to manually call `/api/init/xxx` to initialize the database after updating or redeploying the project.
+
+Database schema migration now runs automatically on the first request: `settingService.query` compares the setting version stored in KV with `SETTING_VERSION`, and automatically runs `dbInit.init` to upgrade the table schema when they differ. Repeated execution is safe (existing columns are skipped).
+
+The `/api/init/xxx` endpoint has been removed; calling it again returns `401 Authentication has expired. Please sign in again`. Please do not use it anymore.
+
 ## Project Structure
 
 ```
