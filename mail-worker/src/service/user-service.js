@@ -385,9 +385,7 @@ const userService = {
 		}
 
 		const exist = await userService.selectByEmailIncludeDel(c, email);
-		if (exist) {
-			return;
-		}
+		if (exist) return email;
 
 		const role = await roleService.selectDefaultRole(c);
 		const { salt, hash } = await cryptoUtils.hashPassword(password);
@@ -421,6 +419,7 @@ const userService = {
 				isDel: sql`${account.isDel.default}`
 			}).from(sql`(SELECT 1)`).where(sql`changes() = 1`))
 		]);
+		return email;
 	},
 
 	async add(c, params) {

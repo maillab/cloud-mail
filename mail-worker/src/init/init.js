@@ -1,5 +1,3 @@
-import userService from '../service/user-service';
-
 const dbInit = {
 	async init(c) {
 		await this.intDB(c);
@@ -17,7 +15,6 @@ const dbInit = {
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
-		await userService.initAdmin(c);
 	},
 
 	// 3.7 记录邮件移入回收站的时间，并初始化文件夹、回收站清理和文件夹权限。
