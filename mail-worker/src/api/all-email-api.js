@@ -4,6 +4,8 @@ import result from '../model/result';
 
 app.get('/allEmail/message', async (c) => {
 	const data = await emailService.message(c, c.req.query('emailId'), { admin: true });
+	c.header('Cache-Control', 'private, max-age=3600');
+	c.header('Vary', 'Authorization', { append: true });
 	return c.json(result.ok(data));
 });
 

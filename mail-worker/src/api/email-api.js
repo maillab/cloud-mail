@@ -6,6 +6,8 @@ import attService from '../service/att-service';
 
 app.get('/email/message', async (c) => {
 	const data = await emailService.message(c, c.req.query('emailId'), { userId: userContext.getUserId(c) });
+	c.header('Cache-Control', 'private, max-age=3600');
+	c.header('Vary', 'Authorization', { append: true });
 	return c.json(result.ok(data));
 });
 

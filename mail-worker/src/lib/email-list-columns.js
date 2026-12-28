@@ -5,6 +5,7 @@ export const emailListColumns = {
 	emailId: email.emailId,
 	folderId: email.folderId,
 	sendEmail: email.sendEmail,
+	senderEmail: email.senderEmail,
 	name: email.name,
 	subject: email.subject,
 	summary: email.summary,
