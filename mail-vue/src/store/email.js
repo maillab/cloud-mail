@@ -1,7 +1,7 @@
 import {emailMessage} from '@/request/email.js'
 import {folderList} from '@/request/folder.js'
 import { defineStore } from 'pinia'
-import { proxyEmailImages, sanitizeEmailHtml } from '@/utils/email-html.js'
+import { proxyEmailImages } from '@/utils/email-html.js'
 
 const DETAIL_LIMIT = 50
 const detailKey = (id, admin) => admin ? 'admin:' + id : 'mail:' + id
@@ -96,7 +96,8 @@ export const useEmailStore = defineStore('email', {
                 // 切换账号或删除邮件后，丢弃尚未完成的旧请求。
                 if (controller.signal.aborted) return null
                 if (detail.content) {
-                    detail.content = proxyEmailImages(sanitizeEmailHtml(detail.content), detail.emailId)
+                    // 缓存的 HTML 尚未清理，展示或引用到编辑器时再清理。
+                    detail.content = proxyEmailImages(detail.content, detail.emailId)
                 }
                 this.details.set(key, detail)
                 if (this.details.size > DETAIL_LIMIT) this.details.delete(this.details.keys().next().value)
