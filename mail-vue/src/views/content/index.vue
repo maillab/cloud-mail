@@ -85,7 +85,7 @@
             <el-alert v-if="email.status === 4" :closable="false" :title="$t('complained')" class="email-msg" type="warning" show-icon />
             <el-alert v-if="email.status === 5" :closable="false" :title="$t('delayed')" class="email-msg" type="warning" show-icon />
           </div>
-          <el-scrollbar class="htm-scrollbar" :class="!email.attList?.length ? 'bottom-distance' : ''">
+          <el-scrollbar v-if="detail" class="htm-scrollbar" :class="!email.attList?.length ? 'bottom-distance' : ''">
             <ShadowHtml class="shadow-html" :html="formatImage(displayEmail.content)" v-if="displayEmail.content" />
             <pre v-else class="email-text" >{{displayEmail.text}}</pre>
           </el-scrollbar>
@@ -171,20 +171,30 @@ const srcList = reactive([])
 
 
 const summary = computed(() => emailStore.contentData.email)
-const readDetail = useMailDetail()
 const admin = route.params.mailbox === 'all-mail'
 const userId = useUserStore().user.userId
-const email = ref(emailStore.openDetail(summary.value?.emailId, admin, userId))
+const readDetail = useMailDetail()
+const detail = ref(emailStore.openDetail(summary.value?.emailId, admin, userId))
+// 列表提供当前邮件状态，缓存的详情只补充正文和附件。
+const email = computed(() => {
+  if (!detail.value) return summary.value
+  const { content, text, attList } = detail.value
+  return { ...detail.value, ...summary.value, content, text, attList }
+})
 
 onMounted(async () => {
-  // Older sessions may only have the selected summary.
-  if (!email.value) {
+  // 先显示列表中的邮件头，正文与附件就绪后再替换。
+  if (!detail.value) {
     const source = router.currentRoute.value
     const id = summary.value?.emailId
-    const detail = id && await readDetail(id, admin)
-    if (source !== router.currentRoute.value) return
-    if (!detail) return router.replace({name: 'email'})
-    email.value = emailStore.openDetail(id, admin, userId)
+    if (!id) return router.replace({name: 'email'})
+    await readDetail(id, admin)
+    if (source !== router.currentRoute.value || id !== summary.value?.emailId) return
+    detail.value = emailStore.openDetail(id, admin, userId)
+    if (!detail.value) {
+      if (window.history.state?.back) return router.back()
+      return router.replace({name: 'email'})
+    }
     await nextTick()
   }
   senderResizeObserver = new ResizeObserver(updateSenderWrap)
@@ -320,10 +330,12 @@ function handleKeyDown(event) {
 }
 
 function openReply() {
+  if (!detail.value) return
   uiStore.writerRef.openReply(email.value)
 }
 
 function openForward() {
+  if (!detail.value) return
   uiStore.writerRef.openForward(email.value)
 }
 

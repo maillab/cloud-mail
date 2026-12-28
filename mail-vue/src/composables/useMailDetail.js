@@ -6,6 +6,7 @@ export function useMailDetail() {
     const store = useEmailStore()
     let version = 0
     let message
+    let loadingTimer
     let observer
 
     function alignMessage() {
@@ -22,6 +23,7 @@ export function useMailDetail() {
     }
 
     function closeMessage() {
+        clearTimeout(loadingTimer)
         observer?.disconnect()
         observer = null
         message?.close()
@@ -39,14 +41,18 @@ export function useMailDetail() {
     // Only the most recent click in the active list can open a message.
     return async function readDetail(id, admin = false) {
         const current = ++version
-        if (!store.cachedDetail(id, admin) && !message) {
-            message = ElMessage({
-                message: 'Loading...',
-                plain: true,
-                duration: 0,
-                customClass: 'message-detail'
-            })
-            alignMessage()
+        closeMessage()
+        if (!store.cachedDetail(id, admin)) {
+            loadingTimer = setTimeout(() => {
+                if (current !== version) return
+                message = ElMessage({
+                    message: 'Loading...',
+                    plain: true,
+                    duration: 0,
+                    customClass: 'message-detail'
+                })
+                alignMessage()
+            }, 500)
         }
         try {
             const detail = await store.loadDetail(id, admin)
