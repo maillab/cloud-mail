@@ -1269,8 +1269,8 @@ const emailService = {
 	},
 
 	// 用户管理页的正常邮件数包含回收站邮件，与分析页的统计口径一致。
-	async selectUserEmailCountList(c, userIds, type, del = isDel.NORMAL) {
-		const result = await orm(c)
+	userEmailCountQuery(db, userIds, type, del = isDel.NORMAL) {
+		return db
 			.select({
 				userId: email.userId,
 				count: count(email.emailId)
@@ -1282,7 +1282,6 @@ const emailService = {
 				del === isDel.NORMAL ? inArray(email.isDel, [isDel.NORMAL, emailConst.TRASH]) : eq(email.isDel, del)
 			))
 			.groupBy(email.userId);
-		return result;
 	},
 
 	async allList(c, params) {
