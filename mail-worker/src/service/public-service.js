@@ -178,16 +178,30 @@ const publicService = {
 
 		const userRow = await userService.selectByEmailIncludeDel(c, email);
 
-		if (email !== c.env.admin) {
-			throw new BizError(t('notAdmin'));
+		const isAdmin = email === c.env.admin;
+		const validUser = isAdmin && userRow && userRow.isDel !== isDel.DELETE;
+
+		// Always run one password hash (with a fixed dummy salt/hash for invalid
+		// accounts) so the response time does not reveal whether the account exists.
+		const passwordValid = await cryptoUtils.verifyPassword(
+			password || '',
+			validUser ? userRow.salt : cryptoUtils.DUMMY_SALT,
+			validUser ? userRow.password : cryptoUtils.DUMMY_HASH
+		);
+
+		if (!isAdmin) {
+			console.warn('Public token failed: reason=notAdmin');
+			throw new BizError(t('emailOrPwdIncorrect'));
 		}
 
-		if (!userRow || userRow.isDel === isDel.DELETE) {
-			throw new BizError(t('notExistUser'));
+		if (!validUser) {
+			console.warn('Public token failed: reason=notExistUser');
+			throw new BizError(t('emailOrPwdIncorrect'));
 		}
 
-		if (!await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password)) {
-			throw new BizError(t('IncorrectPwd'));
+		if (!passwordValid) {
+			console.warn('Public token failed: reason=IncorrectPwd');
+			throw new BizError(t('emailOrPwdIncorrect'));
 		}
 	}
 
