@@ -16,6 +16,32 @@ const dbInit = {
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
+		await this.v3_8DB(c);
+	},
+
+	// 3.8 新增通行密钥表与默认关闭的 passkey_switch 设置项。
+	async v3_8DB(c) {
+		const db = c.env.db;
+		try {
+			await db.prepare('ALTER TABLE setting ADD COLUMN passkey_switch INTEGER NOT NULL DEFAULT 1').run();
+		} catch (error) {
+			this.handleMigrationError(error);
+		}
+
+		await db.batch([
+			db.prepare(`CREATE TABLE IF NOT EXISTS passkey (
+				passkey_id INTEGER PRIMARY KEY AUTOINCREMENT,
+				user_id INTEGER NOT NULL,
+				credential_id TEXT NOT NULL UNIQUE,
+				public_key TEXT NOT NULL,
+				counter INTEGER NOT NULL DEFAULT 0,
+				transports TEXT NOT NULL DEFAULT '[]',
+				name TEXT NOT NULL DEFAULT '',
+				create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				last_used_time DATETIME
+			)`),
+			db.prepare('CREATE INDEX IF NOT EXISTS idx_passkey_user_id ON passkey(user_id)')
+		]);
 	},
 
 	// 3.7 记录邮件移入回收站的时间，并初始化文件夹、回收站清理和文件夹权限。

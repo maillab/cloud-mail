@@ -18,7 +18,8 @@ const exclude = [
 	'/webhooks',
 	'/telegram',
 	'/test',
-	'/oauth'
+	'/oauth',
+	'/passkey/login'
 ];
 
 const requirePerms = [

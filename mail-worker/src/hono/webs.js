@@ -19,4 +19,5 @@ import '../api/analysis-api'
 import '../api/reg-key-api'
 import '../api/telegram-api'
 import '../api/oauth-api'
+import '../api/passkey-api'
 export default app;

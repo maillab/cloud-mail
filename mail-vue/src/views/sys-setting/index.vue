@@ -25,6 +25,13 @@
                 </div>
               </div>
               <div class="setting-item">
+                <div><span>{{ $t('passkeyEnable') }}</span></div>
+                <div>
+                  <el-switch @change="changeField('passkeySwitch', $event)" :before-change="beforeChange" :active-value="0" :inactive-value="1"
+                             v-model="setting.passkeySwitch"/>
+                </div>
+              </div>
+              <div class="setting-item">
                 <div><span>{{ $t('regKey') }}</span></div>
                 <div>
                   <el-select

@@ -53,6 +53,10 @@
           <el-button class="btn" type="primary" @click="submit" :loading="loginLoading"
           >{{ $t('loginBtn') }}
           </el-button>
+          <el-button v-if="passkeyAvailable" class="btn" style="margin-top: 10px" @click="passkeyLogin" :loading="passkeyLoading">
+            <Icon icon="material-symbols:passkey-outline" width="18" height="18" style="margin-right: 10px" />
+            {{ $t('passkeyLoginBtn') }}
+          </el-button>
           <el-button v-for="p in oauthProviders" :key="p.key" class="btn" style="margin-top: 10px" @click="oauthLogin(p.key)">
             <el-avatar v-if="p.iconType === 'image'" :src="p.icon" :size="18" style="margin-right: 10px" />
             <Icon v-else :icon="p.icon" width="18" height="18" style="margin-right: 10px" />
@@ -161,6 +165,8 @@ import {useRoute} from "vue-router";
 import {computed, nextTick, onBeforeUnmount, reactive, ref, watch} from "vue";
 import {login} from "@/request/login.js";
 import {register} from "@/request/login.js";
+import {getPasskeyLoginOptions, verifyPasskeyLogin} from "@/request/passkey.js";
+import {browserSupportsWebAuthn, startAuthentication} from "@simplewebauthn/browser";
 import {websiteConfig} from "@/request/setting.js";
 import {isEmail} from "@/utils/verify-utils.js";
 import {useSettingStore} from "@/store/setting.js";
@@ -178,6 +184,7 @@ const uiStore = useUiStore();
 const settingStore = useSettingStore();
 const route = useRoute();
 const loginLoading = ref(false)
+const passkeyLoading = ref(false)
 const bindLoading = ref(false)
 const oauthLoading = ref(false);
 const showBindForm = ref(false);
@@ -200,6 +207,8 @@ const oauthProviders = computed(() => {
   ]
   return allProviders.filter(p => settingStore.settings[p.key + 'Switch'] === 0)
 })
+
+const passkeyAvailable = computed(() => settingStore.settings.passkeySwitch === 0 && browserSupportsWebAuthn())
 
 const bindForm = reactive({
   email: '',
@@ -491,6 +500,30 @@ const submit = () => {
   }).finally(() => {
     loginLoading.value = false
   })
+}
+
+async function passkeyLogin() {
+  if (passkeyLoading.value) return
+  passkeyLoading.value = true
+  try {
+    const emailInput = form.email ? form.email.trim() : ''
+    const email = emailInput ? getFullEmail(emailInput) : ''
+    const { challengeId, options } = await getPasskeyLoginOptions(isEmail(email) ? email : '')
+    const assertion = await startAuthentication({ optionsJSON: options })
+    const data = await verifyPasskeyLogin({ challengeId, response: assertion })
+    await saveToken(data.token)
+  } catch (err) {
+    if (err?.name === 'NotAllowedError') {
+      return
+    }
+    ElMessage({
+      message: err?.message || t('passkeyLoginFailed'),
+      type: 'error',
+      plain: true,
+    })
+  } finally {
+    passkeyLoading.value = false
+  }
 }
 
 async function saveToken(token) {
