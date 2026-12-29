@@ -8,9 +8,11 @@ import emailUtils from '../utils/email-utils';
 import roleService from '../service/role-service';
 import userService from '../service/user-service';
 import telegramService from '../service/telegram-service';
+import barkService from '../service/bark-service';
 import aiService from '../service/ai-service';
 import webhookService from '../service/webhook-service';
 import { notifyMailWs } from '../websocket/notify';
+import { notifyNewMailWebPush } from '../service/web-push-service';
 
 export async function email(message, env, ctx) {
 
@@ -26,6 +28,8 @@ export async function email(message, env, ctx) {
 			webhookUrl,
 			webhookRetry,
 			webhookSecret,
+			barkStatus,
+			barkDeviceKeys,
 			ruleEmail,
 			ruleType,
 			r2Domain,
@@ -123,6 +127,7 @@ export async function email(message, env, ctx) {
 
 		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。
 		notifyMailWs(env, ctx, emailRow);
+		notifyNewMailWebPush(env, ctx, emailRow);
 
 		if (ruleType === settingConst.ruleType.RULE) {
 			if (!emailService.matchForwardRule({
@@ -136,6 +141,11 @@ export async function email(message, env, ctx) {
 		//转发到TG
 		if (tgBotStatus === settingConst.tgBotStatus.OPEN && tgChatId) {
 			await telegramService.sendEmailToBot({ env }, emailRow)
+		}
+
+		//转发到 Bark
+		if (barkStatus === settingConst.barkStatus.OPEN && barkDeviceKeys) {
+			await barkService.sendEmailToBark({ env }, emailRow)
 		}
 
 		//转发到其他邮箱

@@ -131,6 +131,11 @@ router.beforeEach((to, from, next) => {
     const token = localStorage.getItem('token')
 
     if (!token && !to.path.startsWith('/login')) {
+        try {
+            sessionStorage.setItem('loginRedirect', to.fullPath)
+        } catch {
+            // Storage may be unavailable in private browsing; fall back to the inbox.
+        }
         return next({name: 'login'})
     }
 

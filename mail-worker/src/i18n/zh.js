@@ -1,4 +1,17 @@
 const zh = {
+	barkInvalidUrl: 'Bark 服务地址必须是有效的 HTTPS 地址，且不能包含账号、查询参数或锚点',
+	barkKeysRequired: '请至少填写一个 Bark Device Key',
+	barkKeysInvalid: 'Bark Device Key 格式无效，最多支持 20 个',
+	barkNotConfigured: '请先保存 Bark 服务地址和 Device Key',
+	barkTestFailed: 'Bark 测试通知发送失败，请检查服务地址和 Device Key',
+	webPushDisabled: 'Web Push 未启用',
+	webPushInvalidSubscription: 'Web Push 订阅信息无效',
+	webPushInvalidEndpoint: '不支持的 Web Push 推送服务地址',
+	webPushInvalidOrigin: '站点地址无效',
+	webPushInvalidSubject: 'VAPID 联系信息必须是 mailto: 邮箱地址或 HTTPS 地址',
+	webPushNoSubscription: '当前账号还没有可用的 Web Push 订阅',
+	webPushTestFailed: '测试通知发送失败，请重新开启当前设备的通知',
+	webPushVapidMissing: 'VAPID 密钥尚未配置',
 	autoInitNotice: '项目已实现自动初始化，无需手动操作',
 	folderNameRequired: '请输入文件夹名称',
 

@@ -12,6 +12,8 @@ import userContext from '../security/user-context';
 import domainUtils from '../utils/domain-uitls';
 import userService from './user-service';
 import { dbInit } from '../init/init';
+import { normalizeBarkServerUrl, parseBarkDeviceKeys } from '../utils/bark-utils';
+import { generateVapidKeys, normalizeVapidSubject } from '../utils/web-push-crypto';
 
 const settingService = {
 
@@ -101,10 +103,11 @@ const settingService = {
 
 	async get(c) {
 
-		const [settingRow, recordList] = await Promise.all([
+		const [settingData, recordList] = await Promise.all([
 			await this.query(c),
 			verifyRecordService.selectListByIP(c)
 		]);
+		const settingRow = { ...settingData, resendTokens: { ...settingData.resendTokens } };
 
 		settingRow.secretKey = settingRow.secretKey ? `${settingRow.secretKey.slice(0, 6)}******` : null;
 
@@ -117,6 +120,12 @@ const settingService = {
 		settingRow.tgBotToken = settingRow.tgBotToken ? `${settingRow.tgBotToken.slice(0, 20)}******` : null;
 		settingRow.hasR2 = !!c.env.r2
 		settingRow.hasCfEmail = !!c.env.email
+		settingRow.barkDeviceKeyCount = String(settingRow.barkDeviceKeys || '')
+			.split(/[\n\r,，;；]+/).map(key => key.trim()).filter(Boolean).length;
+		settingRow.barkDeviceKeys = settingRow.barkDeviceKeys ? '********' : '';
+		settingRow.webPushConfigured = !!(settingRow.vapidPublicKey && settingRow.vapidPrivateKey);
+		delete settingRow.vapidPrivateKey;
+		delete settingRow.vapidPublicKey;
 
 		let regVerifyOpen = false
 		let addVerifyOpen = false
@@ -144,11 +153,56 @@ const settingService = {
 	},
 
 	async set(c, params) {
+		// VAPID 私钥只能由密钥重置接口写入；客户端提交的只读派生字段一律忽略。
+		delete params.vapidPrivateKey;
+		delete params.vapidPublicKey;
+		delete params.webPushConfigured;
+		delete params.barkDeviceKeyCount;
+
+		if (params.barkDeviceKeys === '********') {
+			delete params.barkDeviceKeys;
+		}
+
+		try {
+			if (params.barkServerUrl !== undefined) {
+				params.barkServerUrl = normalizeBarkServerUrl(params.barkServerUrl);
+			}
+			if (params.barkDeviceKeys !== undefined) {
+				params.barkDeviceKeys = parseBarkDeviceKeys(params.barkDeviceKeys).join('\n');
+			}
+			if (params.vapidSubject !== undefined) {
+				params.vapidSubject = normalizeVapidSubject(params.vapidSubject);
+			}
+		} catch (error) {
+			throw new BizError(t(error.message));
+		}
+
+		if (params.barkStatus !== undefined) {
+			params.barkStatus = Number(params.barkStatus) === settingConst.barkStatus.OPEN ? 0 : 1;
+		}
+		if (params.webPushStatus !== undefined) {
+			params.webPushStatus = Number(params.webPushStatus) === settingConst.webPushStatus.OPEN ? 0 : 1;
+		}
+
 		const days = params.trashCleanDays;
 		if (days !== undefined && (!Number.isSafeInteger(days) || days < 0 || days > 3650)) {
 			throw new BizError(t('invalidTrashCleanDays'));
 		}
 		const settingData = await this.query(c);
+
+		const webPushStatus = params.webPushStatus ?? settingData.webPushStatus;
+		if (webPushStatus === settingConst.webPushStatus.OPEN) {
+			if (!(params.vapidSubject ?? settingData.vapidSubject)) {
+				const email = userContext.getUser(c)?.email || c.env?.admin || 'admin@localhost';
+				params.vapidSubject = `mailto:${email}`;
+			}
+			if (!settingData.vapidPublicKey || !settingData.vapidPrivateKey) {
+				const keys = await generateVapidKeys();
+				params.vapidPublicKey = keys.publicKey;
+				params.vapidPrivateKey = keys.privateKey;
+			}
+		}
+
 		let resendTokens = { ...settingData.resendTokens, ...params.resendTokens };
 		Object.keys(resendTokens).forEach(domain => {
 			if (!resendTokens[domain]) delete resendTokens[domain];

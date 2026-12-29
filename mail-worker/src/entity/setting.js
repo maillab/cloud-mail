@@ -70,6 +70,13 @@ export const setting = sqliteTable('setting', {
 	webhookUrl: text('webhook_url').default('').notNull(),
 	webhookStatus: integer('webhook_status').default(1).notNull(),
 	webhookRetry: integer('webhook_retry').default(0).notNull(),
-	webhookSecret: text('webhook_secret').default('').notNull()
+	webhookSecret: text('webhook_secret').default('').notNull(),
+	barkServerUrl: text('bark_server_url').default('https://api.day.app').notNull(),
+	barkDeviceKeys: text('bark_device_keys').default('').notNull(),
+	barkStatus: integer('bark_status').default(1).notNull(),
+	webPushStatus: integer('web_push_status').default(1).notNull(),
+	vapidSubject: text('vapid_subject').default('').notNull(),
+	vapidPublicKey: text('vapid_public_key').default('').notNull(),
+	vapidPrivateKey: text('vapid_private_key').default('').notNull()
 });
 export default setting

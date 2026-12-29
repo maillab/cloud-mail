@@ -27,6 +27,8 @@ import webhookService from './webhook-service';
 import forwardMime from '../utils/forward-mime';
 import verifyUtils from '../utils/verify-utils';
 import { notifyMailWsFromContext } from '../websocket/notify';
+import { notifyNewMailWebPushFromContext } from './web-push-service';
+import barkService from './bark-service';
 import proxyService from './proxy-service';
 
 const EMAIL_LIST_TEXT_LEN = 200;
@@ -1095,6 +1097,7 @@ const emailService = {
 			emailRowList.push(emailRow);
 			// 站内信同样：有 userId 推收件箱，无人收件只推全部邮件。
 			notifyMailWsFromContext(c, emailRow);
+			notifyNewMailWebPushFromContext(c, emailRow);
 
 			//设置附件保存
 			for (const attRow of attList) {
@@ -1134,7 +1137,7 @@ const emailService = {
 	//站内邮件不经过 email 事件，在这里按转发规则推送
 	async forwardOnSiteEmail(c, emailRowList, { sendParams }) {
 
-		const { tgBotStatus, tgChatId, forwardStatus, forwardEmail, webhookStatus, webhookUrl, webhookRetry, webhookSecret, ruleEmail, ruleType } = await settingService.query(c);
+		const { tgBotStatus, tgChatId, barkStatus, barkDeviceKeys, forwardStatus, forwardEmail, webhookStatus, webhookUrl, webhookRetry, webhookSecret, ruleEmail, ruleType } = await settingService.query(c);
 
 		if (ruleType === settingConst.ruleType.RULE) {
 			const userIds = [...new Set(emailRowList.map(row => row.userId).filter(Boolean))];
@@ -1153,6 +1156,11 @@ const emailService = {
 			//转发到TG
 			if (tgBotStatus === settingConst.tgBotStatus.OPEN && tgChatId) {
 				await telegramService.sendEmailToBot(c, emailRow);
+			}
+
+			//转发到 Bark
+			if (barkStatus === settingConst.barkStatus.OPEN && barkDeviceKeys) {
+				await barkService.sendEmailToBark(c, emailRow);
 			}
 
 			//转发到 Webhook

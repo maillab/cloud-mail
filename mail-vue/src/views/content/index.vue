@@ -143,7 +143,16 @@ const showPreview = ref(false)
 const srcList = reactive([])
 
 
-const summary = computed(() => emailStore.contentData.email)
+const queryEmailId = computed(() => {
+  const raw = Array.isArray(route.query.emailId) ? route.query.emailId[0] : route.query.emailId
+  const id = Number(raw)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+})
+const summary = computed(() => {
+  const current = emailStore.contentData.email
+  if (queryEmailId.value && current?.emailId !== queryEmailId.value) return null
+  return current
+})
 const admin = route.params.mailbox === 'all-mail'
 const userId = useUserStore().user.userId
 const readDetail = useMailDetail()
@@ -155,6 +164,52 @@ const email = computed(() => {
   return { ...detail.value, ...summary.value, content, text, attList }
 })
 
+async function loadTargetEmail({ deepLink = false } = {}) {
+  const source = router.currentRoute.value
+  const id = queryEmailId.value || summary.value?.emailId
+  if (!id) {
+    if (!deepLink) router.replace({name: 'email'})
+    return false
+  }
+
+  // 先显示列表中的邮件头，正文与附件就绪后再替换。
+  await readDetail(id, admin)
+  if (source !== router.currentRoute.value) return false
+  if (queryEmailId.value) {
+    if (queryEmailId.value !== id) return false
+  } else if (summary.value?.emailId && summary.value.emailId !== id) {
+    return false
+  }
+
+  detail.value = emailStore.openDetail(id, admin, userId)
+  if (!detail.value) {
+    if (!deepLink && window.history.state?.back) {
+      router.back()
+    } else {
+      router.replace({name: 'email'})
+    }
+    return false
+  }
+
+  if (deepLink) {
+    // 通知深链没有列表上下文，用邮件详情补齐操作栏需要的状态。
+    emailStore.contentData.email = { ...detail.value }
+    emailStore.contentData.delType = 'logic'
+    emailStore.contentData.showUnread = true
+    emailStore.contentData.showStar = true
+    emailStore.contentData.showReply = true
+  }
+  await nextTick()
+  updateSenderWrap()
+  return true
+}
+
+function markCurrentRead() {
+  if (emailStore.contentData.showUnread && !admin && email.value && readState(email.value) === EmailUnreadEnum.UNREAD) {
+    setReadState([email.value.emailId], EmailUnreadEnum.READ, emailRead)
+  }
+}
+
 onMounted(async () => {
   if (sendNameRef.value) {
     updateSenderWrap()
@@ -162,23 +217,17 @@ onMounted(async () => {
     senderResizeObserver.observe(sendNameRef.value)
   }
 
-  // 先显示列表中的邮件头，正文与附件就绪后再替换。
   if (!detail.value) {
-    const source = router.currentRoute.value
-    const id = summary.value?.emailId
-    if (!id) return router.replace({name: 'email'})
-    await readDetail(id, admin)
-    if (source !== router.currentRoute.value || id !== summary.value?.emailId) return
-    detail.value = emailStore.openDetail(id, admin, userId)
-    if (!detail.value) {
-      if (window.history.state?.back) return router.back()
-      return router.replace({name: 'email'})
-    }
-    await nextTick()
+    const loaded = await loadTargetEmail({ deepLink: !!queryEmailId.value })
+    if (!loaded) return
   }
-  if (emailStore.contentData.showUnread && !admin && readState(email.value) === EmailUnreadEnum.UNREAD) {
-    setReadState([email.value.emailId], EmailUnreadEnum.READ, emailRead)
-  }
+  markCurrentRead()
+})
+
+watch(queryEmailId, async id => {
+  if (!id) return
+  const loaded = await loadTargetEmail({ deepLink: true })
+  if (loaded) markCurrentRead()
 })
 
 function displayName(name, address) {
@@ -310,7 +359,11 @@ async function changeStar() {
 }
 
 const handleBack = () => {
-  router.back()
+  if (window.history.state?.back) {
+    router.back()
+  } else {
+    router.replace({name: 'email'})
+  }
 }
 
 const {changeMail, restoreMail, moveMessages, moving, currentFolder, readState, setReadState} = useMailActions()

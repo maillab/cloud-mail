@@ -1,4 +1,17 @@
 const en = {
+	barkInvalidUrl: 'Bark server URL must be a valid HTTPS URL without credentials, query parameters, or fragments',
+	barkKeysRequired: 'Enter at least one Bark device key',
+	barkKeysInvalid: 'Invalid Bark device key format; at most 20 keys are supported',
+	barkNotConfigured: 'Save the Bark server URL and device key first',
+	barkTestFailed: 'Failed to send the Bark test notification. Check the server URL and device key.',
+	webPushDisabled: 'Web Push is not enabled',
+	webPushInvalidSubscription: 'Invalid Web Push subscription',
+	webPushInvalidEndpoint: 'Unsupported Web Push service endpoint',
+	webPushInvalidOrigin: 'Invalid site origin',
+	webPushInvalidSubject: 'VAPID subject must be a mailto: address or an HTTPS URL',
+	webPushNoSubscription: 'This account has no active Web Push subscription',
+	webPushTestFailed: 'Failed to send the test notification. Re-enable notifications on this device.',
+	webPushVapidMissing: 'VAPID keys are not configured',
 	autoInitNotice: 'The project initializes automatically. No manual action is required.',
 	folderNameRequired: 'Enter a folder name',
 

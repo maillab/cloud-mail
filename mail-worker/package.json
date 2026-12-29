@@ -5,6 +5,8 @@
 	"scripts": {
 		"dev": "wrangler dev --config wrangler-dev.toml",
 		"test": "wrangler deploy --config wrangler-test.toml",
+		"test:unit": "node --test test/*.test.mjs",
+		"test:integration": "vitest run",
 		"deploy": "wrangler deploy",
 		"start": "wrangler dev"
 	},
