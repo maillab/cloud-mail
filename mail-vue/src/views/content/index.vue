@@ -1,9 +1,7 @@
 <template>
   <div v-if="email" class="box">
     <div class="header-actions">
-      <ActionTip :label="t('back')">
-        <Icon class="icon" icon="material-symbols-light:arrow-back-ios-new" width="20" height="20" @click="handleBack"/>
-      </ActionTip>
+      <Icon class="icon" icon="material-symbols-light:arrow-back-ios-new" width="20" height="20" @click="handleBack"/>
       <ActionTip v-if="hasPerm('email:delete')" :label="t(emailStore.contentData.delType === 'trash' ? 'deletePermanently' : 'delete')">
         <Icon class="icon" icon="uiw:delete" width="16" height="16" @click="handleDelete"/>
       </ActionTip>
@@ -39,8 +37,8 @@
             <div class="address-meta">
               <div class="send"><span class="send-source">{{$t('from')}}</span>
                 <div class="send-name" ref="sendNameRef" :class="{ 'is-wrapped': senderWrapped }">
-                  <span class="send-name-title">{{ email.name }}</span>
-                  <span class="send-email"><{{ email.sendEmail }}></span>
+                  <span v-if="senderName" class="send-name-title">{{ senderName }}</span>
+                  <span class="send-email">{{ senderName ? '<' + email.sendEmail + '>' : email.sendEmail }}</span>
                   <span class="sent-via" v-if="sentViaEmail">
                     <el-tooltip effect="dark" :content="$t('sentVia', { email: sentViaEmail })">
                       <span>
@@ -50,7 +48,12 @@
                   </span>
                 </div>
               </div>
-              <div class="receive"><span class="source">{{$t('recipient')}}</span><span class="receive-email">{{  formateReceive(email.recipient) }}</span></div>
+              <div class="receive">
+                <span class="source">{{$t('recipient')}}</span>
+                <span class="receive-email">
+                  <template v-for="(item, index) in toRecipients" :key="index">{{ index ? ', ' : '' }}<span v-if="item.name" class="recipient-name">{{ item.name + ' ' }}</span>{{ item.address }}</template>
+                </span>
+              </div>
               <div class="receive" v-if="ccText"><span class="source">{{$t('cc')}}</span><span class="receive-email">{{ ccText }}</span></div>
               <div class="date">
                 <div>{{ formatDetailDate(email.createTime) }}</div>
@@ -100,6 +103,7 @@
   </div>
 </template>
 <script setup>
+import {recipients} from '@/utils/mail-recipients.js'
 import ActionTip from '@/components/email-scroll/action-tip.vue'
 import {hasPerm} from '@/perm/perm.js'
 import ShadowHtml from '@/components/shadow-html/index.vue'
@@ -177,7 +181,18 @@ onMounted(async () => {
   }
 })
 
-const ccText = computed(() => formateReceive(email.value?.cc))
+function displayName(name, address) {
+  const label = name?.trim() || ''
+  const prefix = address?.trim().split('@')[0]
+  return label.toLowerCase() === prefix?.toLowerCase() ? '' : label
+}
+
+const senderName = computed(() => displayName(email.value?.name, email.value?.sendEmail))
+const toRecipients = computed(() => recipients(email.value).map(({name, address}) => ({
+  name: displayName(name, address),
+  address
+})))
+const ccText = computed(() => recipients({recipient: email.value?.cc}).map(item => item.address).join(', '))
 
 const sentViaEmail = computed(() => {
   const raw = String(email.value?.senderEmail || '').trim()
@@ -272,12 +287,6 @@ function showImage(key) {
 
 function isImage(filename) {
   return ['png', 'jpg', 'jpeg', 'bmp', 'gif','jfif'].includes(getExtName(filename))
-}
-
-function formateReceive(recipient) {
-  if (!recipient) return ''
-  recipient = JSON.parse(recipient)
-  return recipient.map(item => item.address).join(', ')
 }
 
 async function changeStar() {
@@ -470,7 +479,7 @@ function handleDelete() {
         margin-bottom: 15px;
       }
       .date {
-        color: var(--regular-text-color);
+        color: #5e5e5e;
         margin-bottom: 6px;
       }
 
@@ -495,7 +504,7 @@ function handleDelete() {
 
       .send {
         .send-name {
-          color: var(--regular-text-color);
+          color: #5e5e5e;
           display: flex;
           flex-wrap: wrap;
           align-items: center;
@@ -523,13 +532,19 @@ function handleDelete() {
         }
       }
 
+      .send-name-title,
+      .recipient-name {
+        color: var(--el-text-color-primary);
+        font-weight: normal;
+      }
+
       .receive {
         .receive-email {
           max-width: 700px;
           word-break: break-word;
         }
-        span:nth-child(2) {
-          color: var(--regular-text-color);
+        > span:nth-child(2) {
+          color: #5e5e5e;
         }
       }
 
@@ -543,6 +558,7 @@ function handleDelete() {
         font-weight: bold;
         text-align: left;
       }
+
     }
   }
 }
