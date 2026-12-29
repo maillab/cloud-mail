@@ -1,4 +1,5 @@
 import app from './hono';
+import '../api/init-api';
 import '../security/security'
 
 import '../api/email-api';

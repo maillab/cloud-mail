@@ -1,4 +1,5 @@
 const en = {
+	autoInitNotice: 'The project initializes automatically. No manual action is required.',
 	folderNameRequired: 'Enter a folder name',
 
 	folderNameTooLong: 'Folder names cannot exceed 50 characters',
