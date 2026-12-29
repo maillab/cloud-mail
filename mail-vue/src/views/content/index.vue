@@ -19,7 +19,7 @@
       <ActionTip v-if="emailStore.contentData.showReply" :label="t('forward')">
         <Icon class="icon" @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
       </ActionTip>
-      <folder-menu v-if="canMove" :folders="emailStore.folders" :current-id="email.folderId"
+      <folder-menu v-if="canMove" :folders="emailStore.folders" :current-id="currentFolder(email)"
                    :moving="moving" @move="handleMove" />
       <ActionTip v-if="emailStore.contentData.delType === 'trash'" :label="t('restore')">
         <el-button link class="restore-button"
@@ -172,11 +172,8 @@ onMounted(async () => {
     }
     await nextTick()
   }
-  const {emailId, unread} = email.value
-  if (emailStore.contentData.showUnread && !admin && unread === EmailUnreadEnum.UNREAD) {
-    emailRead([emailId]).then(() => {
-      emailStore.updateCachedEmail(emailId, {unread: EmailUnreadEnum.READ})
-    }).catch(console.error)
+  if (emailStore.contentData.showUnread && !admin && readState(email.value) === EmailUnreadEnum.UNREAD) {
+    setReadState([email.value.emailId], EmailUnreadEnum.READ, emailRead)
   }
 })
 
@@ -307,36 +304,29 @@ const handleBack = () => {
   router.back()
 }
 
-const {changeMail, restoreMail, moveMessages, moving} = useMailActions()
+const {changeMail, restoreMail, moveMessages, moving, currentFolder, readState, setReadState} = useMailActions()
 const canMove = computed(() => email.value?.emailId
     && ['inbox', 'sent', 'folder', 'starred'].includes(route.params.mailbox))
 
-async function handleMove(folderId) {
-  const id = email.value.emailId
-  const source = route.fullPath
-  if (await moveMessages(folderId, [id]) && route.fullPath === source && email.value.emailId === id) {
-    router.back()
-  }
+function handleMove(folderId) {
+  return moveMessages(folderId, [email.value.emailId], undefined, handleBack)
 }
 
-// 恢复成功后返回回收站列表，列表通过 mailChange 移除已恢复的邮件。
-async function handleRestore() {
-  if (await restoreMail([email.value.emailId])) router.back()
+function handleRestore() {
+  return restoreMail([email.value.emailId], handleBack)
 }
 
 // 同一封邮件可以从不同列表打开。根据来源选择删除接口和确认流程。
-async function handleDelete() {
+function handleDelete() {
   const ids = [email.value.emailId]
   const type = emailStore.contentData.delType
-  let success
   if (type === 'physics') {
-    success = await changeMail('physics', ids, allEmailDelete, 'delEmailConfirm')
+    return changeMail('physics', ids, allEmailDelete, 'delEmailConfirm', handleBack)
   } else if (type === 'trash') {
-    success = await changeMail('trashDelete', ids, trashDelete, 'trashDeleteConfirm')
+    return changeMail('trashDelete', ids, trashDelete, 'trashDeleteConfirm', handleBack)
   } else {
-    success = await changeMail('move', ids, emailDelete)
+    return changeMail('move', ids, emailDelete, undefined, handleBack)
   }
-  if (success) router.back()
 }
 </script>
 <style scoped lang="scss">

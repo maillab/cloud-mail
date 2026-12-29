@@ -19,8 +19,9 @@ export function useMailActions() {
     const moving = computed(() => pending.value === 'moveToFolder')
 
     // 传入 confirmKey 时先确认。取消或重复点击返回 false，详情页据此决定是否返回列表。
-    async function changeMail(action, ids, request, confirmKey) {
+    async function changeMail(action, ids, request, confirmKey, onStart) {
         if (pending.value || !ids.length) return false
+        let started = false
         pending.value = action
         try {
             if (confirmKey) {
@@ -31,28 +32,66 @@ export function useMailActions() {
                 }).catch(() => false)
                 if (!confirmed) return false
             }
-            await request(ids)
-            // 请求成功后再通知缓存的列表，避免操作失败时邮件提前从界面消失。
+            if (ids.some(id => store.pendingRemovals.has(id) || store.pendingMoves.has(id))) return false
+            for (const id of ids) store.pendingRemovals.set(id, action)
+            started = true
+            pending.value = null
+            onStart?.()
+            try {
+                await request(ids)
+            } catch {
+                return false
+            }
             store.removeDetails(ids)
             store.mailChange = {action, ids}
             ElMessage({message: t(successMessages[action]), type: 'success', plain: true})
             return true
         } finally {
-            pending.value = null
+            if (started) {
+                for (const id of ids) store.pendingRemovals.delete(id)
+            } else {
+                pending.value = null
+            }
         }
     }
 
     // 单封和批量恢复共用同一接口，列表根据恢复事件重新查询邮件归属。
-    function restoreMail(ids) {
-        return changeMail('restore', ids, emailRestore)
+    function restoreMail(ids, onStart) {
+        return changeMail('restore', ids, emailRestore, undefined, onStart)
     }
 
-    async function moveMessages(folderId, ids, folderName) {
+    function readState(item) {
+        return store.pendingReads.get(item.emailId) ?? item.unread
+    }
+
+    function currentFolder(item) {
+        return store.pendingMoves.get(item.emailId) ?? item.folderId
+    }
+
+    async function setReadState(ids, unread, request) {
+        if (!ids.length || ids.some(id => store.pendingReads.has(id))) return false
+        for (const id of ids) store.pendingReads.set(id, unread)
+        try {
+            await request(ids, unread)
+            for (const id of ids) store.updateCachedEmail(id, {unread})
+            store.mailChange = {action: 'read', ids, unread}
+            return true
+        } catch {
+            return false
+        } finally {
+            for (const id of ids) store.pendingReads.delete(id)
+        }
+    }
+
+    async function moveMessages(folderId, ids, folderName, onStart) {
         if (pending.value || !ids.length) return false
+        if (ids.some(id => store.pendingMoves.has(id) || store.pendingRemovals.has(id))) return false
         pending.value = 'moveToFolder'
+        for (const id of ids) store.pendingMoves.set(id, folderId)
         try {
             const name = folderName ?? store.folders.find(folder => folder.folderId === folderId)?.name
-            const moved = await emailMove(ids, folderId)
+            onStart?.()
+            const moved = await emailMove(ids, folderId).catch(() => [])
             if (!moved.length) return false
             for (const id of moved) store.updateCachedEmail(id, {folderId})
             store.mailChange = {action: 'moveToFolder', ids: moved, folderId}
@@ -60,9 +99,10 @@ export function useMailActions() {
             ElMessage({message, type: 'success', plain: true})
             return true
         } finally {
+            for (const id of ids) store.pendingMoves.delete(id)
             pending.value = null
         }
     }
 
-    return {changeMail, restoreMail, moveMessages, moving}
+    return {changeMail, restoreMail, moveMessages, moving, readState, currentFolder, setReadState}
 }
