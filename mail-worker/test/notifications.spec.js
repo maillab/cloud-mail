@@ -2,7 +2,7 @@ import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dbInit } from '../src/init/init';
 import settingService from '../src/service/setting-service';
-import barkService from '../src/service/bark-service';
+import barkService, { sendBarkNotifications } from '../src/service/bark-service';
 import webPushService from '../src/service/web-push-service';
 import userService from '../src/service/user-service';
 
@@ -167,6 +167,59 @@ describe('Bark notifications', () => {
 			subject: 'Still delivered'
 		})).resolves.toBeUndefined();
 		await expect(barkService.sendTest(c)).rejects.toThrow();
+	});
+
+	it('classifies Bark failures without exposing device keys', async () => {
+		const deviceKey = 'secret-device-key';
+		const body = JSON.stringify({ code: 400, message: `failed to get [${deviceKey}] device token` });
+
+		const result = await sendBarkNotifications({
+			serverUrl: 'https://api.day.app',
+			deviceKeys: [deviceKey],
+			title: 'Test',
+			body: 'Test',
+			fetchImpl: async () => new Response(body, { status: 400 })
+		});
+		expect(result).toEqual({ success: 0, failure: 1, failures: [{ type: 'http', status: 400 }] });
+		expect(JSON.stringify(result)).not.toContain(deviceKey);
+
+		// Some compatible servers return HTTP 200 with an error code in JSON.
+		const codeOnly = await sendBarkNotifications({
+			serverUrl: 'https://api.day.app',
+			deviceKeys: [deviceKey],
+			title: 'Test',
+			body: 'Test',
+			fetchImpl: async () => new Response(body, { status: 200 })
+		});
+		expect(codeOnly.failures).toEqual([{ type: 'http', status: 400 }]);
+
+		const c = makeContext();
+		await settingService.query(c);
+		await settingService.set(c, {
+			barkStatus: 0,
+			barkServerUrl: 'https://api.day.app',
+			barkDeviceKeys: deviceKey
+		});
+
+		const errorFor = async fetchImpl => {
+			vi.stubGlobal('fetch', fetchImpl);
+			try {
+				await barkService.sendTest(c);
+				return '';
+			} catch (error) {
+				return error.message;
+			}
+		};
+
+		let message = await errorFor(async () => new Response(body, { status: 400 }));
+		expect(message).toMatch(/Device Key is invalid or expired/i);
+		expect(message).not.toContain(deviceKey);
+		message = await errorFor(async () => new Response('', { status: 403 }));
+		expect(message).toMatch(/denied access/i);
+		message = await errorFor(async () => { throw new DOMException('timed out', 'TimeoutError'); });
+		expect(message).toMatch(/timed out/i);
+		message = await errorFor(async () => { throw new TypeError('fetch failed'); });
+		expect(message).toMatch(/Could not reach/i);
 	});
 });
 

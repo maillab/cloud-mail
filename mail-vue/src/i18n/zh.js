@@ -239,7 +239,7 @@ const zh = {
     barkDeviceKeys: 'Device Key',
     barkDeviceKeysPlaceholder: '每行一个 Device Key，多个设备可填写多个',
     barkDeviceKeysConfigured: '已配置 {count} 个设备，留空保持不变',
-    barkTestHint: '测试通知使用已保存的配置；如刚修改请先保存',
+    barkTestHint: '测试前会自动保存当前配置，并使用已保存的配置发送',
     barkTest: '测试通知',
     barkTestSuccess: 'Bark 测试通知已发送',
     webPushAdminDesc: '允许用户在当前浏览器或 PWA 中开启系统通知；启用时如未配置密钥会自动生成 VAPID 密钥。',

@@ -239,7 +239,7 @@ const en = {
     barkDeviceKeys: 'Device keys',
     barkDeviceKeysPlaceholder: 'Enter one device key per line; add multiple keys for multiple devices',
     barkDeviceKeysConfigured: '{count} device(s) configured; leave blank to keep them',
-    barkTestHint: 'The test uses saved settings. Save your changes before testing.',
+    barkTestHint: 'Testing saves the current configuration automatically, then uses the saved settings.',
     barkTest: 'Test notification',
     barkTestSuccess: 'Bark test notification sent',
     webPushAdminDesc: 'Allow users to enable system notifications in this browser or installed PWA. A VAPID key pair is generated automatically when enabling Web Push without keys.',

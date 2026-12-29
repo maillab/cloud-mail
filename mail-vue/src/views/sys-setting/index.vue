@@ -743,11 +743,12 @@ Authorization: &lt;secret&gt;</pre>
             <el-switch v-model="barkStatus" :active-value="0" :inactive-value="1" :active-text="$t('enable')"
                        :inactive-text="$t('disable')"/>
             <div class="webhook-footer-right">
-              <el-button :loading="barkTesting" :disabled="settingLoading || !setting.barkDeviceKeyCount"
+              <el-button :loading="barkTesting"
+                         :disabled="settingLoading || (!setting.barkDeviceKeyCount && !barkDeviceKeys.trim())"
                          @click="testBarkNotification">
                 {{ $t('barkTest') }}
               </el-button>
-              <el-button :loading="settingLoading" type="primary" @click="barkSave">
+              <el-button :loading="settingLoading" :disabled="barkTesting" type="primary" @click="barkSave">
                 {{ $t('save') }}
               </el-button>
             </div>
@@ -1212,7 +1213,7 @@ function maskSiteKey(value) {
 
 function getSettings() {
   settingReady.value = false
-  settingQuery().then(settingData => {
+  return settingQuery().then(settingData => {
     setting.value = settingData
     settingStore.domainList = settingData.domainList;
     resendTokenForm.domain = setting.value.domainList[0]
@@ -1410,9 +1411,21 @@ function openWebPushSetting() {
 }
 
 async function testBarkNotification() {
-  if (barkTesting.value || !setting.value.barkDeviceKeyCount) return
+  if (barkTesting.value || settingLoading.value) return
+  const keys = barkDeviceKeys.value.trim()
+  if (!keys && !setting.value.barkDeviceKeyCount) return
   barkTesting.value = true
   try {
+    // Save the form first so the test never uses a stale key or server URL.
+    const form = {
+      barkStatus: barkStatus.value,
+      barkServerUrl: barkServerUrl.value.trim()
+    }
+    if (keys) form.barkDeviceKeys = keys
+    await settingSet(form)
+    barkDeviceKeys.value = ''
+    await getSettings()
+    barkServerUrl.value = setting.value.barkServerUrl || 'https://api.day.app'
     await testBark()
     ElMessage({
       message: t('barkTestSuccess'),

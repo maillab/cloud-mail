@@ -13,6 +13,34 @@ import {
 
 const BARK_TIMEOUT_MS = 8000;
 
+function classifyBarkFailure(error) {
+	if (error?.type === 'http' || error?.barkStatus) {
+		return { type: 'http', status: error.status ?? error.barkStatus };
+	}
+	if (error?.type === 'timeout' || error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+		return { type: 'timeout' };
+	}
+	return { type: 'network' };
+}
+
+function summarizeFailures(failures) {
+	return failures.map(item => item.type === 'http' ? `http_${item.status}` : item.type).join(', ');
+}
+
+function getTestFailureMessage(failures) {
+	const first = failures[0] || { type: 'network' };
+	if (first.type === 'http') {
+		if (first.status === 400 || first.status === 401) return { key: 'barkTestFailedRejected' };
+		if (first.status === 403) return { key: 'barkTestFailedForbidden' };
+		if (first.status === 404) return { key: 'barkTestFailedNotFound' };
+		if (first.status === 429) return { key: 'barkTestFailedRateLimited' };
+		if (first.status >= 500) return { key: 'barkTestFailedServer' };
+		return { key: 'barkTestFailedHttp', values: { status: first.status } };
+	}
+	if (first.type === 'timeout') return { key: 'barkTestFailedTimeout' };
+	return { key: 'barkTestFailedNetwork' };
+}
+
 export async function sendBarkNotifications({
 	serverUrl,
 	deviceKeys,
@@ -34,29 +62,47 @@ export async function sendBarkNotifications({
 			payload.url = url;
 		}
 
-		const response = await fetchImpl(endpoint, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json; charset=utf-8' },
-			body: JSON.stringify(payload),
-			signal: AbortSignal.timeout(timeoutMs)
-		});
+		let response;
+		try {
+			response = await fetchImpl(endpoint, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json; charset=utf-8' },
+				body: JSON.stringify(payload),
+				signal: AbortSignal.timeout(timeoutMs)
+			});
+		} catch (error) {
+			throw Object.assign(new Error('Bark request failed'), classifyBarkFailure(error));
+		}
 
-		if (!response.ok) {
-			throw new Error(`HTTP ${response.status}`);
+		let data = null;
+		try {
+			const text = await response.text();
+			data = text ? JSON.parse(text) : null;
+		} catch {
+			data = null;
+		}
+		const barkCode = typeof data?.code === 'number' ? data.code : null;
+		if (!response.ok || (barkCode !== null && barkCode !== 200)) {
+			throw Object.assign(new Error('Bark request failed'), {
+				type: 'http',
+				status: barkCode !== null && barkCode !== 200 ? barkCode : response.status
+			});
 		}
 	}));
 
 	let success = 0;
 	let failure = 0;
+	const failures = [];
 	for (const result of results) {
 		if (result.status === 'fulfilled') {
 			success += 1;
 		} else {
 			failure += 1;
+			failures.push(classifyBarkFailure(result.reason));
 		}
 	}
 
-	return { success, failure };
+	return { success, failure, failures };
 }
 
 function buildBarkClickUrl(settings, emailId) {
@@ -97,7 +143,7 @@ const barkService = {
 			});
 
 			if (result.failure > 0) {
-				console.error(`Bark 推送失败: ${result.failure}/${deviceKeys.length}`);
+				console.error(`Bark 推送失败: ${result.failure}/${deviceKeys.length} (${summarizeFailures(result.failures)})`);
 			}
 		} catch (error) {
 			console.error(`Bark 推送失败: ${error.message || 'unknown error'}`);
@@ -121,7 +167,8 @@ const barkService = {
 		});
 
 		if (result.success === 0) {
-			throw new BizError(t('barkTestFailed'));
+			const failure = getTestFailureMessage(result.failures);
+			throw new BizError(t(failure.key, failure.values));
 		}
 		return result;
 	}
