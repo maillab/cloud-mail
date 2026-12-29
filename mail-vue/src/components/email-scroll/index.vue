@@ -174,7 +174,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="canForward" @click="openForward(rightClickEmail)">
+          <el-dropdown-item v-if="canReply" @click="openForward(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="iconoir:arrow-up-right" width="19" height="19"  />
@@ -220,7 +220,7 @@
             </div>
           </el-dropdown-item>
           <el-dropdown-item v-if="canDelete"
-                            :divided="canForward || type === 'trash' || type === 'all-email'" @click="deleteMessages([rightClickEmail.emailId], 'delOneEmailConfirm')">
+                            :divided="canReply || type === 'trash' || type === 'all-email'" @click="deleteMessages([rightClickEmail.emailId], 'delOneEmailConfirm')">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="uiw:delete" width="16" height="20" style="margin-left: 1px;margin-right: 3px" />
@@ -282,6 +282,7 @@ import FolderMenu from './folder-menu.vue'
 import {useEmailStore} from "@/store/email.js";
 import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
+import {recipientNames} from '@/utils/mail-recipients.js'
 import {sleep} from "@/utils/time-utils.js"
 import {fromNow} from "@/utils/day.js";
 import {useI18n} from "vue-i18n";
@@ -352,8 +353,7 @@ const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const emailStore = useEmailStore();
 const readDetail = useMailDetail()
-const canReply = computed(() => ['email', 'folder', 'star'].includes(props.type))
-const canForward = computed(() => canReply.value || props.type === 'send')
+const canReply = computed(() => ['email', 'send', 'folder', 'star'].includes(props.type))
 const canDelete = computed(() => hasPerm(props.type === 'all-email' ? 'all-email:delete' : 'email:delete'))
 const canMove = computed(() => ['email', 'send', 'folder', 'star'].includes(props.type))
 const {changeMail, restoreMail, moveMessages, moving, readState, currentFolder, setReadState} = useMailActions()
@@ -1006,7 +1006,9 @@ const highlightField = computed(() => props.searchParams.text?.trim() ? props.se
 function applyHighlight(email) {
   const field = highlightField.value
   const draft = props.type === 'draft'
-  if (field === 'senderAddress') {
+  if (props.type === 'send' && field !== 'recipientAddress') {
+    email.nameHtml = renderHighlight(recipientNames(email), 'recipientName')
+  } else if (field === 'senderAddress') {
     email.nameHtml = renderHighlight(email.sendEmail, 'senderAddress')
   } else if (draft && field !== 'sender') {
     email.nameHtml = renderHighlight(email.receiveEmail?.join(','), 'recipientAddress')
