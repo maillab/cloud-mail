@@ -4,9 +4,10 @@
 	"private": true,
 	"scripts": {
 		"dev": "wrangler dev --config wrangler-dev.toml",
-		"test": "wrangler deploy --config wrangler-test.toml",
+		"test": "vitest run",
 		"deploy": "wrangler deploy",
-		"start": "wrangler dev"
+		"start": "wrangler dev",
+		"test:watch": "vitest"
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-plugin": "^1.10.3",
@@ -22,6 +23,7 @@
 		"entities": "7.0.1",
 		"hono": "4.13.18",
 		"i18next": "26.3.4",
+		"linkedom": "^0.18.10",
 		"postal-mime": "4.2.1",
 		"resend": "^6.4.1",
 		"ua-parser-js": "2.0.10",

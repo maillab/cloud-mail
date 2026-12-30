@@ -17,6 +17,11 @@
       <ActionTip v-if="emailStore.contentData.showReply" :label="t('forward')">
         <Icon class="icon" @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
       </ActionTip>
+      <el-tooltip v-if="canTranslate" effect="dark" :content="translateActionText">
+        <span class="translate-trigger">
+          <Icon class="icon translate-icon" :class="{ active: hasTranslation }" @click="toggleTranslate" icon="material-symbols:translate" width="20" height="20"/>
+        </span>
+      </el-tooltip>
       <folder-menu v-if="canMove" :folders="emailStore.folders" :current-id="currentFolder(email)"
                    :moving="moving" @move="handleMove" />
       <ActionTip v-if="emailStore.contentData.delType === 'trash'" :label="t('restore')">
@@ -29,8 +34,28 @@
     <div></div>
     <el-scrollbar class="scrollbar">
       <div class="container">
-        <div class="email-title">
-          {{ email.subject }}
+        <div class="email-title-row">
+          <div class="email-title">
+            {{ displayEmail.subject }}
+          </div>
+          <el-tag v-if="hasTranslation && showTranslated" size="small" type="info" effect="plain" class="translated-tag">
+            {{ $t('machineTranslated') }}
+          </el-tag>
+        </div>
+        <div class="translate-bar" v-if="canTranslate">
+          <span class="translate-bar-label">
+            <Icon icon="material-symbols:translate" width="18" height="18"/>
+            {{ $t('emailTranslation') }}
+          </span>
+          <el-select v-model="targetLang" size="small" class="translate-lang-select" :disabled="translating" @change="handleTargetLangChange">
+            <el-option v-for="item in translateLanguages" :key="item.value" :label="$t(item.labelKey)" :value="item.value"/>
+          </el-select>
+          <el-button size="small" :loading="translating" :type="hasTranslation && showTranslated ? 'default' : 'primary'" @click="toggleTranslate">
+            {{ translateActionText }}
+          </el-button>
+          <el-button v-if="hasTranslation" size="small" link type="primary" @click="clearTranslation">
+            {{ $t('clearTranslation') }}
+          </el-button>
         </div>
         <div class="content">
           <div class="email-info">
@@ -64,8 +89,8 @@
             <el-alert v-if="email.status === 5" :closable="false" :title="$t('delayed')" class="email-msg" type="warning" show-icon />
           </div>
           <el-scrollbar v-if="detail" class="htm-scrollbar" :class="!email.attList?.length ? 'bottom-distance' : ''">
-            <ShadowHtml class="shadow-html" :html="formatImage(email.content)" v-if="email.content" />
-            <pre v-else class="email-text" >{{email.text}}</pre>
+            <ShadowHtml class="shadow-html" :html="formatImage(displayEmail.content)" v-if="displayEmail.content" />
+            <pre v-else class="email-text" >{{displayEmail.text}}</pre>
           </el-scrollbar>
           <div class="att" v-if="email.attList?.length > 0">
             <div class="att-title">
@@ -112,7 +137,7 @@ import {useRoute, useRouter} from 'vue-router'
 import FolderMenu from '@/components/email-scroll/folder-menu.vue'
 import {useMailDetail} from '@/composables/useMailDetail.js'
 import {useMailActions} from '@/composables/useMailActions.js'
-import {emailDelete, emailRead, trashDelete} from "@/request/email.js";
+import {emailDelete, emailRead, emailTranslate, trashDelete} from "@/request/email.js";
 import {Icon} from "@iconify/vue";
 import {useEmailStore} from "@/store/email.js";
 import {useUserStore} from '@/store/user.js'
@@ -127,6 +152,12 @@ import {allEmailDelete} from "@/request/all-email.js";
 import {useUiStore} from "@/store/ui.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
+import {
+  TRANSLATE_LANGUAGES,
+  resolveDefaultTargetLang,
+  resolveTranslatedContent,
+  isTranslateConfigured
+} from '@/utils/translation.js';
 const { t } = useI18n()
 
 const uiStore = useUiStore();
@@ -181,6 +212,21 @@ onMounted(async () => {
   }
 })
 
+const translation = ref(null)
+const showTranslated = ref(false)
+const translating = ref(false)
+const translateLanguages = TRANSLATE_LANGUAGES
+const targetLang = ref(resolveDefaultTargetLang(settingStore.settings.translateTargetLang, settingStore.lang))
+
+const canTranslate = computed(() => isTranslateConfigured(settingStore.settings) && settingStore.userTranslateEnabled !== false)
+const hasTranslation = computed(() => Boolean(translation.value))
+const displayEmail = computed(() => resolveTranslatedContent(email.value, translation.value, showTranslated.value))
+const translateActionText = computed(() => {
+  if (translating.value) return t('translating')
+  if (!hasTranslation.value) return t('translate')
+  return showTranslated.value ? t('showOriginal') : t('showTranslation')
+})
+
 function displayName(name, address) {
   const label = name?.trim() || ''
   const prefix = address?.trim().split('@')[0]
@@ -193,6 +239,47 @@ const toRecipients = computed(() => recipients(email.value).map(({name, address}
   address
 })))
 const ccText = computed(() => recipients({recipient: email.value?.cc}).map(item => item.address).join(', '))
+
+watch(() => email.value?.emailId, () => {
+  resetTranslationState()
+})
+
+function resetTranslationState() {
+  translation.value = null
+  showTranslated.value = false
+  translating.value = false
+}
+
+function clearTranslation() {
+  resetTranslationState()
+}
+
+function handleTargetLangChange() {
+  resetTranslationState()
+}
+
+async function toggleTranslate() {
+  if (!canTranslate.value || translating.value) return
+  if (hasTranslation.value) {
+    showTranslated.value = !showTranslated.value
+    return
+  }
+  translating.value = true
+  try {
+    const data = await emailTranslate({
+      subject: email.value.subject || '',
+      content: email.value.content || '',
+      text: email.value.text || '',
+      targetLang: targetLang.value
+    })
+    if (data && typeof data === 'object') {
+      translation.value = data
+      showTranslated.value = true
+    }
+  } finally {
+    translating.value = false
+  }
+}
 
 const sentViaEmail = computed(() => {
   const raw = String(email.value?.senderEmail || '').trim()
@@ -365,6 +452,13 @@ function handleDelete() {
   .icon {
     cursor: pointer;
   }
+  .translate-trigger {
+    display: inline-flex;
+    align-items: center;
+  }
+  .translate-icon.active {
+    color: var(--el-color-primary);
+  }
 }
 
 
@@ -383,10 +477,52 @@ function handleDelete() {
     padding-right: 15px;
   }
 
+  .email-title-row {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 10px;
+
+    .email-title {
+      margin-bottom: 0;
+    }
+  }
+
   .email-title {
     font-size: 20px;
     font-weight: bold;
     margin-bottom: 10px;
+  }
+
+  .translated-tag {
+    margin-top: 4px;
+  }
+
+  .translate-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+    margin-bottom: 15px;
+    border: 1px solid var(--light-border-color);
+    border-radius: 6px;
+    background: var(--light-ill);
+    font-size: 13px;
+    color: var(--regular-text-color);
+
+    .translate-bar-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: bold;
+      color: var(--el-text-color-primary);
+    }
+
+    .translate-lang-select {
+      width: 150px;
+    }
   }
 
   .htm-scrollbar {

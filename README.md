@@ -56,6 +56,8 @@
 
 - **🔢 验证码识别**：使用Workers AI，自动识别邮件验证码 
 
+- **🌐 邮件翻译**：支持 Cloudflare Workers AI、Google Translate、Microsoft Translator、DeepLX 等多种服务，可在系统设置中配置
+
 - **📈 数据可视化**：使用ECharts对系统数据详情，用户邮件增长可视化显示
 
 - **🎨 个性化设置**：可以自定义网站标题，登录背景，透明度
@@ -65,6 +67,15 @@
 - **📜 更多功能**：正在开发中...
 
 
+
+## 邮件翻译
+
+管理员可在「系统设置 → 邮件翻译」中开启并配置翻译服务，未选择服务时前端不显示翻译入口。
+
+- **支持服务**：Cloudflare Workers AI（需绑定 AI）、Google Translate（可选填官方 API Key，留空使用免费接口）、Microsoft Translator（Azure Key + Region）、DeepLX（自建服务地址，可选 Token）
+- **全局选项**：默认目标语言、每用户每分钟请求上限（0 表示不限制）
+- **前端使用**：邮件详情页选择目标语言后翻译主题与正文，支持原文/译文切换；个人设置中可关闭翻译入口
+- **接口**：`POST /api/email/translate`（需登录，支持 HTML 正文并尽量保留原有结构）
 
 ## 技术栈
 
