@@ -727,15 +727,36 @@ Authorization: &lt;secret&gt;</pre>
             </el-tooltip>
           </div>
         </template>
-        <div class="forward-set-body">
-          <el-input v-model="barkServerUrl" :placeholder="$t('barkServerUrlPlaceholder')"/>
-          <el-input
-              v-model="barkDeviceKeys"
-              type="textarea"
-              :rows="3"
-              resize="none"
-              :placeholder="barkDeviceKeysPlaceholder"
-          />
+        <div class="forward-set-body bark-settings">
+          <div>
+            <div class="dialog-label">{{ $t('barkPushUrls') }}</div>
+            <div class="bark-url-list">
+              <div v-for="(url, index) in barkPushUrlRows" :key="index" class="bark-url-row">
+                <el-input
+                    v-model="barkPushUrlRows[index]"
+                    :placeholder="$t('barkPushUrlPlaceholder')"
+                    clearable
+                />
+                <el-button
+                    type="danger"
+                    plain
+                    :disabled="barkTesting || settingLoading"
+                    @click="removeBarkPushUrl(index)"
+                >
+                  {{ $t('delete') }}
+                </el-button>
+              </div>
+            </div>
+            <el-button
+                v-if="barkPushUrlRows.length < 20"
+                text
+                type="primary"
+                @click="addBarkPushUrl"
+            >
+              + {{ $t('barkAddPushUrl') }}
+            </el-button>
+          </div>
+          <div class="dialog-hint">{{ $t('barkPushUrlsHint') }}</div>
           <div class="dialog-hint">{{ $t('barkTestHint') }}</div>
         </div>
         <template #footer>
@@ -744,7 +765,7 @@ Authorization: &lt;secret&gt;</pre>
                        :inactive-text="$t('disable')"/>
             <div class="webhook-footer-right">
               <el-button :loading="barkTesting"
-                         :disabled="settingLoading || (!setting.barkDeviceKeyCount && !barkDeviceKeys.trim())"
+                         :disabled="settingLoading || !hasBarkPushUrls"
                          @click="testBarkNotification">
                 {{ $t('barkTest') }}
               </el-button>
@@ -782,6 +803,10 @@ Authorization: &lt;secret&gt;</pre>
             <el-button :loading="vapidResetting" :disabled="settingLoading" @click="resetWebPushVapid">
               {{ $t('webPushVapidReset') }}
             </el-button>
+          </div>
+          <div class="web-push-device">
+            <div class="dialog-label">{{ $t('webPushCurrentDevice') }}</div>
+            <WebPushSettings ref="webPushSettingsRef"/>
           </div>
         </div>
         <template #footer>
@@ -1038,6 +1063,7 @@ import {storeToRefs} from "pinia";
 import {debounce} from 'lodash-es'
 import {isDomain, isEmail, isIpUrl} from "@/utils/verify-utils.js";
 import loading from "@/components/loading/index.vue";
+import WebPushSettings from "@/components/web-push-settings/index.vue";
 import {getTextWidth} from "@/utils/text.js";
 import {fileToBase64} from "@/utils/file-utils.js"
 import {useI18n} from 'vue-i18n';
@@ -1166,19 +1192,14 @@ const webhookStatus = ref(1)
 const webhookRetry = ref(0)
 const webhookSecret = ref('')
 const webhookFormatShow = ref(false)
-const barkServerUrl = ref('')
-const barkDeviceKeys = ref('')
+const barkPushUrlRows = ref([''])
 const barkStatus = ref(1)
 const barkTesting = ref(false)
 const webPushStatus = ref(1)
 const webPushSubject = ref('')
 const vapidResetting = ref(false)
-const barkDeviceKeysPlaceholder = computed(() => {
-  const count = Number(setting.value.barkDeviceKeyCount || 0)
-  return count > 0
-    ? t('barkDeviceKeysConfigured', {count})
-    : t('barkDeviceKeysPlaceholder')
-})
+const webPushSettingsRef = ref(null)
+const hasBarkPushUrls = computed(() => barkPushUrlRows.value.some(url => String(url || '').trim()))
 const webhookPayloadExample = `{
   "emailId": 1,
   "sendEmail": "hello@example.com",
@@ -1399,33 +1420,49 @@ function openWebhookSetting() {
 
 function openBarkSetting() {
   barkStatus.value = setting.value.barkStatus ?? 1
-  barkServerUrl.value = setting.value.barkServerUrl || 'https://api.day.app'
-  barkDeviceKeys.value = ''
+  const saved = Array.isArray(setting.value.barkPushUrls) ? setting.value.barkPushUrls : []
+  barkPushUrlRows.value = saved.length ? saved.map(url => String(url)) : ['']
   barkSettingShow.value = true
+}
+
+function addBarkPushUrl() {
+  if (barkPushUrlRows.value.length >= 20) return
+  barkPushUrlRows.value.push('')
+}
+
+function removeBarkPushUrl(index) {
+  barkPushUrlRows.value.splice(index, 1)
+  if (barkPushUrlRows.value.length === 0) {
+    barkPushUrlRows.value.push('')
+  }
+}
+
+function currentBarkPushUrls() {
+  return barkPushUrlRows.value.map(url => String(url || '').trim()).filter(Boolean)
 }
 
 function openWebPushSetting() {
   webPushStatus.value = setting.value.webPushStatus ?? 1
   webPushSubject.value = setting.value.vapidSubject || ''
   webPushSettingShow.value = true
+  nextTick(() => webPushSettingsRef.value?.refresh())
 }
 
 async function testBarkNotification() {
   if (barkTesting.value || settingLoading.value) return
-  const keys = barkDeviceKeys.value.trim()
-  if (!keys && !setting.value.barkDeviceKeyCount) return
+  const urls = currentBarkPushUrls()
+  if (urls.length === 0) return
   barkTesting.value = true
   try {
-    // Save the form first so the test never uses a stale key or server URL.
+    // Save the form first so the test never uses a stale push URL.
     const form = {
       barkStatus: barkStatus.value,
-      barkServerUrl: barkServerUrl.value.trim()
+      barkPushUrls: urls
     }
-    if (keys) form.barkDeviceKeys = keys
     await settingSet(form)
-    barkDeviceKeys.value = ''
     await getSettings()
-    barkServerUrl.value = setting.value.barkServerUrl || 'https://api.day.app'
+    const saved = Array.isArray(setting.value.barkPushUrls) ? setting.value.barkPushUrls : []
+    barkPushUrlRows.value = saved.length ? saved.map(url => String(url)) : ['']
     await testBark()
     ElMessage({
       message: t('barkTestSuccess'),
@@ -1581,10 +1618,8 @@ function webhookSave() {
 function barkSave() {
   const form = {
     barkStatus: barkStatus.value,
-    barkServerUrl: barkServerUrl.value.trim()
+    barkPushUrls: currentBarkPushUrls()
   }
-  const keys = barkDeviceKeys.value.trim()
-  if (keys) form.barkDeviceKeys = keys
   editSetting(form)
 }
 
@@ -1618,7 +1653,9 @@ async function resetWebPushVapid() {
       type: 'success',
       plain: true
     })
-    getSettings()
+    await getSettings()
+    await nextTick()
+    webPushSettingsRef.value?.refresh()
   } catch {
     // The request interceptor displays the server's error message.
   } finally {
@@ -1867,6 +1904,8 @@ function backupSetting() {
   delete settingForm.siteKey
   delete settingForm.secretKey
   delete settingForm.barkDeviceKeys
+  delete settingForm.barkPushUrls
+  delete settingForm.barkPushUrlCount
   delete settingForm.vapidPrivateKey
   delete settingForm.vapidPublicKey
   delete settingForm.webPushConfigured
@@ -1893,6 +1932,8 @@ function change(e) {
   delete settingForm.s3SecretKey
   delete settingForm.tgBotToken
   delete settingForm.barkDeviceKeys
+  delete settingForm.barkPushUrls
+  delete settingForm.barkPushUrlCount
   delete settingForm.vapidPrivateKey
   delete settingForm.vapidPublicKey
   delete settingForm.webPushConfigured
@@ -2159,6 +2200,35 @@ function editSetting(settingForm, refreshStatus = true) {
   font-size: 13px;
 }
 
+.bark-settings {
+  gap: 10px;
+
+  > * {
+    margin-bottom: 0 !important;
+  }
+}
+
+.bark-url-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bark-url-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  .el-input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .el-button {
+    flex: none;
+  }
+}
+
 .web-push-admin {
   gap: 14px;
 
@@ -2174,6 +2244,14 @@ function editSetting(settingForm, refreshStatus = true) {
   flex-wrap: wrap;
   gap: 10px;
   font-size: 13px;
+}
+
+.web-push-device {
+  padding-top: 14px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .notice-popup-item {

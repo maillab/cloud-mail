@@ -198,6 +198,7 @@ async function sendTest() {
 }
 
 onMounted(refresh)
+defineExpose({ refresh })
 </script>
 
 <style scoped lang="scss">

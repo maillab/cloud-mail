@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import {
 	buildBarkEmailMessage,
 	buildBarkTestMessage,
+	normalizeBarkPushUrl,
 	normalizeBarkServerUrl,
-	parseBarkDeviceKeys
+	parseBarkDeviceKeys,
+	parseBarkPushUrls,
+	resolveBarkPushUrls
 } from '../src/utils/bark-utils.js';
 
 test('normalizes Bark server URLs and strips a trailing /push', () => {
@@ -23,6 +26,51 @@ test('parses multiple Bark device keys and rejects unsafe input', () => {
 	assert.throws(() => parseBarkDeviceKeys('valid key'), /barkKeysInvalid/);
 	assert.throws(() => parseBarkDeviceKeys('bad\u0001key'), /barkKeysInvalid/);
 	assert.throws(() => parseBarkDeviceKeys(Array.from({ length: 21 }, (_, i) => `key-${i}`)), /barkKeysInvalid/);
+});
+
+test('normalizes full Bark push URLs copied from the app', () => {
+	assert.equal(
+		normalizeBarkPushUrl(' https://api.day.app/device-key-one/ '),
+		'https://api.day.app/device-key-one'
+	);
+	assert.equal(
+		normalizeBarkPushUrl('https://bark.example.com:18001/self-key-two/'),
+		'https://bark.example.com:18001/self-key-two'
+	);
+	assert.equal(
+		normalizeBarkPushUrl('https://bark.example.com/base/key-one'),
+		'https://bark.example.com/base/key-one'
+	);
+	assert.throws(() => normalizeBarkPushUrl('http://api.day.app/key'), /barkInvalidPushUrl/);
+	assert.throws(() => normalizeBarkPushUrl('https://user:pass@api.day.app/key'), /barkInvalidPushUrl/);
+	assert.throws(() => normalizeBarkPushUrl('https://api.day.app/key?group=test'), /barkInvalidPushUrl/);
+	assert.throws(() => normalizeBarkPushUrl('https://api.day.app/key#fragment'), /barkInvalidPushUrl/);
+	assert.throws(() => normalizeBarkPushUrl('https://api.day.app/'), /barkInvalidPushUrl/);
+	assert.throws(() => normalizeBarkPushUrl('https://api.day.app/push'), /barkInvalidPushUrl/);
+});
+
+test('parses multiple full Bark push URLs and resolves legacy settings', () => {
+	assert.deepEqual(
+		parseBarkPushUrls('https://api.day.app/key-one/\nhttps://bark.example.com:18001/key-two,https://api.day.app/key-one'),
+		['https://api.day.app/key-one', 'https://bark.example.com:18001/key-two']
+	);
+	assert.throws(() => parseBarkPushUrls('  '), /barkPushUrlsRequired/);
+	assert.throws(
+		() => parseBarkPushUrls(Array.from({ length: 21 }, (_, i) => `https://api.day.app/key-${i}`)),
+		/barkPushUrlsInvalid/
+	);
+	assert.deepEqual(resolveBarkPushUrls({}), []);
+	assert.deepEqual(
+		resolveBarkPushUrls({
+			barkServerUrl: 'https://bark.example.com/base',
+			barkDeviceKeys: 'key-one\nkey-two'
+		}),
+		['https://bark.example.com/base/key-one', 'https://bark.example.com/base/key-two']
+	);
+	assert.deepEqual(
+		resolveBarkPushUrls({ barkPushUrls: 'https://api.day.app/new-key/' }),
+		['https://api.day.app/new-key']
+	);
 });
 
 test('builds a privacy-preserving Bark email notification', () => {

@@ -36,6 +36,18 @@ function subscription(endpoint) {
 
 beforeEach(async () => {
 	await dbInit.init({ env });
+	await env.kv.delete('setting:');
+	await env.db.prepare(`UPDATE setting SET
+		bark_server_url = 'https://api.day.app',
+		bark_device_keys = '',
+		bark_push_urls = '',
+		bark_status = 1,
+		web_push_status = 1,
+		vapid_subject = '',
+		vapid_public_key = '',
+		vapid_private_key = '',
+		custom_domain = ''`).run();
+	await env.db.prepare('DELETE FROM push_subscription').run();
 });
 
 afterEach(() => {
@@ -48,6 +60,7 @@ describe('notification settings migration', () => {
 		expect(columns).toEqual(expect.arrayContaining([
 			'bark_server_url',
 			'bark_device_keys',
+			'bark_push_urls',
 			'bark_status',
 			'web_push_status',
 			'vapid_subject',
@@ -101,22 +114,28 @@ describe('notification settings migration', () => {
 });
 
 describe('Bark notifications', () => {
-	it('stores masked keys and posts one body-only request per device', async () => {
+	it('stores visible full push URLs and posts one body-only request per URL', async () => {
 		const c = makeContext();
 		await settingService.query(c);
 		await settingService.set(c, {
 			barkStatus: 0,
-			barkServerUrl: 'https://bark.example.com/push/',
-			barkDeviceKeys: 'key-one\nkey-two,key-one',
+			barkPushUrls: [
+				'https://bark.example.com/key-one/',
+				'https://bark.example.com:18001/base/key-two',
+				'https://bark.example.com/key-one'
+			],
 			customDomain: 'mail.example.com'
 		});
 
-		const guarded = await settingService.get(c);
-		expect(guarded.barkDeviceKeys).toBe('********');
-		expect(guarded.barkDeviceKeyCount).toBe(2);
-		const raw = await env.db.prepare('SELECT bark_server_url, bark_device_keys FROM setting').first();
-		expect(raw.bark_server_url).toBe('https://bark.example.com');
-		expect(raw.bark_device_keys).toBe('key-one\nkey-two');
+		const visible = await settingService.get(c);
+		expect(visible.barkPushUrls).toEqual([
+			'https://bark.example.com/key-one',
+			'https://bark.example.com:18001/base/key-two'
+		]);
+		expect(visible.barkPushUrlCount).toBe(2);
+		const raw = await env.db.prepare('SELECT bark_push_urls, bark_device_keys FROM setting').first();
+		expect(raw.bark_push_urls).toBe('https://bark.example.com/key-one\nhttps://bark.example.com:18001/base/key-two');
+		expect(raw.bark_device_keys).toBe('');
 
 		const calls = [];
 		vi.stubGlobal('fetch', async (url, init) => {
@@ -135,13 +154,12 @@ describe('Bark notifications', () => {
 
 		expect(calls).toHaveLength(2);
 		expect(calls.map(call => call.url)).toEqual([
-			'https://bark.example.com/push',
-			'https://bark.example.com/push'
+			'https://bark.example.com/key-one',
+			'https://bark.example.com:18001/base/key-two'
 		]);
-		expect(calls.map(call => call.body.device_key).sort()).toEqual(['key-one', 'key-two']);
 		for (const call of calls) {
-			expect(call.url).not.toContain('key-one');
 			expect(call.init.method).toBe('POST');
+			expect(call.body.device_key).toBeUndefined();
 			expect(call.body.title).toBe('Hello from tests');
 			expect(call.body.body).toContain('me@example.com');
 			expect(call.body.group).toBe('Cloud Mail');
@@ -150,16 +168,50 @@ describe('Bark notifications', () => {
 		}
 	});
 
-	it('rejects non-HTTPS servers and missing keys, and does not fail mail on delivery errors', async () => {
+	it('supports adding and deleting URLs, falling back to legacy config until migrated', async () => {
 		const c = makeContext();
 		await settingService.query(c);
-		await expect(settingService.set(c, { barkServerUrl: 'http://bark.example.com' })).rejects.toThrow(/HTTPS/);
-		await expect(settingService.set(c, { barkDeviceKeys: 'bad key' })).rejects.toThrow(/device key format/i);
+		await settingService.set(c, {
+			barkStatus: 0,
+			barkServerUrl: 'https://bark.example.com/base',
+			barkDeviceKeys: 'key-one\nkey-two'
+		});
+		const legacy = await settingService.get(c);
+		expect(legacy.barkPushUrls).toEqual([
+			'https://bark.example.com/base/key-one',
+			'https://bark.example.com/base/key-two'
+		]);
+		const calls = [];
+		vi.stubGlobal('fetch', async (url, init) => {
+			calls.push({ url, body: JSON.parse(init.body) });
+			return new Response('{"code":200}', { status: 200 });
+		});
+		await barkService.sendEmailToBark({ env }, { emailId: 11, subject: 'Legacy config' });
+		expect(calls.map(call => call.url)).toEqual(legacy.barkPushUrls);
+		expect(calls.every(call => call.body.device_key === undefined)).toBe(true);
+
+		await settingService.set(c, { barkPushUrls: ['https://bark.example.com/new-key/'] });
+		const migrated = await env.db.prepare('SELECT bark_push_urls, bark_device_keys FROM setting').first();
+		expect(migrated.bark_push_urls).toBe('https://bark.example.com/new-key');
+		expect(migrated.bark_device_keys).toBe('');
+
+		await settingService.set(c, { barkPushUrls: [] });
+		const cleared = await settingService.get(c);
+		expect(cleared.barkPushUrls).toEqual([]);
+		expect(cleared.barkPushUrlCount).toBe(0);
+		await expect(barkService.sendTest(c)).rejects.toThrow();
+	});
+
+	it('rejects unsafe or empty-path URLs, and does not fail mail on delivery errors', async () => {
+		const c = makeContext();
+		await settingService.query(c);
+		await expect(settingService.set(c, { barkPushUrls: ['http://bark.example.com/key'] })).rejects.toThrow(/HTTPS/);
+		await expect(settingService.set(c, { barkPushUrls: ['https://bark.example.com/'] })).rejects.toThrow(/HTTPS/);
+		await expect(settingService.set(c, { barkPushUrls: ['https://bark.example.com/push'] })).rejects.toThrow(/HTTPS/);
 
 		await settingService.set(c, {
 			barkStatus: 0,
-			barkServerUrl: 'https://bark.example.com',
-			barkDeviceKeys: 'key-one'
+			barkPushUrls: ['https://bark.example.com/key-one/']
 		});
 		vi.stubGlobal('fetch', async () => new Response('failed', { status: 500 }));
 		await expect(barkService.sendEmailToBark({ env }, {
@@ -174,8 +226,7 @@ describe('Bark notifications', () => {
 		const body = JSON.stringify({ code: 400, message: `failed to get [${deviceKey}] device token` });
 
 		const result = await sendBarkNotifications({
-			serverUrl: 'https://api.day.app',
-			deviceKeys: [deviceKey],
+			pushUrls: [`https://api.day.app/${deviceKey}`],
 			title: 'Test',
 			body: 'Test',
 			fetchImpl: async () => new Response(body, { status: 400 })
@@ -185,8 +236,7 @@ describe('Bark notifications', () => {
 
 		// Some compatible servers return HTTP 200 with an error code in JSON.
 		const codeOnly = await sendBarkNotifications({
-			serverUrl: 'https://api.day.app',
-			deviceKeys: [deviceKey],
+			pushUrls: [`https://api.day.app/${deviceKey}`],
 			title: 'Test',
 			body: 'Test',
 			fetchImpl: async () => new Response(body, { status: 200 })
@@ -197,8 +247,7 @@ describe('Bark notifications', () => {
 		await settingService.query(c);
 		await settingService.set(c, {
 			barkStatus: 0,
-			barkServerUrl: 'https://api.day.app',
-			barkDeviceKeys: deviceKey
+			barkPushUrls: [`https://api.day.app/${deviceKey}/`]
 		});
 
 		const errorFor = async fetchImpl => {

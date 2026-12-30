@@ -12,7 +12,7 @@ import userContext from '../security/user-context';
 import domainUtils from '../utils/domain-uitls';
 import userService from './user-service';
 import { dbInit } from '../init/init';
-import { normalizeBarkServerUrl, parseBarkDeviceKeys } from '../utils/bark-utils';
+import { normalizeBarkServerUrl, parseBarkDeviceKeys, parseBarkPushUrls, resolveBarkPushUrls } from '../utils/bark-utils';
 import { generateVapidKeys, normalizeVapidSubject } from '../utils/web-push-crypto';
 
 const settingService = {
@@ -122,7 +122,15 @@ const settingService = {
 		settingRow.hasCfEmail = !!c.env.email
 		settingRow.barkDeviceKeyCount = String(settingRow.barkDeviceKeys || '')
 			.split(/[\n\r,，;；]+/).map(key => key.trim()).filter(Boolean).length;
+		let barkPushUrls = [];
+		try {
+			barkPushUrls = resolveBarkPushUrls(settingRow);
+		} catch {
+			barkPushUrls = [];
+		}
 		settingRow.barkDeviceKeys = settingRow.barkDeviceKeys ? '********' : '';
+		settingRow.barkPushUrls = barkPushUrls;
+		settingRow.barkPushUrlCount = barkPushUrls.length;
 		settingRow.webPushConfigured = !!(settingRow.vapidPublicKey && settingRow.vapidPrivateKey);
 		delete settingRow.vapidPrivateKey;
 		delete settingRow.vapidPublicKey;
@@ -158,9 +166,13 @@ const settingService = {
 		delete params.vapidPublicKey;
 		delete params.webPushConfigured;
 		delete params.barkDeviceKeyCount;
+		delete params.barkPushUrlCount;
 
-		if (params.barkDeviceKeys === '********') {
+		if (params.barkDeviceKeys === '********' || params.barkDeviceKeys === '') {
 			delete params.barkDeviceKeys;
+		}
+		if (params.barkPushUrls === '********') {
+			delete params.barkPushUrls;
 		}
 
 		try {
@@ -169,6 +181,15 @@ const settingService = {
 			}
 			if (params.barkDeviceKeys !== undefined) {
 				params.barkDeviceKeys = parseBarkDeviceKeys(params.barkDeviceKeys).join('\n');
+			}
+			if (params.barkPushUrls !== undefined) {
+				const values = Array.isArray(params.barkPushUrls)
+					? params.barkPushUrls
+					: String(params.barkPushUrls ?? '').split(/[\n\r,，;；]+/);
+				const urls = values.map(value => String(value ?? '').trim()).filter(Boolean);
+				params.barkPushUrls = urls.length ? parseBarkPushUrls(urls).join('\n') : '';
+				// Migrated to full push URLs; drop legacy credentials so there is one source of truth.
+				params.barkDeviceKeys = '';
 			}
 			if (params.vapidSubject !== undefined) {
 				params.vapidSubject = normalizeVapidSubject(params.vapidSubject);

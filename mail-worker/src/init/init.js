@@ -17,6 +17,16 @@ const dbInit = {
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
 		await this.v3_8DB(c);
+		await this.v3_9DB(c);
+	},
+
+	// 3.9 Bark 改为一组完整的推送地址；旧的服务地址 + Device Key 配置继续兼容读取。
+	async v3_9DB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN bark_push_urls TEXT NOT NULL DEFAULT ''`).run();
+		} catch (error) {
+			this.handleMigrationError(error);
+		}
 	},
 
 	// 3.8 增加 Bark 通知、Web Push 订阅与 VAPID 配置。

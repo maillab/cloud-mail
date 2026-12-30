@@ -1,6 +1,7 @@
 export const BARK_DEFAULT_SERVER_URL = 'https://api.day.app';
 export const BARK_GROUP = 'Cloud Mail';
 export const BARK_MAX_DEVICE_KEYS = 20;
+export const BARK_MAX_PUSH_URLS = 20;
 
 const BARK_KEY_PATTERN = /^[\x21-\x7E]{1,256}$/;
 
@@ -50,6 +51,64 @@ export function parseBarkDeviceKeys(input) {
 	}
 
 	return keys;
+}
+
+export function normalizeBarkPushUrl(input) {
+	const raw = String(input ?? '').trim();
+	let url;
+
+	try {
+		url = new URL(raw);
+	} catch {
+		throw new Error('barkInvalidPushUrl');
+	}
+
+	if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+		throw new Error('barkInvalidPushUrl');
+	}
+
+	const path = url.pathname.replace(/\/+$/, '');
+	if (!path || path === '/' || path.endsWith('/push') || path.length > 512) {
+		throw new Error('barkInvalidPushUrl');
+	}
+
+	url.pathname = path;
+	const normalized = url.toString().replace(/\/$/, '');
+	if (normalized.length > 2048) {
+		throw new Error('barkInvalidPushUrl');
+	}
+	return normalized;
+}
+
+export function parseBarkPushUrls(input) {
+	const raw = Array.isArray(input) ? input.join('\n') : String(input ?? '');
+	const urls = [...new Set(
+		raw.split(/[\n\r,，;；]+/).map(item => item.trim()).filter(Boolean).map(normalizeBarkPushUrl)
+	)];
+
+	if (urls.length === 0) {
+		throw new Error('barkPushUrlsRequired');
+	}
+	if (urls.length > BARK_MAX_PUSH_URLS) {
+		throw new Error('barkPushUrlsInvalid');
+	}
+	return urls;
+}
+
+export function buildBarkPushUrlsFromLegacy(serverUrl, deviceKeysInput) {
+	const server = normalizeBarkServerUrl(serverUrl);
+	const keys = parseBarkDeviceKeys(deviceKeysInput);
+	return keys.map(key => normalizeBarkPushUrl(`${server}/${encodeURIComponent(key)}`));
+}
+
+export function resolveBarkPushUrls(settings) {
+	if (settings?.barkPushUrls) {
+		return parseBarkPushUrls(settings.barkPushUrls);
+	}
+	if (settings?.barkDeviceKeys) {
+		return buildBarkPushUrlsFromLegacy(settings.barkServerUrl, settings.barkDeviceKeys);
+	}
+	return [];
 }
 
 export function buildBarkEmailMessage(emailRow) {
