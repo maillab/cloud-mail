@@ -4,7 +4,7 @@
       <el-checkbox
           v-model="checkAll"
           :indeterminate="isIndeterminate"
-          :disabled="!emailList.length || loading"
+          :disabled="!visibleEmails.length || loading"
           @change="handleCheckAllChange"
       >
       </el-checkbox>
@@ -29,10 +29,10 @@
       </div>
 
       <div class="header-right">
-        <span v-if="type === 'trash' && !loading && settingStore.settings.trashCleanDays > 0" class="trash-cleanup-hint" :class="{ 'has-selection': checkedEmailCount }">
+        <span v-if="type === 'trash' && !firstLoad && settingStore.settings.trashCleanDays > 0" class="trash-cleanup-hint" :class="{ 'has-selection': checkedEmailCount }">
           {{ t('trashCleanupHint', { days: settingStore.settings.trashCleanDays }, settingStore.settings.trashCleanDays) }}
         </span>
-        <span class="email-count" v-if="total">{{ $t('emailCount', {total: total}) }}</span>
+        <span class="email-count" v-if="visibleTotal">{{ $t('emailCount', {total: visibleTotal}) }}</span>
         <ActionTip v-if="showAccountIcon" :label="t('mailboxList')">
           <Icon class="more-icon icon" width="16" height="16" icon="akar-icons:dot-grid-fill" @click="changeAccountShow"/>
         </ActionTip>
@@ -46,7 +46,7 @@
                         :options="{ itemHeight: itemHeight, overscan: 15 }"
                         class="virtual"
                         style="height: 100%"
-                        v-if="!showLoading && emailList.length > 0"
+                        v-if="!showLoading && visibleEmails.length > 0"
                         :key="keyCount"
         >
           <template #default="{ data: item, index }" >
@@ -71,7 +71,7 @@
               <div v-if="!showStar"></div>
               <div class="title" :class="accountShow ? 'title-column' : 'title-column'">
 
-                <div class="email-sender" :style=" (showStatus ? 'gap: 10px;' : '') + ((item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : '')">
+                <div class="email-sender" :style=" (showStatus ? 'gap: 10px;' : '') + ((readState(item) === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : '')">
                   <div class="email-status" v-if="showStatus">
                     <el-tooltip v-if="item.statusIcon" effect="dark" :content="item.statusIcon.content">
                       <Icon :icon="item.statusIcon.icon" :style="`color: ${item.statusIcon.color}`" width="20" height="20"/>
@@ -80,7 +80,7 @@
                   <div v-else></div>
                   <span class="name">
                     <span>
-                      <div class="unread" v-if="isMobile && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
+                      <div class="unread" v-if="isMobile && (readState(item) === EmailUnreadEnum.UNREAD && showUnread) "/>
                       <slot name="name" :email="item"><span v-html="item.nameHtml"></span></slot>
                     </span>
                     <span>
@@ -91,8 +91,8 @@
                 </div>
                 <div>
                   <div class="email-text">
-                    <span class="email-subject" :style="(item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : ''">
-                      <div class="unread" v-if="!isMobile && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
+                    <span class="email-subject" :style="(readState(item) === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : ''">
+                      <div class="unread" v-if="!isMobile && (readState(item) === EmailUnreadEnum.UNREAD && showUnread) "/>
                       <span v-if="item.code" class="code-tag" @click.stop="copyCode(item.code)">[{{ t('codeLabel') }}{{ item.code }}]</span>
                       <span class="subject-text">
                         <slot name="subject" :email="item" >
@@ -119,7 +119,7 @@
                 </div>
               </div>
               <div class="email-right" :style="showUserInfo ? 'align-self: start;':''">
-                <span class="email-time" :style="(item.unread === EmailUnreadEnum.UNREAD && showUnread) ? 'font-weight: bold' : ''">{{ item.formatCreateTime }}</span>
+                <span class="email-time" :style="(readState(item) === EmailUnreadEnum.UNREAD && showUnread) ? 'font-weight: bold' : ''">{{ item.formatCreateTime }}</span>
               </div>
             </div>
             <skeletonBlock v-else-if="item.expand === 'loading'"
@@ -148,7 +148,7 @@
                        :showStatus="showStatus"
                        :showUserInfo="showUserInfo"
                        :type="type"/>
-      <div class="empty" v-if="noLoading && emailList.length === 0 && !loading">
+      <div class="empty" v-if="noLoading && visibleEmails.length === 0 && !loading">
         <el-empty :image-size="isMobile ? 120 : null" :description="$t('noMessagesFound')"/>
       </div>
     </div>
@@ -174,7 +174,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="canForward" @click="openForward(rightClickEmail)">
+          <el-dropdown-item v-if="canReply" @click="openForward(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="iconoir:arrow-up-right" width="19" height="19"  />
@@ -220,7 +220,7 @@
             </div>
           </el-dropdown-item>
           <el-dropdown-item v-if="canDelete"
-                            :divided="canForward || type === 'trash' || type === 'all-email'" @click="deleteMessages([rightClickEmail.emailId], 'delOneEmailConfirm')">
+                            :divided="canReply || type === 'trash' || type === 'all-email'" @click="deleteMessages([rightClickEmail.emailId], 'delOneEmailConfirm')">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="uiw:delete" width="16" height="20" style="margin-left: 1px;margin-right: 3px" />
@@ -238,7 +238,7 @@
             </template>
           </el-dropdown-item>
           <folder-menu v-if="canMove && dropdownShow" :key="rightClickEmail.emailId" class="move-submenu" :folders="emailStore.folders"
-                       placement="right-start" :current-id="rightClickEmail.folderId" @move="moveFromMenu"
+                       placement="right-start" :current-id="currentFolder(rightClickEmail)" @move="moveFromMenu"
                        :email-ids="rightClickEmail.checked ? getSelectedMailsIds() : [rightClickEmail.emailId]"
                        @create="dropdownRef.handleClose()">
             <button type="button" class="el-dropdown-menu__item right-dropdown-item move-trigger" :disabled="moving">
@@ -282,6 +282,7 @@ import FolderMenu from './folder-menu.vue'
 import {useEmailStore} from "@/store/email.js";
 import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
+import {recipientNames} from '@/utils/mail-recipients.js'
 import {sleep} from "@/utils/time-utils.js"
 import {fromNow} from "@/utils/day.js";
 import {useI18n} from "vue-i18n";
@@ -352,24 +353,43 @@ const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const emailStore = useEmailStore();
 const readDetail = useMailDetail()
-const canReply = computed(() => ['email', 'folder', 'star'].includes(props.type))
-const canForward = computed(() => canReply.value || props.type === 'send')
+const canReply = computed(() => ['email', 'send', 'folder', 'star'].includes(props.type))
 const canDelete = computed(() => hasPerm(props.type === 'all-email' ? 'all-email:delete' : 'email:delete'))
 const canMove = computed(() => ['email', 'send', 'folder', 'star'].includes(props.type))
-const {changeMail, restoreMail, moveMessages, moving} = useMailActions()
+const {changeMail, restoreMail, moveMessages, moving, readState, currentFolder, setReadState} = useMailActions()
 const loading = ref(false);
 const showLoading = computed(() => loading.value && props.type !== 'draft')
 const followLoading = ref(false);
 const noLoading = ref(false);
 const emailList = reactive([])
+
+// 保留原列表和分页游标，删除失败时只需解除过滤。
+function removesFromList(action) {
+  if (props.type === 'draft') return false
+  if (action === 'physics') return true
+  if (props.type === 'trash') return action === 'trashDelete' || action === 'restore'
+  return props.type !== 'all-email' && action === 'move'
+}
+
+const folderList = computed(() => ['email', 'send', 'folder'].includes(props.type))
+const visibleEmails = computed(() => {
+  const {pendingRemovals, pendingMoves} = emailStore
+  if (props.type === 'draft' || (!pendingRemovals.size && !pendingMoves.size)) return emailList
+  return emailList.filter(item => {
+    if (removesFromList(pendingRemovals.get(item.emailId))) return false
+    const target = pendingMoves.get(item.emailId)
+    return target === undefined || !folderList.value || target === props.folderId
+  })
+})
 const selectedFolderId = computed(() => {
   if (props.type !== 'star') return props.folderId
-  const selected = emailList.filter(item => item.checked)
-  const id = selected[0]?.folderId
-  return id && selected.every(item => item.folderId === id) ? id : 0
+  const selected = visibleEmails.value.filter(item => item.checked)
+  const id = selected.length && currentFolder(selected[0])
+  return id && selected.every(item => currentFolder(item) === id) ? id : 0
 })
 const expandList = reactive([])
 const total = ref(0);
+const visibleTotal = computed(() => Math.max(0, total.value - (emailList.length - visibleEmails.value.length)))
 const checkAll = ref(false);
 const isIndeterminate = ref(false);
 const scroll = ref(null)
@@ -380,6 +400,7 @@ const scrollbarRef = ref(null)
 // iPad can report a Mac platform when requesting desktop websites.
 const isMacOS = /Mac/.test(navigator.platform) && navigator.maxTouchPoints <= 1
 let reqLock = false
+const changesDuringQuery = new Map()
 let refreshPending = false
 let isMobile = ref(innerWidth < 1367)
 let skeletonRows = 0
@@ -390,8 +411,8 @@ const dropdownCloseLock = ref(false);
 const dropdownShow = ref(false);
 const rightClickEmail = ref({});
 const canToggleRead = computed(() => props.showUnread && rightClickEmail.value.type === 0)
-const selectedReceivedIds = computed(() => emailList.filter(item => item.checked && item.type === 0).map(item => item.emailId))
-const isRead = computed(() => rightClickEmail.value.unread === EmailUnreadEnum.READ)
+const selectedReceivedIds = computed(() => visibleEmails.value.filter(item => item.checked && item.type === 0).map(item => item.emailId))
+const isRead = computed(() => readState(rightClickEmail.value) === EmailUnreadEnum.READ)
 const MAX_SELECT_COUNT = 95;
 const checkedEmailCount = ref(0);
 const isSelectMax = computed(() => checkedEmailCount.value >= MAX_SELECT_COUNT);
@@ -461,7 +482,7 @@ const { arrivedState } = useScroll(scrollbarRef, {
 
 
 const list = computed(() => {
-  return [...emailList, ...expandList]
+  return [...visibleEmails.value, ...expandList]
 })
 
 const itemHeight = computed(() => {
@@ -472,7 +493,7 @@ const itemHeight = computed(() => {
     }
 })
 
-watch(emailList, () => {
+watch(() => visibleEmails.value.length, () => {
   updateHasScrollbar();
 })
 
@@ -518,7 +539,7 @@ watch(() => arrivedState.bottom, (isBottom) => {
 });
 
 watch(
-    () => emailList.map(item => item.checked),
+    () => visibleEmails.value.map(item => item.checked),
     () => {
       updateCheckStatus();
     },
@@ -530,6 +551,14 @@ watch(
 watch(() => emailStore.mailChange, change => {
   if (!change || props.type === 'draft') return
   const {action, ids} = change
+  if (action === 'read' || action === 'moveToFolder') {
+    // 刷新或搜索的旧响应可能晚于操作成功返回。
+    if (reqLock) {
+      const patch = action === 'read' ? {unread: change.unread} : {folderId: change.folderId}
+      for (const id of ids) changesDuringQuery.set(id, {...changesDuringQuery.get(id), ...patch})
+    }
+    if (action === 'read') return
+  }
   if (action === 'moveToFolder') {
     // 文件夹归属已同步到缓存，移动不改变星标列表的成员和顺序。
     if (props.type === 'star') {
@@ -538,29 +567,23 @@ watch(() => emailStore.mailChange, change => {
       }
       return
     }
-    if (!['email', 'send', 'folder'].includes(props.type)) return
-    if (props.type === 'folder' ? props.folderId === change.folderId : !change.folderId) {
+    if (!folderList.value) return
+    if (props.folderId === change.folderId) {
       refreshList()
-    } else if (emailList.some(item => ids.includes(item.emailId))) {
+    } else if (reqLock || emailList.some(item => ids.includes(item.emailId))) {
       deleteEmail(ids)
     }
     return
   }
-  if (props.type === 'all-email') {
+  if (removesFromList(action)) {
+    deleteEmail(ids)
+  } else if (props.type === 'all-email') {
     // 回收站删除可能是逻辑删除或物理删除，重新查询以获取正确的标记和总数。
     if (action === 'trashDelete') refreshList()
-    if (action === 'physics') deleteEmail(ids)
-    return
+  } else if (action === 'restore' || (props.type === 'trash' && action === 'move')) {
+    refreshList()
   }
-  if (props.type === 'trash') {
-    if (action === 'move') refreshList()
-    else deleteEmail(ids)
-    return
-  }
-  // 恢复的邮件可能命中不同邮箱、星标或搜索条件，由各列表重新查询。
-  if (action === 'restore') refreshList()
-  if (action === 'move' || action === 'physics') deleteEmail(ids)
-})
+}, {flush: 'sync'})
 
 useEventListener(window, 'wheel', () => {
   if (dropdownShow.value) {
@@ -662,20 +685,19 @@ function changeAccountShow() {
 }
 
 function handleRead() {
-  return setReadState(selectedReceivedIds.value, EmailUnreadEnum.READ)
+  return markRead(selectedReceivedIds.value, EmailUnreadEnum.READ)
 }
 
 function toggleRead(email) {
-  const unread = email.unread === EmailUnreadEnum.READ ? EmailUnreadEnum.UNREAD : EmailUnreadEnum.READ
-  return setReadState([email.emailId], unread)
+  const unread = readState(email) === EmailUnreadEnum.READ ? EmailUnreadEnum.UNREAD : EmailUnreadEnum.READ
+  return markRead([email.emailId], unread)
 }
 
-async function setReadState(emailIds, unread) {
-  await props.emailRead(emailIds, unread)
-  for (const emailId of emailIds) {
-    emailStore.updateCachedEmail(emailId, {unread})
-    const item = emailList.find(email => email.emailId === emailId)
-    if (item) item.checked = false
+async function markRead(ids, unread) {
+  const selected = visibleEmails.value.filter(item => item.checked && ids.includes(item.emailId))
+  for (const item of selected) item.checked = false
+  if (!await setReadState(ids, unread, props.emailRead)) {
+    for (const item of selected) item.checked = true
   }
 }
 
@@ -798,7 +820,7 @@ function addItem(email) {
 function handleCheckAllChange(val) {
   if (val) {
     let count = 0;
-    emailList.forEach(item => {
+    visibleEmails.value.forEach(item => {
       if (count < MAX_SELECT_COUNT) {
         item.checked = true;
         count++;
@@ -807,25 +829,25 @@ function handleCheckAllChange(val) {
       }
     });
   } else {
-    emailList.forEach(item => item.checked = false);
+    visibleEmails.value.forEach(item => item.checked = false);
   }
   isIndeterminate.value = false;
 }
 
 // 获取选中的邮件列表id
 function getSelectedMailsIds() {
-  return emailList.filter(item => item.checked).map(item => item.emailId);
+  return visibleEmails.value.filter(item => item.checked).map(item => item.emailId);
 }
 
 function getSelectedDraftsIds() {
-  return emailList.filter(item => item.checked).map(item => item.draftId);
+  return visibleEmails.value.filter(item => item.checked).map(item => item.draftId);
 }
 
 function updateCheckStatus() {
-  const checkedCount = emailList.filter(item => item.checked).length;
+  const checkedCount = visibleEmails.value.filter(item => item.checked).length;
   checkedEmailCount.value = checkedCount;
   const atMax = checkedCount >= MAX_SELECT_COUNT;
-  checkAll.value = emailList.length > 0 && (checkedCount === emailList.length || atMax);
+  checkAll.value = visibleEmails.value.length > 0 && (checkedCount === visibleEmails.value.length || atMax);
   isIndeterminate.value = checkedCount > 0 && !checkAll.value;
 }
 
@@ -920,6 +942,7 @@ function getEmailList(refresh = false) {
 
     let list = data.list.map(item => ({
       ...item,
+      ...changesDuringQuery.get(item.emailId),
       checked: false
     }));
 
@@ -942,6 +965,7 @@ function getEmailList(refresh = false) {
 
     return true;
   }).finally(() => {
+    changesDuringQuery.clear()
     loading.value = false
     reqLock = false
     // 请求期间可能已发生删除或恢复。等旧请求结束后合并刷新，避免旧结果覆盖最新状态。
@@ -964,7 +988,6 @@ function handleList(list) {
       8: { icon: 'bi:send-x-fill',         color: '#F56C6C', content: t('bounced') },
       4: { icon: 'bi:send-exclamation-fill', color: '#FBBD08', content: t('complained') },
       5: { icon: 'bi:send-arrow-up-fill',  color: '#FBBD08', content: t('delayed') },
-      6: { icon: 'mdi:email-lock', color: '#909399', content: t('saving') },
       7: { icon: 'ic:round-mark-email-read', color: '#FBBD08', content: t('noRecipient') },
     };
 
@@ -983,7 +1006,9 @@ const highlightField = computed(() => props.searchParams.text?.trim() ? props.se
 function applyHighlight(email) {
   const field = highlightField.value
   const draft = props.type === 'draft'
-  if (field === 'senderAddress') {
+  if (props.type === 'send' && field !== 'recipientAddress') {
+    email.nameHtml = renderHighlight(recipientNames(email), 'recipientName')
+  } else if (field === 'senderAddress') {
     email.nameHtml = renderHighlight(email.sendEmail, 'senderAddress')
   } else if (draft && field !== 'sender') {
     email.nameHtml = renderHighlight(email.receiveEmail?.join(','), 'recipientAddress')

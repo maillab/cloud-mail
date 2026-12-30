@@ -153,11 +153,11 @@ const roleService = {
 		return orm(c).select().from(role).where(eq(role.roleId, roleId)).get();
 	},
 
-	selectByIdsHasPermKey(c, types, permKey) {
-		return orm(c).select({ roleId: role.roleId, sendType: role.sendType, sendCount: role.sendCount }).from(perm)
+	rolesWithPermissionQuery(db, types, permKey) {
+		return db.select({ roleId: role.roleId, sendType: role.sendType, sendCount: role.sendCount }).from(perm)
 			.leftJoin(rolePerm, eq(perm.permId, rolePerm.permId))
 			.leftJoin(role, eq(role.roleId, rolePerm.roleId))
-			.where(and(eq(perm.permKey, permKey), inArray(role.roleId, types))).all();
+			.where(and(eq(perm.permKey, permKey), inArray(role.roleId, types)));
 	},
 
 	selectByIdsAndSendType(c, permKey, sendType) {

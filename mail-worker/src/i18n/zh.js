@@ -1,4 +1,5 @@
 const zh = {
+	autoInitNotice: '项目已实现自动初始化，无需手动操作',
 	folderNameRequired: '请输入文件夹名称',
 
 	folderNameTooLong: '文件夹名称不能超过 50 个字符',
@@ -71,9 +72,6 @@ const zh = {
 	noDomainPermReg: '你没有权限注册该域名邮箱',
 	noDomainPermRegKey: '你的注册码没有权限注册该域名邮箱',
 	noDomainPermSend: '你没有权限使用该域名邮箱发送邮件',
-	publicTokenFail: 'token验证失败',
-	notAdmin: '输入的邮箱不是管理员邮箱',
-	emailExistDatabase: '有邮箱已存在数据库中',
 	translateDisabled: '邮件翻译功能未启用',
 	translateUnsupportedProvider: '不支持的翻译服务',
 	translateUnsupportedLang: '不支持的翻译目标语言',

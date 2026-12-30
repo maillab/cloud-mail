@@ -46,7 +46,6 @@ export const emailConst = {
 		BOUNCED: 3,
 		COMPLAINED: 4,
 		DELAYED: 5,
-		SAVING: 6,
 		NOONE: 7,
 		FAILED: 8
 	},
