@@ -223,7 +223,12 @@ describe('Bark notifications', () => {
 
 	it('classifies Bark failures without exposing device keys', async () => {
 		const deviceKey = 'secret-device-key';
+		const appleToken = 'a'.repeat(64);
 		const body = JSON.stringify({ code: 400, message: `failed to get [${deviceKey}] device token` });
+		const serverErrorBody = JSON.stringify({
+			code: 500,
+			message: `push failed for https://api.day.app/${deviceKey}: Post "https://api.push.apple.com/3/device/${appleToken}": unexpected EOF`
+		});
 
 		const result = await sendBarkNotifications({
 			pushUrls: [`https://api.day.app/${deviceKey}`],
@@ -242,6 +247,18 @@ describe('Bark notifications', () => {
 			fetchImpl: async () => new Response(body, { status: 200 })
 		});
 		expect(codeOnly.failures).toEqual([{ type: 'http', status: 400 }]);
+
+		const serverFailure = await sendBarkNotifications({
+			pushUrls: [`https://api.day.app/${deviceKey}`],
+			title: 'Test',
+			body: 'Test',
+			fetchImpl: async () => new Response(serverErrorBody, { status: 500 })
+		});
+		expect(serverFailure.failures).toHaveLength(1);
+		expect(serverFailure.failures[0]).toMatchObject({ type: 'http', status: 500 });
+		expect(serverFailure.failures[0].detail).toContain('https://api.push.apple.com/3/device/[redacted]');
+		expect(JSON.stringify(serverFailure)).not.toContain(deviceKey);
+		expect(JSON.stringify(serverFailure)).not.toContain(appleToken);
 
 		const c = makeContext();
 		await settingService.query(c);
@@ -269,6 +286,11 @@ describe('Bark notifications', () => {
 		expect(message).toMatch(/timed out/i);
 		message = await errorFor(async () => { throw new TypeError('fetch failed'); });
 		expect(message).toMatch(/Could not reach/i);
+		message = await errorFor(async () => new Response(serverErrorBody, { status: 500 }));
+		expect(message).toMatch(/HTTP 500/);
+		expect(message).toContain('https://api.push.apple.com/3/device/[redacted]');
+		expect(message).not.toContain(deviceKey);
+		expect(message).not.toContain(appleToken);
 	});
 });
 

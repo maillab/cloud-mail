@@ -14,7 +14,11 @@ const BARK_TIMEOUT_MS = 8000;
 
 function classifyBarkFailure(error) {
 	if (error?.type === 'http' || error?.barkStatus) {
-		return { type: 'http', status: error.status ?? error.barkStatus };
+		return {
+			type: 'http',
+			status: error.status ?? error.barkStatus,
+			...(error.barkDetail ? { detail: error.barkDetail } : {})
+		};
 	}
 	if (error?.type === 'timeout' || error?.name === 'TimeoutError' || error?.name === 'AbortError') {
 		return { type: 'timeout' };
@@ -26,6 +30,24 @@ function summarizeFailures(failures) {
 	return failures.map(item => item.type === 'http' ? `http_${item.status}` : item.type).join(', ');
 }
 
+function sanitizeBarkDetail(input, pushUrls) {
+	let text = String(input ?? '');
+	for (const pushUrl of pushUrls) {
+		text = text.split(pushUrl).join('[url]');
+		try {
+			for (const segment of new URL(pushUrl).pathname.split('/').filter(Boolean)) {
+				if (segment.length >= 4) {
+					text = text.split(segment).join('[redacted]');
+				}
+			}
+		} catch {
+			// Invalid URLs are rejected before any request is sent.
+		}
+	}
+	text = text.replace(/https:\/\/api\.push\.apple\.com\/3\/device\/[0-9a-f]+/gi, 'https://api.push.apple.com/3/device/[redacted]');
+	return text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240);
+}
+
 function getTestFailureMessage(failures) {
 	const first = failures[0] || { type: 'network' };
 	if (first.type === 'http') {
@@ -33,7 +55,9 @@ function getTestFailureMessage(failures) {
 		if (first.status === 403) return { key: 'barkTestFailedForbidden' };
 		if (first.status === 404) return { key: 'barkTestFailedNotFound' };
 		if (first.status === 429) return { key: 'barkTestFailedRateLimited' };
-		if (first.status >= 500) return { key: 'barkTestFailedServer' };
+		if (first.status >= 500) {
+			return { key: 'barkTestFailedServer', values: { status: first.status }, detail: first.detail };
+		}
 		return { key: 'barkTestFailedHttp', values: { status: first.status } };
 	}
 	if (first.type === 'timeout') return { key: 'barkTestFailedTimeout' };
@@ -71,17 +95,22 @@ export async function sendBarkNotifications({
 		}
 
 		let data = null;
+		let rawText = '';
 		try {
-			const text = await response.text();
-			data = text ? JSON.parse(text) : null;
+			rawText = await response.text();
+			data = rawText ? JSON.parse(rawText) : null;
 		} catch {
 			data = null;
 		}
 		const barkCode = typeof data?.code === 'number' ? data.code : null;
 		if (!response.ok || (barkCode !== null && barkCode !== 200)) {
+			const status = barkCode !== null && barkCode !== 200 ? barkCode : response.status;
 			throw Object.assign(new Error('Bark request failed'), {
 				type: 'http',
-				status: barkCode !== null && barkCode !== 200 ? barkCode : response.status
+				status,
+				...(status >= 500
+					? { barkDetail: sanitizeBarkDetail(typeof data?.message === 'string' ? data.message : rawText, [pushUrl]) }
+					: {})
 			});
 		}
 	}));
@@ -161,7 +190,13 @@ const barkService = {
 
 		if (result.success === 0) {
 			const failure = getTestFailureMessage(result.failures);
-			throw new BizError(t(failure.key, failure.values));
+			const firstFailure = result.failures[0];
+			console.error(`Bark 测试失败: ${summarizeFailures(result.failures)}${firstFailure?.detail ? ` (${firstFailure.detail})` : ''}`);
+			let message = t(failure.key, failure.values);
+			if (failure.detail) {
+				message += `${t('barkTestFailedServerDetailPrefix')}${failure.detail}`;
+			}
+			throw new BizError(message);
 		}
 		return result;
 	}
