@@ -274,8 +274,12 @@ const loginService = {
 			throw new BizError(t('IncorrectPwd'));
 		}
 
+		return this.issueToken(c, userRow);
+	},
+
+	async issueToken(c, userRow) {
 		const uuid = uuidv4();
-		const jwt = await JwtUtils.generateToken(c,{ userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
+		const jwt = await JwtUtils.generateToken(c, { userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
 
 		let authInfo = await cache(c).get(KvConst.AUTH_INFO + userRow.userId, { type: 'json' });
 

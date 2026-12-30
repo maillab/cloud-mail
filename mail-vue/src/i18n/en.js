@@ -421,6 +421,20 @@ const en = {
     clientId: 'Client ID',
     clientSecret: 'Client Secret',
     notOwner: 'Base email does not belong to you',
+    passkeyTitle: 'Passkeys',
+    passkeyEnable: 'Enable Passkey Login',
+    passkeyLoginBtn: 'Sign in with Passkey',
+    passkeyLoginFailed: 'Passkey sign-in failed',
+    passkeyAddBtn: 'Add Passkey',
+    passkeyAddSuccess: 'Passkey added',
+    passkeyAddFailed: 'Failed to add passkey',
+    passkeyRenameBtn: 'Rename',
+    passkeyRenameFailed: 'Failed to rename passkey',
+    passkeyNamePlaceholder: 'Enter a name for this passkey',
+    passkeyEmpty: 'No passkeys registered yet',
+    passkeyCreatedAt: 'Created',
+    passkeyLastUsed: 'Last used',
+    passkeyDeleteConfirm: 'Delete passkey "{name}"?',
 }
 
 export default en

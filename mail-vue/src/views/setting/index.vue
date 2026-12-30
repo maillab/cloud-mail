@@ -15,6 +15,28 @@
         </div>
       </div>
     </div>
+    <div class="preference-item" v-if="passkeyEnabled">
+      <div class="title">{{$t('passkeyTitle')}}</div>
+      <div class="passkey-actions">
+        <el-button type="primary" :loading="passkeyAdding" @click="addPasskey">{{$t('passkeyAddBtn')}}</el-button>
+      </div>
+      <div v-if="passkeyList.length === 0" class="passkey-empty">{{$t('passkeyEmpty')}}</div>
+      <div v-else class="passkey-list">
+        <div v-for="item in passkeyList" :key="item.passkeyId" class="passkey-item">
+          <div class="passkey-info">
+            <div class="passkey-name">{{ item.name }}</div>
+            <div class="passkey-meta">
+              <span>{{$t('passkeyCreatedAt')}}: {{ item.createTime }}</span>
+              <span v-if="item.lastUsedTime"> · {{$t('passkeyLastUsed')}}: {{ item.lastUsedTime }}</span>
+            </div>
+          </div>
+          <div class="passkey-ops">
+            <el-button size="small" @click="handleRenamePasskey(item)">{{$t('passkeyRenameBtn')}}</el-button>
+            <el-button size="small" type="danger" plain @click="handleDeletePasskey(item)">{{$t('delete')}}</el-button>
+          </div>
+        </div>
+      </div>
+    </div>
     <div class="language">
       <div class="title">{{$t('language')}}</div>
       <div class="language-row setting-row">
@@ -64,8 +86,10 @@
   </div>
 </template>
 <script setup>
-import {reactive, ref, defineOptions} from 'vue'
+import {computed, reactive, ref, watch, defineOptions} from 'vue'
 import {resetPassword, userDelete} from "@/request/my.js";
+import {deletePasskey, getPasskeyList, getPasskeyRegisterOptions, renamePasskey, verifyPasskeyRegister} from "@/request/passkey.js";
+import {browserSupportsWebAuthn, startRegistration} from "@simplewebauthn/browser";
 import {useUserStore} from "@/store/user.js";
 import router from "@/router/index.js";
 import {useI18n} from "vue-i18n";
@@ -79,6 +103,107 @@ const uiStore = useUiStore()
 const userStore = useUserStore();
 const setPwdLoading = ref(false)
 const langSelect = ref(settingStore.lang)
+const passkeyEnabled = computed(() => settingStore.settings.passkeySwitch === 0 && browserSupportsWebAuthn())
+const passkeyList = ref([])
+const passkeyAdding = ref(false)
+
+async function loadPasskeys() {
+  if (!passkeyEnabled.value) return
+  try {
+    passkeyList.value = await getPasskeyList()
+  } catch {
+    passkeyList.value = []
+  }
+}
+
+watch(passkeyEnabled, (enabled) => {
+  if (enabled) loadPasskeys()
+  else passkeyList.value = []
+}, { immediate: true })
+
+async function addPasskey() {
+  if (passkeyAdding.value) return
+  let name = ''
+  try {
+    const promptResult = await ElMessageBox.prompt(t('passkeyNamePlaceholder'), t('passkeyAddBtn'), {
+      confirmButtonText: t('confirm'),
+      cancelButtonText: t('cancel'),
+      inputValue: 'Passkey'
+    })
+    name = promptResult.value || 'Passkey'
+  } catch {
+    return
+  }
+
+  passkeyAdding.value = true
+  try {
+    const { challengeId, options } = await getPasskeyRegisterOptions()
+    const attestation = await startRegistration({ optionsJSON: options })
+    await verifyPasskeyRegister({ challengeId, response: attestation, name })
+    ElMessage({
+      message: t('passkeyAddSuccess'),
+      type: 'success',
+      plain: true,
+    })
+    await loadPasskeys()
+  } catch (err) {
+    if (err?.name === 'NotAllowedError') return
+    ElMessage({
+      message: err?.message || t('passkeyAddFailed'),
+      type: 'error',
+      plain: true,
+    })
+  } finally {
+    passkeyAdding.value = false
+  }
+}
+
+async function handleRenamePasskey(item) {
+  let newName = ''
+  try {
+    const promptResult = await ElMessageBox.prompt(t('passkeyNamePlaceholder'), t('passkeyRenameBtn'), {
+      confirmButtonText: t('confirm'),
+      cancelButtonText: t('cancel'),
+      inputValue: item.name
+    })
+    newName = (promptResult.value || '').trim()
+    if (!newName) return
+  } catch {
+    return
+  }
+
+  try {
+    await renamePasskey(item.passkeyId, newName)
+    item.name = newName
+    ElMessage({
+      message: t('saveSuccessMsg'),
+      type: 'success',
+      plain: true,
+    })
+  } catch (err) {
+    ElMessage({
+      message: err?.message || t('passkeyRenameFailed'),
+      type: 'error',
+      plain: true,
+    })
+  }
+}
+
+function handleDeletePasskey(item) {
+  ElMessageBox.confirm(t('passkeyDeleteConfirm', { name: item.name }), {
+    confirmButtonText: t('confirm'),
+    cancelButtonText: t('cancel'),
+    type: 'warning'
+  }).then(async () => {
+    await deletePasskey(item.passkeyId)
+    await loadPasskeys()
+    ElMessage({
+      message: t('delSuccessMsg'),
+      type: 'success',
+      plain: true,
+    })
+  }).catch(() => {})
+}
 
 defineOptions({
   name: 'setting'
@@ -242,6 +367,51 @@ function submitPwd() {
   .language-select {
     width: 110px;
     max-width: 100%;
+  }
+
+  .passkey-empty {
+    color: var(--regular-text-color);
+    font-size: 14px;
+  }
+
+  .passkey-list {
+    width: 100%;
+    max-width: 560px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .passkey-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--el-border-color-light);
+    border-radius: 6px;
+  }
+
+  .passkey-info {
+    min-width: 0;
+  }
+
+  .passkey-name {
+    font-weight: bold;
+    font-size: 14px;
+    word-break: break-all;
+  }
+
+  .passkey-meta {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--regular-text-color);
+  }
+
+  .passkey-ops {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
   }
 
   .del-email {
