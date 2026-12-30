@@ -29,9 +29,15 @@ const saltHashUtils = {
 
 	genRandomPwd(length = 8) {
 		const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+		const max = Math.floor(0x100000000 / chars.length) * chars.length;
+		const buffer = new Uint32Array(1);
 		let result = '';
-		for (let i = 0; i < length; i++) {
-			result += chars.charAt(Math.floor(Math.random() * chars.length));
+		while (result.length < length) {
+			crypto.getRandomValues(buffer);
+			// Reject values in the incomplete tail of the range to keep the distribution uniform
+			if (buffer[0] < max) {
+				result += chars.charAt(buffer[0] % chars.length);
+			}
 		}
 		return result;
 	}
