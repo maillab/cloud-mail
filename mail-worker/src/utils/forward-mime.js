@@ -79,6 +79,11 @@ const forwardMime = {
 		if (params.sendType === 'reply' && params.messageId) {
 			headers.push(`In-Reply-To: ${params.messageId}`, `References: ${params.messageId}`);
 		}
+		for (const [key, value] of Object.entries(params.extraHeaders || {})) {
+			if (/^[A-Za-z0-9-]+$/.test(key) && value !== undefined && value !== null) {
+				headers.push(`${key}: ${String(value).replace(/[\r\n]+/g, ' ')}`);
+			}
+		}
 
 		const alt = `alt_${crypto.randomUUID().replace(/-/g, '')}`;
 		const alternative = [

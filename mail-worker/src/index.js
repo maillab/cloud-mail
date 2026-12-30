@@ -9,6 +9,7 @@ import oauthService from './service/oauth-service';
 import analysisService from './service/analysis-service';
 import { handleWsUpgrade } from './websocket/connect';
 import proxyService from './service/proxy-service';
+import mailRuleService from './service/mail-rule-service';
 export { MailHub } from './websocket/hub'; // Durable Object 必须从 Worker 入口导出
 export default {
 	 async fetch(req, env, ctx) {
@@ -54,6 +55,7 @@ export default {
 		await cache({ env }).clearExpired();
 		await verifyRecordService.clearRecord({ env })
 		await userService.resetDaySendCount({ env })
+		await mailRuleService.processScheduledTrash({ env })
 		await emailService.autoClean({ env })
 		await analysisService.refreshEchartsCache({ env })
 		await oauthService.clearNoBindOathUser({ env })
