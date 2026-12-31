@@ -8,6 +8,6 @@ import result from '../model/result';
 
 // 获取图表数据。
 app.get('/analysis/echarts', zValidator('query', analysisDto), async (c) => {
-	const data = await analysisService.echarts(c, c.req.valid('query'));
+	const data = await analysisService.echarts(c.req.valid('query'));
 	return c.json(result.ok(data));
 })

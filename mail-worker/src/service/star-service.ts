@@ -1,7 +1,6 @@
+import { db } from '../hono/context';
 import type { StarListDto, EmailIdDto } from '../entity/dto/email';
 import type { EmailListVo } from '../entity/vo/email';
-import type { ServiceContext } from '../hono/context';
-import orm from '../entity/orm';
 import { star } from '../entity/star';
 import emailService from './email-service';
 import BizError from '../error/biz-error';
@@ -16,10 +15,10 @@ import { t } from '../i18n/i18n'
 const starService = {
 
 	// 为邮件加星。
-	async add(c: ServiceContext, params: EmailIdDto, userId: number): Promise<void> {
+	async add(params: EmailIdDto, userId: number): Promise<void> {
 		const { emailId } = params;
 		// 回收站允许编辑星标，恢复邮件后沿用该星标。
-		const owned = await orm(c).select({ emailId: email.emailId }).from(email)
+		const owned = await db().select({ emailId: email.emailId }).from(email)
 			.where(and(
 				eq(email.emailId, emailId),
 				eq(email.userId, userId),
@@ -28,7 +27,7 @@ const starService = {
 		if (!owned) {
 			throw new BizError(t('starNotExistEmail'));
 		}
-		const exist = await orm(c).select().from(star).where(
+		const exist = await db().select().from(star).where(
 			and(
 				eq(star.userId, userId),
 				eq(star.emailId, emailId)))
@@ -38,13 +37,13 @@ const starService = {
 			return
 		}
 
-		await orm(c).insert(star).values({ userId, emailId }).run();
+		await db().insert(star).values({ userId, emailId }).run();
 	},
 
 	// 移除星标。
-	async cancel(c: ServiceContext, params: EmailIdDto, userId: number): Promise<void> {
+	async cancel(params: EmailIdDto, userId: number): Promise<void> {
 		const { emailId } = params;
-		await orm(c).delete(star).where(
+		await db().delete(star).where(
 			and(
 				eq(star.userId, userId),
 				eq(star.emailId, emailId)))
@@ -52,10 +51,10 @@ const starService = {
 	},
 
 	// 列出星标邮件。
-	async list(c: ServiceContext, params: StarListDto, userId: number): Promise<EmailListVo> {
+	async list(params: StarListDto, userId: number): Promise<EmailListVo> {
 		const { emailId, size } = params;
 
-		const list = await orm(c).select({
+		const list = await db().select({
 			isStar: sql<number>`${emailConst.isStar.YES}`.as('isStar'),
 			starId: star.starId,
 			...emailListRow
@@ -71,17 +70,17 @@ const starService = {
 			.limit(size)
 			.all();
 
-		await emailService.fillMissingSummaries(c, list);
+		await emailService.fillMissingSummaries(list);
 		return { list };
 	},
 	// 清理指定邮件的星标。
-	async removeByEmailIds(c: ServiceContext, emailIds: number[]): Promise<void> {
-		await orm(c).delete(star).where(inArray(star.emailId, emailIds)).run();
+	async removeByEmailIds(emailIds: number[]): Promise<void> {
+		await db().delete(star).where(inArray(star.emailId, emailIds)).run();
 	},
 
 	// 按用户清理星标。
-	async removeByUserIds(c: ServiceContext, userIds: number[]): Promise<void> {
-		await orm(c).delete(star).where(inArray(star.userId, userIds)).run();
+	async removeByUserIds(userIds: number[]): Promise<void> {
+		await db().delete(star).where(inArray(star.userId, userIds)).run();
 	}
 };
 

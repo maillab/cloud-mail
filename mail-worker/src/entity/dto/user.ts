@@ -17,6 +17,7 @@ export const userAddDto = userPasswordDto.extend({
 });
 
 export const userSetPasswordDto = userIdDto.extend(userPasswordDto.shape);
+
 export const userStatusDto = userIdDto.extend({
 	status: flag
 });

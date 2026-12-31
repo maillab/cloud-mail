@@ -1,15 +1,7 @@
 import i18next from 'i18next';
 import zh from './zh.js'
 import en from './en.js'
-import app from '../hono/hono';
-
-app.use('*', async (c, next) => {
-	const lang = c.req.header('accept-language')?.split('-')[0] || 'en'
-	i18next.init({
-		lng: lang,
-	});
-	return await next()
-})
+import { request } from '../hono/storage';
 
 const resources = {
 	en: {
@@ -25,6 +17,9 @@ i18next.init({
 	resources,
 });
 
-export const t = (key: string, values?: Record<string, unknown>): string => i18next.t(key, values)
+export const t = (key: string, values?: Record<string, unknown>): string => {
+	const lang = request()?.header('accept-language')?.split('-')[0] || 'en';
+	return i18next.t(key, { ...values, lng: lang });
+}
 
 export default i18next;

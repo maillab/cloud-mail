@@ -1,4 +1,4 @@
-import type { ServiceContext } from '../hono/context';
+import { request } from '../hono/context';
 import BizError from '../error/biz-error';
 import settingService from './setting-service';
 import { t } from '../i18n/i18n'
@@ -8,18 +8,18 @@ import { t } from '../i18n/i18n'
 const turnstileService = {
 
 	// 向验证服务校验令牌。
-	async verify(c: ServiceContext, token?: string): Promise<void> {
+	async verify(token?: string): Promise<void> {
 
 		if (!token) {
 			throw new BizError(t('emptyBotToken'),400);
 		}
 
-		const settingRow = await settingService.query(c)
+		const settingRow = await settingService.query()
 
 		if (!settingRow.secretKey) {
 			throw new BizError(t('botVerifyFail'), 400);
 		}
-		const ip = c.req?.header('cf-connecting-ip');
+		const ip = request()?.header('cf-connecting-ip');
 		const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
 			method: 'POST',
 			headers: {

@@ -1,4 +1,5 @@
-import type { WorkerEnv } from '../hono/context';
+import type { User } from '../entity/user';
+import { env } from '../hono/context';
 import cache from '../infra/cache';
 import jwtUtils from '../utils/jwt-utils';
 import constant from '../const/constant';
@@ -6,12 +7,12 @@ import KvConst from '../const/kv-const';
 import permService from '../service/perm-service';
 
 // 校验握手 token（query 或 Authorization），确认会话仍然有效。
-export async function getWsUser(env: WorkerEnv, token: string | null) {
+export async function getWsUser(token: string | null) {
 	if (!token) {
 		return null;
 	}
 
-	const result = await jwtUtils.verifyToken({ env }, token);
+	const result = await jwtUtils.verifyToken(token);
 	if (!result || result.gen !== constant.AUTH_GEN) {
 		return null;
 	}
@@ -21,7 +22,7 @@ export async function getWsUser(env: WorkerEnv, token: string | null) {
 		return null;
 	}
 
-	const authInfo = await cache({ env }).get(KvConst.AUTH_INFO + userId, { type: 'json' });
+	const authInfo = await cache().get(KvConst.AUTH_INFO + userId, { type: 'json' });
 	if (!authInfo?.tokens?.includes(sessionToken)) {
 		return null;
 	}
@@ -30,14 +31,14 @@ export async function getWsUser(env: WorkerEnv, token: string | null) {
 }
 
 // 全部邮件通道：管理员或具备 all-email:query 的用户才能订阅。
-export async function canWatchAllEmail(env: WorkerEnv, user: Pick<import('../entity/user').User, 'userId' | 'email'>) {
+export async function canWatchAllEmail(user: Pick<User, 'userId' | 'email'>) {
 	if (!user?.userId) {
 		return false;
 	}
-	if (user.email && env.admin && user.email === env.admin) {
+	if (user.email && env().admin && user.email === env().admin) {
 		return true;
 	}
-	const keys = await permService.userPermKeys({ env }, user.userId);
+	const keys = await permService.userPermKeys(user.userId);
 	return keys.includes('all-email:query');
 }
 

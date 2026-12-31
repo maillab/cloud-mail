@@ -1,7 +1,6 @@
+import { db } from '../hono/context';
 import type { PermVo } from '../entity/vo/role';
-import type { ServiceContext } from '../hono/context';
 import type { BatchItem } from 'drizzle-orm/batch';
-import orm from '../entity/orm';
 import perm from '../entity/perm';
 import { eq, ne, and, asc } from 'drizzle-orm';
 import rolePerm from '../entity/role-perm';
@@ -14,9 +13,9 @@ import { t } from '../i18n/i18n'
 
 const permService = {
 	// 构建权限树。
-	async tree(c: ServiceContext): Promise<PermVo[]> {
-		const pList = await orm(c).select().from(perm).where(eq(perm.pid, 0)).orderBy(asc(perm.sort)).all();
-		const cList = await orm(c).select().from(perm).where(ne(perm.pid, 0)).orderBy(asc(perm.sort)).all();
+	async tree(): Promise<PermVo[]> {
+		const pList = await db().select().from(perm).where(eq(perm.pid, 0)).orderBy(asc(perm.sort)).all();
+		const cList = await db().select().from(perm).where(ne(perm.pid, 0)).orderBy(asc(perm.sort)).all();
 
 		cList.forEach(cItem => {
 			cItem.name = t('perms.' + cItem.name)
@@ -30,8 +29,8 @@ const permService = {
 	},
 
 	// 构建用户权限键查询。
-	userPermKeysQuery(db: ReturnType<typeof orm>, userId: number): BatchItem<'sqlite'> & { all(): Promise<{ permKey: string | null }[]> } {
-		return db.select({permKey: perm.permKey}).from(user)
+	userPermKeysQuery(userId: number): BatchItem<'sqlite'> & { all(): Promise<{ permKey: string | null }[]> } {
+		return db().select({permKey: perm.permKey}).from(user)
 			.leftJoin(role, eq(role.roleId,user.type))
 			.rightJoin(rolePerm, eq(rolePerm.roleId,role.roleId))
 			.leftJoin(perm, eq(rolePerm.permId,perm.permId))
@@ -39,8 +38,8 @@ const permService = {
 	},
 
 	// 列出用户权限键。
-	async userPermKeys(c: ServiceContext, userId: number): Promise<string[]> {
-		const userPerms = await this.userPermKeysQuery(orm(c), userId).all();
+	async userPermKeys(userId: number): Promise<string[]> {
+		const userPerms = await this.userPermKeysQuery(userId).all();
 		return userPerms.map(perm => perm.permKey).filter(key => key != null);
 	}
 }

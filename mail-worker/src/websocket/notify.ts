@@ -1,4 +1,4 @@
-import type { WorkerEnv, ServiceContext } from '../hono/context';
+import { env, waitUntil } from '../hono/context';
 import type { Email } from '../entity/email';
 // 全部邮件页共用的 Durable Object 名；个人收件箱用 userId。
 export const ALL_EMAIL_HUB = 'all-email';
@@ -6,8 +6,9 @@ export const ALL_EMAIL_HUB = 'all-email';
 // 新邮件入库后推送：有 userId 则通知该用户收件箱；始终通知全部邮件通道。
 // 无人收件时 userId 为 0，没有个人收件箱，只推全部邮件。
 // 失败不影响收信，用 waitUntil 挂到当前 Worker 生命周期。
-export function notifyMailWs(env: WorkerEnv, ctx: Pick<ExecutionContext, 'waitUntil'> | undefined, emailRow: Email) {
-	if (!env?.ws) {
+export function notifyMailWs(emailRow: Email) {
+	const { ws } = env();
+	if (!ws) {
 		return;
 	}
 
@@ -20,28 +21,13 @@ export function notifyMailWs(env: WorkerEnv, ctx: Pick<ExecutionContext, 'waitUn
 
 	const tasks = [];
 	if (emailRow?.userId) {
-		tasks.push(env.ws.getByName(String(emailRow.userId)).notify(payload));
+		tasks.push(ws.getByName(String(emailRow.userId)).notify(payload));
 	}
-	tasks.push(env.ws.getByName(ALL_EMAIL_HUB).notify(payload));
+	tasks.push(ws.getByName(ALL_EMAIL_HUB).notify(payload));
 
 	const task = Promise.all(tasks).catch(err => {
 		console.error('ws notify failed', err);
 	});
 
-	if (ctx && typeof ctx.waitUntil === 'function') {
-		ctx.waitUntil(task);
-	} else {
-		void task;
-	}
-}
-
-// Hono 请求里取 executionCtx 再推送（站内互发走 HTTP，没有独立的 email handler ctx）。
-export function notifyMailWsFromContext(c: ServiceContext, emailRow: Email) {
-	let ctx;
-	try {
-		ctx = c.executionCtx;
-	} catch {
-		ctx = undefined;
-	}
-	notifyMailWs(c.env, ctx, emailRow);
+	void waitUntil(task);
 }

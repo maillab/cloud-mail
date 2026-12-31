@@ -11,6 +11,7 @@ export const folderAddDto = z.object({
 });
 
 export const folderUpdateDto = folderAddDto.extend(folderIdDto.shape);
+
 export const folderSortDto = folderIdDto.extend({
 	direction: z.enum(['up', 'down'])
 });
@@ -19,6 +20,7 @@ export const folderMoveDto = z.object({
 	folderId: cursor,
 	emailIds: ids.pipe(z.array(z.number()).max(95))
 });
+
 export type FolderSaveDto = FolderAddDto & Partial<FolderIdDto>;
 
 export type FolderIdDto = z.infer<typeof folderIdDto>;

@@ -1,9 +1,8 @@
+import { db } from '../hono/context';
 import type { ProxyDto } from '../entity/dto/public';
 import type { HtmlTag } from '../utils/html-tags';
-import type { ServiceContext } from '../hono/context';
 import { scanTags, renderTags } from '../utils/html-tags';
 import { and, eq, or, sql } from 'drizzle-orm';
-import orm from '../entity/orm';
 import email from '../entity/email';
 import settingService from './setting-service';
 
@@ -35,11 +34,11 @@ type RewriteUrl = (raw: string) => string | null | Promise<string | null>;
 const proxyService = {
 
 	// Telegram 邮件预览使用邮件 ID，让代理端按邮件正文验证图片 URL。
-	async rewriteHtml(c: ServiceContext, html: string, emailId: number): Promise<string> {
+	async rewriteHtml(html: string, emailId: number): Promise<string> {
 		if (!html || !emailId) {
 			return html;
 		}
-		const { r2Domain } = await settingService.query(c);
+		const { r2Domain } = await settingService.query();
 		return this.applyRewrite(html, this.rewriter(emailId, r2Domain ?? ''), r2Domain ?? '');
 	},
 
@@ -52,13 +51,13 @@ const proxyService = {
 	},
 
 	// Worker 入口 /proxy：邮件正文包含目标 URL 时，代拉图片。
-	async fetchImage(c: ServiceContext, { url: rawUrl, emailId }: ProxyDto): Promise<Response> {
+	async fetchImage({ url: rawUrl, emailId }: ProxyDto): Promise<Response> {
 
 		try {
 			const target = this.proxyTarget(rawUrl);
 			if (!target) return new Response(null, { status: 400 });
 			const sourceForms = [rawUrl, rawUrl.replace(/&/g, '&amp;'), rawUrl.replace(/^https:/i, '')];
-			const match = await orm(c).select({ emailId: email.emailId }).from(email)
+			const match = await db().select({ emailId: email.emailId }).from(email)
 				.where(and(
 					eq(email.emailId, emailId),
 					or(...sourceForms.map(source => sql`instr(${email.content}, ${source}) > 0`))

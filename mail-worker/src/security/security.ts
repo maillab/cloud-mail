@@ -1,3 +1,4 @@
+import { env } from '../hono/context';
 import cache from '../infra/cache';
 import BizError from '../error/biz-error';
 import constant from '../const/constant';
@@ -93,7 +94,7 @@ const premKey: Record<string, string[]> = {
 
 app.use('*', async (c, next) => {
 
-	await settingService.query(c);
+	await settingService.query();
 
 	const path = c.req.path;
 
@@ -107,7 +108,7 @@ app.use('*', async (c, next) => {
 
 	const jwt = c.req.header(constant.TOKEN_HEADER);
 
-	const result = await jwtUtils.verifyToken(c, jwt);
+	const result = await jwtUtils.verifyToken(jwt);
 
 	if (!result || result.gen !== constant.AUTH_GEN) {
 		throw new BizError(t('authExpired'), 401);
@@ -115,7 +116,7 @@ app.use('*', async (c, next) => {
 
 	const { userId, token } = result;
 	const needsPerms = requirePerms.some(prefix => path.startsWith(prefix));
-	const { authInfo, permKeys } = await loginService.getAuthInfo(c, userId, needsPerms);
+	const { authInfo, permKeys } = await loginService.getAuthInfo(userId, needsPerms);
 
 	if (!authInfo) {
 		throw new BizError(t('authExpired'), 401);
@@ -132,7 +133,7 @@ app.use('*', async (c, next) => {
 			return path.startsWith(item);
 		});
 
-		if (userPermIndex === -1 && authInfo.user.email !== c.env.admin) {
+		if (userPermIndex === -1 && authInfo.user.email !== env().admin) {
 			throw new BizError(t('unauthorized'), 403);
 		}
 
@@ -143,8 +144,8 @@ app.use('*', async (c, next) => {
 
 	if (!nowTime.isSame(refreshTime)) {
 		authInfo.refreshTime = dayjs().toISOString();
-		await userService.updateUserInfo(c, authInfo.user.userId);
-		await cache(c).put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+		await userService.updateUserInfo(authInfo.user.userId);
+		await cache().put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 	}
 
 	c.set('user',authInfo.user)

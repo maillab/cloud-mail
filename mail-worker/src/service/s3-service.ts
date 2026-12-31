@@ -1,4 +1,3 @@
-import type { ServiceContext } from '../hono/context';
 import { type PutObjectCommandInput, S3Client, PutObjectCommand, DeleteObjectsCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import settingService from './setting-service';
 import domainUtils from '../utils/domain-uitls';
@@ -10,11 +9,11 @@ import { publicFileHeaders } from '../utils/att-headers';
 const s3Service = {
 
 	// 写入文件和元数据。
-	async putObj(c: ServiceContext, key: string, content: string | ArrayBuffer | Uint8Array, metadata: R2HTTPMetadata): Promise<void> {
+	async putObj(key: string, content: string | ArrayBuffer | Uint8Array, metadata: R2HTTPMetadata): Promise<void> {
 
-		const client = await this.client(c);
+		const client = await this.client();
 
-		const { bucket } = await settingService.query(c);
+		const { bucket } = await settingService.query();
 
 		const obj: PutObjectCommandInput = { Bucket: bucket, Key: key, Body: content instanceof ArrayBuffer ? new Uint8Array(content) : content,
 			CacheControl: metadata.cacheControl
@@ -36,7 +35,7 @@ const s3Service = {
 	},
 
 	// 批量删除文件。
-	async deleteObj(c: ServiceContext, keys: string | string[]): Promise<void> {
+	async deleteObj(keys: string | string[]): Promise<void> {
 
 		if (typeof keys === 'string') {
 			keys = [keys];
@@ -46,8 +45,8 @@ const s3Service = {
 			return;
 		}
 
-		const client = await this.client(c);
-		const { bucket } = await settingService.query(c);
+		const client = await this.client();
+		const { bucket } = await settingService.query();
 
 
 		client.middlewareStack.add(
@@ -84,9 +83,9 @@ const s3Service = {
 	},
 
 	// 构建文件下载响应。
-	async getObj(c: ServiceContext, key: string): Promise<Response> {
-		const client = await this.client(c);
-		const { bucket } = await settingService.query(c);
+	async getObj(key: string): Promise<Response> {
+		const client = await this.client();
+		const { bucket } = await settingService.query();
 		const result = await client.send(new GetObjectCommand({
 			Bucket: bucket,
 			Key: key
@@ -102,8 +101,8 @@ const s3Service = {
 
 
 	// 创建存储客户端。
-	async client(c: ServiceContext): Promise<S3Client> {
-		const { region, endpoint, s3AccessKey, s3SecretKey, forcePathStyle } = await settingService.query(c);
+	async client(): Promise<S3Client> {
+		const { region, endpoint, s3AccessKey, s3SecretKey, forcePathStyle } = await settingService.query();
 		return new S3Client({
 			region: region || 'auto',
 			endpoint: domainUtils.toOssDomain(endpoint) || undefined,
