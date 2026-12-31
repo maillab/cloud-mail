@@ -1,8 +1,13 @@
 const en = {
 	invalidParams: 'Invalid request parameters',
+	kvNotBound: 'KV namespace is not bound',
+	d1NotBound: 'D1 database is not bound',
+	missingDatabaseColumn: 'Missing database column',
+	databaseOperationFailed: 'Database operation failed. Please try again later.',
+	jwtSecretNotConfigured: 'JWT secret is not configured',
+	defaultNotice: 'This project is for learning and communication only. Illegal use is prohibited. Please comply with local laws. The author assumes no legal liability.',
 	autoInitNotice: 'The project initializes automatically. No manual action is required.',
 	folderNameRequired: 'Enter a folder name',
-
 	folderNameTooLong: 'Folder names cannot exceed 50 characters',
 	folderDuplicate: 'A folder with this name already exists',
 	folderMissing: 'Folder not found',

@@ -18,7 +18,7 @@ i18next.init({
 });
 
 export const t = (key: string, values?: Record<string, unknown>): string => {
-	const lang = request()?.header('accept-language')?.split('-')[0] || 'en';
+	const lang = request()?.header('accept-language')?.split(/[-,;]/, 1)[0].trim().toLowerCase() || 'en';
 	return i18next.t(key, { ...values, lng: lang });
 }
 

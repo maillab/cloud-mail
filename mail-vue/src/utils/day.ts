@@ -6,6 +6,7 @@ import { useSettingStore } from "@/store/setting";
 const settingStore = useSettingStore();
 dayjs.extend(utc);
 dayjs.extend(timezone);
+dayjs.locale(settingStore.lang === "en" ? "en" : "zh-cn");
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export function fromNow(date: string | Date) {
@@ -49,7 +50,7 @@ export function formatDetailDate(time: string | Date) {
     ? now.year() === d.year()
       ? d.format("ddd, MMM D, h:mm A")
       : d.format("ddd, MMM D, YYYY, h:mm A")
-    : d.format("YYYY年M月D日 ddd AH:mm");
+    : d.format("YYYY年M月D日 ddd HH:mm");
 }
 export function tzDayjs(time: string | Date) {
   return dayjs.utc(time).tz(timeZone);

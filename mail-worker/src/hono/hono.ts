@@ -1,6 +1,7 @@
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { HTTPException } from 'hono/http-exception';
 import { httpContext, type AppEnv } from './context';
+import { t } from '../i18n/i18n';
 import { Hono } from 'hono';
 const app = new Hono<AppEnv>();
 
@@ -29,27 +30,27 @@ app.onError((err, c) => {
 		// Drizzle 外层消息包含 SQL 和参数，前端只显示脱敏后的第一层原因。
 		if (err instanceof DrizzleQueryError || err.name === 'DrizzleQueryError' || /^Failed query:/i.test(err.message)) {
 			const cause = databaseCauseMessage(err.cause)?.trim();
+			if (cause?.includes('D1_ERROR: no such column')) {
+				return c.json(result.fail(t('missingDatabaseColumn'), 502));
+			}
 			const message = cause && !/^Failed query:/i.test(cause)
 				? cause
-				: 'Database operation failed. Please try again later.';
+				: t('databaseOperationFailed');
 			return c.json(result.fail(message, 'code' in err && typeof err.code === 'number' ? err.code : undefined));
 		}
 	}
 
-	if (err.message === `Cannot read properties of undefined (reading 'get')`) {
-		return c.json(result.fail('KV数据库未绑定<br/>KV database not bound',502));
-	}
-
-	if (err.message === `Cannot read properties of undefined (reading 'put')`) {
-		return c.json(result.fail('KV数据库未绑定<br/>KV database not bound',502));
+	if (err.message === `Cannot read properties of undefined (reading 'get')` ||
+		err.message === `Cannot read properties of undefined (reading 'put')`) {
+		return c.json(result.fail(t('kvNotBound'), 502));
 	}
 
 	if (err.message === `Cannot read properties of undefined (reading 'prepare')`) {
-		return c.json(result.fail('D1数据库未绑定<br/>D1 database not bound',502));
+		return c.json(result.fail(t('d1NotBound'), 502));
 	}
 
 	if (err.message?.includes('D1_ERROR: no such column')) {
-		return c.json(result.fail('数据库缺少字段<br/>Missing database column', 502));
+		return c.json(result.fail(t('missingDatabaseColumn'), 502));
 	}
 
 	return c.json(result.fail(err.message, 'code' in err && typeof err.code === 'number' ? err.code : undefined));
