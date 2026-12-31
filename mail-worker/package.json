@@ -10,8 +10,10 @@
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-plugin": "^1.10.3",
-		"vitest": "~4.1.11",
+		"@types/node": "^24.19.5",
+		"typescript": "^7.1.2",
 		"vite": "~6.4.4",
+		"vitest": "~4.1.11",
 		"wrangler": "^4.171.0"
 	},
 	"dependencies": {
