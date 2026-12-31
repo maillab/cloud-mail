@@ -1,7 +1,6 @@
+import { db } from '../hono/context';
 import type { Email } from '../entity/email';
 import type { TelegramDto } from '../entity/dto/email';
-import type { ServiceContext } from '../hono/context';
-import orm from '../entity/orm';
 import email from '../entity/email';
 import settingService from './setting-service';
 import dayjs from 'dayjs';
@@ -22,23 +21,23 @@ import proxyService from './proxy-service';
 const telegramService = {
 
 	// 验证链接并渲染邮件内容。
-	async getEmailContent(c: ServiceContext, params: TelegramDto, nonce: string): Promise<string> {
+	async getEmailContent(params: TelegramDto, nonce: string): Promise<string> {
 
 		const { token } = params
 
-		const result = await jwtUtils.verifyToken(c, token);
+		const result = await jwtUtils.verifyToken(token);
 
 		if (!result) {
 			return emailTextTemplate('Access denied')
 		}
 
-		const emailRow = await orm(c).select().from(email).where(eq(email.emailId, result.emailId)).get();
+		const emailRow = await db().select().from(email).where(eq(email.emailId, result.emailId)).get();
 
 		if (emailRow) {
 
 			if (emailRow.content) {
 				// Telegram 网页预览：外链图改成 /proxy?url=，避免暴露打开者 IP。
-				const html = await proxyService.rewriteHtml(c, emailRow.content, emailRow.emailId);
+				const html = await proxyService.rewriteHtml(emailRow.content, emailRow.emailId);
 				return emailHtmlTemplate(html || '', nonce)
 			} else {
 				return emailTextTemplate(emailRow.text || '')
@@ -51,13 +50,13 @@ const telegramService = {
 	},
 
 	// 推送新邮件通知。
-	async sendEmailToBot(c: ServiceContext, email: Email): Promise<void> {
+	async sendEmailToBot(email: Email): Promise<void> {
 
-		const { tgBotToken, tgChatId, customDomain, tgMsgTo, tgMsgFrom, tgMsgText } = await settingService.query(c);
+		const { tgBotToken, tgChatId, customDomain, tgMsgTo, tgMsgFrom, tgMsgText } = await settingService.query();
 
 		const tgChatIds = tgChatId.split(',');
 
-		const jwtToken = await jwtUtils.generateToken(c, { emailId: email.emailId })
+		const jwtToken = await jwtUtils.generateToken({ emailId: email.emailId })
 
 		const webAppUrl = customDomain ? `${domainUtils.toOssDomain(customDomain)}/api/telegram/getEmail/${jwtToken}` : 'https://www.cloudflare.com/404'
 		const inlineKeyboard: { text: string; web_app?: { url: string }; copy_text?: { text: string } }[][] = [

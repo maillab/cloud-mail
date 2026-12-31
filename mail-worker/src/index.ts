@@ -1,4 +1,4 @@
-import type { WorkerEnv } from './hono/context';
+import { runWithContext, type WorkerEnv } from './hono/context';
 import cache from './infra/cache';
 import app from './hono/webs';
 import { email } from './email/email';
@@ -11,7 +11,7 @@ import analysisService from './service/analysis-service';
 import publicApi from './api/public-api';
 export { MailHub } from './websocket/hub'; // Durable Object 必须从 Worker 入口导出
 export default {
-	 async fetch(req: Request, env: WorkerEnv, ctx: ExecutionContext) {
+	async fetch(req: Request, env: WorkerEnv, ctx: ExecutionContext) {
 
 		const url = new URL(req.url)
 
@@ -25,31 +25,30 @@ export default {
 			return app.fetch(req, env, ctx);
 		}
 
-		if (url.pathname.startsWith('/oss/')) {
-			const key = url.pathname.slice('/oss/'.length);
-			const resp = await r2Service.toObjResp({ env }, key);
-			return resp || new Response('Not Found', { status: 404 });
+		if (['/oss/', '/static/', '/attachments/'].some(prefix => url.pathname.startsWith(prefix))) {
+			const key = url.pathname.slice(url.pathname.startsWith('/oss/') ? '/oss/'.length : 1);
+			return runWithContext({ env, executionCtx: ctx }, async () => {
+				const resp = await r2Service.toObjResp(key);
+				return resp || new Response('Not Found', { status: 404 });
+			});
 		}
-
-		 if (['/static/','/attachments/'].some(p => url.pathname.startsWith(p))) {
-			 const resp = await r2Service.toObjResp({ env }, url.pathname.substring(1));
-			 return resp || new Response('Not Found', { status: 404 });
-		 }
 
 		return env.assets.fetch(req);
 	},
-	email: email,
-	async scheduled(c: ScheduledController, env: WorkerEnv, ctx: ExecutionContext) {
-		if (c.cron === '*/30 * * * *') {
-			await analysisService.refreshEchartsCache({ env })
-			return;
-		}
+	email,
+	scheduled(controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext) {
+		return runWithContext({ env, executionCtx: ctx }, async () => {
+			if (controller.cron === '*/30 * * * *') {
+				await analysisService.refreshEchartsCache();
+				return;
+			}
 
-		await cache({ env }).clearExpired();
-		await verifyRecordService.clearRecord({ env })
-		await userService.resetDaySendCount({ env })
-		await emailService.autoClean({ env })
-		await analysisService.refreshEchartsCache({ env })
-		await oauthService.clearNoBindOathUser({ env })
-	},
+			await cache().clearExpired();
+			await verifyRecordService.clearRecord();
+			await userService.resetDaySendCount();
+			await emailService.autoClean();
+			await analysisService.refreshEchartsCache();
+			await oauthService.clearNoBindOathUser();
+		});
+	}
 };

@@ -1,6 +1,6 @@
-import type { Email } from '../entity/email';
+import { env } from '../hono/context';
+import type { Email } from 'postal-mime';
 import type { Setting } from '../entity/setting';
-import type { ServiceContext } from '../hono/context';
 import emailUtils from '../utils/email-utils';
 import { settingConst } from '../const/entity-const';
 
@@ -8,12 +8,13 @@ import { settingConst } from '../const/entity-const';
 
 const aiService = {
 	// 提取邮件中的验证码。
-	async extractCode(c: ServiceContext, email: Pick<import('postal-mime').Email, 'subject' | 'text' | 'html' | 'from'>, options: Partial<Pick<Setting, 'aiCode' | 'aiCodeFilter'>> = {}): Promise<string> {
+	async extractCode(email: Pick<Email, 'subject' | 'text' | 'html' | 'from'>, options: Partial<Pick<Setting, 'aiCode' | 'aiCodeFilter'>> = {}): Promise<string> {
 		if (!this.shouldExtractCode(options.aiCode, options.aiCodeFilter, email)) {
 			return '';
 		}
 
-		const ai = c.env.ai;
+		const ai = env().ai;
+		if (!ai) return '';
 
 		try {
 			const subject = email.subject || '';
@@ -25,7 +26,7 @@ const aiService = {
 				return '';
 			}
 
-			const result = await ai.run(c.env.ai_model || '@cf/meta/llama-3.1-8b-instruct-fast', {
+			const result = await ai.run(env().ai_model || '@cf/meta/llama-3.1-8b-instruct-fast', {
 				messages: [
 					{
 						role: 'system',
@@ -58,7 +59,7 @@ const aiService = {
 	},
 
 	// 检查是否允许提取验证码。
-	shouldExtractCode(aiCode: number | undefined, aiCodeFilterStr: string | undefined, email: Pick<import('postal-mime').Email, 'subject' | 'text' | 'html' | 'from'>): boolean {
+	shouldExtractCode(aiCode: number | undefined, aiCodeFilterStr: string | undefined, email: Pick<Email, 'subject' | 'text' | 'html' | 'from'>): boolean {
 		if (aiCode !== settingConst.aiCode.OPEN) {
 			return false;
 		}

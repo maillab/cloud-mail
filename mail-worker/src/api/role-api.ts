@@ -1,8 +1,8 @@
+import { userId } from '../hono/context';
 import { zValidator } from '../hono/validator';
 import { roleAddDto, roleIdDto, roleSetDto } from '../entity/dto/role';
 import app from '../hono/hono';
 import roleService from '../service/role-service';
-import userContext from '../security/user-context';
 import result from '../model/result';
 import permService from '../service/perm-service';
 
@@ -10,43 +10,43 @@ import permService from '../service/perm-service';
 
 // 新增记录。
 app.post('/role/add', zValidator('json', roleAddDto), async (c) => {
-	await roleService.add(c, c.req.valid('json'), userContext.getUserId(c));
+	await roleService.add(c.req.valid('json'), userId());
 	return c.json(result.ok());
 });
 
 // 切换默认角色。
 app.put('/role/setDefault', zValidator('json', roleIdDto), async (c) => {
-	await roleService.setDefault(c, c.req.valid('json'));
+	await roleService.setDefault(c.req.valid('json'));
 	return c.json(result.ok());
 });
 
 // 更新配置。
 app.put('/role/set', zValidator('json', roleSetDto), async (c) => {
-	await roleService.setRole(c, c.req.valid('json'));
+	await roleService.setRole(c.req.valid('json'));
 	return c.json(result.ok());
 });
 
 // 获取权限树。
 app.get('/role/tree', async (c) => {
-	const tree = await permService.tree(c);
+	const tree = await permService.tree();
 	return c.json(result.ok(tree));
 });
 
 // 删除记录。
 app.delete('/role/delete', zValidator('query', roleIdDto), async (c) => {
-	await roleService.delete(c, c.req.valid('query'));
+	await roleService.delete(c.req.valid('query'));
 	return c.json(result.ok());
 });
 
 // 查询列表。
 app.get('/role/list', async (c) => {
-	const roleList = await roleService.roleList(c);
+	const roleList = await roleService.roleList();
 	return c.json(result.ok(roleList));
 });
 
 // 列出可选角色。
 app.get('/role/selectUse', async (c) => {
-	const roleList = await roleService.roleSelectUse(c);
+	const roleList = await roleService.roleSelectUse();
 	return c.json(result.ok(roleList));
 });
 

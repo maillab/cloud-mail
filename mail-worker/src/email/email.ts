@@ -1,6 +1,6 @@
-import type { WorkerEnv } from '../hono/context';
+import { env, runWithContext, type WorkerEnv } from '../hono/context';
 import type { User } from '../entity/user';
-import PostalMime from 'postal-mime';
+import PostalMime, { type Email } from 'postal-mime';
 import emailService from '../service/email-service';
 import accountService from '../service/account-service';
 import settingService from '../service/setting-service';
@@ -13,7 +13,11 @@ import aiService from '../service/ai-service';
 import webhookService from '../service/webhook-service';
 import { notifyMailWs } from '../websocket/notify';
 
-export async function email(message: ForwardableEmailMessage, env: WorkerEnv, ctx: ExecutionContext) {
+export function email(message: ForwardableEmailMessage, bindings: WorkerEnv, ctx: ExecutionContext) {
+	return runWithContext({ env: bindings, executionCtx: ctx }, () => receiveEmail(message));
+}
+
+async function receiveEmail(message: ForwardableEmailMessage) {
 
 	try {
 
@@ -36,7 +40,7 @@ export async function email(message: ForwardableEmailMessage, env: WorkerEnv, ct
 			blackFrom,
 			aiCode,
 			aiCodeFilter
-		} = await settingService.query({ env });
+		} = await settingService.query();
 
 		if (receive === settingConst.receive.CLOSE) {
 			message.setReject('Service suspended');
@@ -53,12 +57,12 @@ export async function email(message: ForwardableEmailMessage, env: WorkerEnv, ct
 			return;
 		}
 
-		let account = await accountService.selectByEmailIncludeDel({ env: env }, message.to);
+		let account = await accountService.selectByEmailIncludeDel(message.to);
 
 		if (!account) {
 			const baseEmail = emailUtils.getBaseEmail(message.to);
 			if (baseEmail && baseEmail !== message.to) {
-				account = await accountService.selectByEmailIncludeDel({ env: env }, baseEmail);
+				account = await accountService.selectByEmailIncludeDel(baseEmail);
 			}
 		}
 
@@ -70,12 +74,12 @@ export async function email(message: ForwardableEmailMessage, env: WorkerEnv, ct
 		let userRow: User | undefined;
 
 		if (account) {
-			 userRow = await userService.selectByIdIncludeDel({ env: env }, account.userId);
+			 userRow = await userService.selectByIdIncludeDel(account.userId);
 		}
 
-		if (account && userRow?.email !== env.admin) {
+		if (account && userRow?.email !== env().admin) {
 
-			const role = await roleService.selectByUserId({ env }, account.userId);
+			const role = await roleService.selectByUserId(account.userId);
 			if (!role) {
 				message.setReject('Recipient role not found');
 				return;
@@ -100,7 +104,7 @@ export async function email(message: ForwardableEmailMessage, env: WorkerEnv, ct
 		}
 
 		const toName = email.to.find(item => item.address === message.to)?.name || '';
-		const code = await aiService.extractCode({ env }, email, { aiCode, aiCodeFilter });
+		const code = await aiService.extractCode(email, { aiCode, aiCodeFilter });
 		const fromAddress = email.from?.address || '';
 
 		const params = {
@@ -125,10 +129,10 @@ export async function email(message: ForwardableEmailMessage, env: WorkerEnv, ct
 			status: account ? emailConst.status.RECEIVE : emailConst.status.NOONE
 		};
 
-		const emailRow = await emailService.receive({ env }, params, email.attachments, r2Domain ?? '');
+		const emailRow = await emailService.receive(params, email.attachments, r2Domain ?? '');
 
 		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。
-		notifyMailWs(env, ctx, emailRow);
+		notifyMailWs(emailRow);
 
 		if (ruleType === settingConst.ruleType.RULE) {
 			if (!emailService.matchForwardRule({
@@ -141,7 +145,7 @@ export async function email(message: ForwardableEmailMessage, env: WorkerEnv, ct
 
 		//转发到TG
 		if (tgBotStatus === settingConst.tgBotStatus.OPEN && tgChatId) {
-			await telegramService.sendEmailToBot({ env }, emailRow)
+			await telegramService.sendEmailToBot(emailRow)
 		}
 
 		//转发到其他邮箱
@@ -163,7 +167,7 @@ export async function email(message: ForwardableEmailMessage, env: WorkerEnv, ct
 
 		//转发到 Webhook
 		if (webhookStatus === settingConst.webhookStatus.OPEN && webhookUrl) {
-			await webhookService.sendEmail({ env }, emailRow, webhookUrl, webhookRetry, webhookSecret);
+			await webhookService.sendEmail(emailRow, webhookUrl, webhookRetry, webhookSecret);
 		}
 
 	} catch (e) {
@@ -172,7 +176,7 @@ export async function email(message: ForwardableEmailMessage, env: WorkerEnv, ct
 	}
 }
 
-function checkBlock(blackSubjectStr: string, blackContentStr: string, blackFromStr: string, email: import('postal-mime').Email) {
+function checkBlock(blackSubjectStr: string, blackContentStr: string, blackFromStr: string, email: Email) {
 
 	const blackFromList = blackFromStr ? blackFromStr.split(',') : []
 	const blackContentList = blackContentStr ? blackContentStr.split(',') : []

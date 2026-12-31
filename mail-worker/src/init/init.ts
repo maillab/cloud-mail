@@ -1,28 +1,28 @@
-import type { ServiceContext } from '../hono/context';
+import { env } from '../hono/context';
 const dbInit = {
-	async init(c: ServiceContext) {
+	async init() {
 		// 初始配置的 INSERT 需要使用新列名。
-		await this.v2_7DB(c);
-		await this.intDB(c);
-		await this.v2_3DB(c);
-		await this.v2_4DB(c);
-		await this.v2_5DB(c);
-		await this.v2_6DB(c);
-		await this.v2_8DB(c);
-		await this.v3_0DB(c);
-		await this.v3_1DB(c);
-		await this.v3_2DB(c);
-		await this.v3_3DB(c);
-		await this.v3_4DB(c);
-		await this.v3_5DB(c);
-		await this.v3_6DB(c);
-		await this.v3_7DB(c);
+		await this.v2_7DB();
+		await this.intDB();
+		await this.v2_3DB();
+		await this.v2_4DB();
+		await this.v2_5DB();
+		await this.v2_6DB();
+		await this.v2_8DB();
+		await this.v3_0DB();
+		await this.v3_1DB();
+		await this.v3_2DB();
+		await this.v3_3DB();
+		await this.v3_4DB();
+		await this.v3_5DB();
+		await this.v3_6DB();
+		await this.v3_7DB();
 	},
 
 	// 3.7 记录邮件移入回收站的时间，并初始化文件夹、回收站清理和文件夹权限。
-	async v3_7DB(c: ServiceContext) {
+	async v3_7DB() {
 
-		const db = c.env.db;
+		const db = env().db;
 		try {
 			await db.batch([
 				db.prepare('ALTER TABLE email ADD COLUMN trash_time TEXT'),
@@ -95,10 +95,11 @@ const dbInit = {
 		}
 	},
 
-	async v3_6DB(c: ServiceContext) {
+	async v3_6DB() {
+		const d1 = env().db;
 		try {
 			// 保留当前的 1（关闭）和 2（开启），只转换旧版的关闭值和刷新间隔。
-			await c.env.db.prepare(`
+			await d1.prepare(`
 				UPDATE setting SET auto_refresh = CASE WHEN auto_refresh = 0 THEN 1 ELSE 2 END
 				WHERE auto_refresh NOT IN (1, 2)
 			`).run();
@@ -107,166 +108,171 @@ const dbInit = {
 		}
 
 		try {
-			await c.env.db.batch([
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN login_verify INTEGER NOT NULL DEFAULT 1`),
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN login_verify_count INTEGER NOT NULL DEFAULT 1`)
+			await d1.batch([
+				d1.prepare(`ALTER TABLE setting ADD COLUMN login_verify INTEGER NOT NULL DEFAULT 1`),
+				d1.prepare(`ALTER TABLE setting ADD COLUMN login_verify_count INTEGER NOT NULL DEFAULT 1`)
 			]);
 		} catch (error) {
 			this.handleMigrationError(error);
 		}
 	},
 
-	async v3_5DB(c: ServiceContext) {
-		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_create_time ON email(user_id, create_time)`).run();
+	async v3_5DB() {
+		await env().db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_create_time ON email(user_id, create_time)`).run();
 	},
 
-	async v3_4DB(c: ServiceContext) {
+	async v3_4DB() {
 		try {
-			await c.env.db.prepare("ALTER TABLE email ADD COLUMN sender_email TEXT NOT NULL DEFAULT ''").run();
+			await env().db.prepare("ALTER TABLE email ADD COLUMN sender_email TEXT NOT NULL DEFAULT ''").run();
 		} catch (error) {
 			this.handleMigrationError(error);
 		}
 	},
 
-	async v3_3DB(c: ServiceContext) {
+	async v3_3DB() {
+		const d1 = env().db;
 		try {
-			await c.env.db.batch([
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN auto_clean_days INTEGER NOT NULL DEFAULT 0;`),
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN auto_clean_exclude TEXT NOT NULL DEFAULT '';`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_create_time ON email(create_time)`)
+			await d1.batch([
+				d1.prepare(`ALTER TABLE setting ADD COLUMN auto_clean_days INTEGER NOT NULL DEFAULT 0;`),
+				d1.prepare(`ALTER TABLE setting ADD COLUMN auto_clean_exclude TEXT NOT NULL DEFAULT '';`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_email_create_time ON email(create_time)`)
 			]);
 		} catch (error) {
 			this.handleMigrationError(error);
 		}
 
 		try {
-			await c.env.db.batch([
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN webhook_url TEXT NOT NULL DEFAULT '';`),
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN webhook_status INTEGER NOT NULL DEFAULT 1;`),
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN webhook_retry INTEGER NOT NULL DEFAULT 0;`),
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN webhook_secret TEXT NOT NULL DEFAULT '';`)
+			await d1.batch([
+				d1.prepare(`ALTER TABLE setting ADD COLUMN webhook_url TEXT NOT NULL DEFAULT '';`),
+				d1.prepare(`ALTER TABLE setting ADD COLUMN webhook_status INTEGER NOT NULL DEFAULT 1;`),
+				d1.prepare(`ALTER TABLE setting ADD COLUMN webhook_retry INTEGER NOT NULL DEFAULT 0;`),
+				d1.prepare(`ALTER TABLE setting ADD COLUMN webhook_secret TEXT NOT NULL DEFAULT '';`)
 			]);
 		} catch (error) {
 			this.handleMigrationError(error);
 		}
 	},
 
-	async v3_2DB(c: ServiceContext) {
+	async v3_2DB() {
+		const d1 = env().db;
 		try {
-			await c.env.db.batch([
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN linuxdo_client_id TEXT NOT NULL DEFAULT '';`),
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN linuxdo_client_secret TEXT NOT NULL DEFAULT '';`),
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN github_client_id TEXT NOT NULL DEFAULT '';`),
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN github_client_secret TEXT NOT NULL DEFAULT '';`),
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN google_client_id TEXT NOT NULL DEFAULT '';`),
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN google_client_secret TEXT NOT NULL DEFAULT '';`),
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN linuxdo_switch INTEGER NOT NULL DEFAULT 1;`),
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN github_switch INTEGER NOT NULL DEFAULT 1;`),
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN google_switch INTEGER NOT NULL DEFAULT 1;`)
+			await d1.batch([
+				await d1.prepare(`ALTER TABLE setting ADD COLUMN linuxdo_client_id TEXT NOT NULL DEFAULT '';`),
+				await d1.prepare(`ALTER TABLE setting ADD COLUMN linuxdo_client_secret TEXT NOT NULL DEFAULT '';`),
+				await d1.prepare(`ALTER TABLE setting ADD COLUMN github_client_id TEXT NOT NULL DEFAULT '';`),
+				await d1.prepare(`ALTER TABLE setting ADD COLUMN github_client_secret TEXT NOT NULL DEFAULT '';`),
+				await d1.prepare(`ALTER TABLE setting ADD COLUMN google_client_id TEXT NOT NULL DEFAULT '';`),
+				await d1.prepare(`ALTER TABLE setting ADD COLUMN google_client_secret TEXT NOT NULL DEFAULT '';`),
+				await d1.prepare(`ALTER TABLE setting ADD COLUMN linuxdo_switch INTEGER NOT NULL DEFAULT 1;`),
+				await d1.prepare(`ALTER TABLE setting ADD COLUMN github_switch INTEGER NOT NULL DEFAULT 1;`),
+				await d1.prepare(`ALTER TABLE setting ADD COLUMN google_switch INTEGER NOT NULL DEFAULT 1;`)
 			]);
 		} catch (error) {
 			this.handleMigrationError(error);
 		}
 
 		try {
-			await c.env.db.batch([
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_list_user ON email(user_id, type, is_del, email_id)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_list_account ON email(user_id, account_id, type, is_del, email_id)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_star_user_email ON star(user_id, email_id)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_star_email_user ON star(email_id, user_id)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_to_email_nocase ON email(to_email COLLATE NOCASE)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_send_email_nocase ON email(send_email COLLATE NOCASE)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_noone_id ON email(email_id) WHERE status = 7`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_type_id ON email(type, email_id)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_account_user_del_sort ON account(user_id, is_del, sort, account_id)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_type_name ON email(type, name)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_type_create_time ON email(type, create_time)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_user_create_time ON user(create_time)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_user_type ON user(type)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_attachments_email_type ON attachments(email_id, type)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_role_perm_role ON role_perm(role_id)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_oauth_oauth_user_id ON oauth(oauth_user_id)`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_oauth_user_id ON oauth(user_id)`)
-			]);
-		} catch (error) {
-			this.handleMigrationError(error);
-		}
-	},
-
-	async v3_1DB(c: ServiceContext) {
-		try {
-			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN sync_delete INTEGER NOT NULL DEFAULT 0;`).run();
-		} catch (error) {
-			this.handleMigrationError(error);
-		}
-	},
-
-
-	async v3_0DB(c: ServiceContext) {
-		try {
-			await c.env.db.prepare("ALTER TABLE email ADD COLUMN code TEXT NOT NULL DEFAULT ''").run();
-		} catch (error) {
-			this.handleMigrationError(error);
-		}
-		try {
-			await c.env.db.batch([
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN ai_code INTEGER NOT NULL DEFAULT 1;`),
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN ai_code_filter TEXT NOT NULL DEFAULT '';`)
-			]);
-		} catch (error) {
-			this.handleMigrationError(error);
-		}
-
-		try {
-			await c.env.db.batch([
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN black_subject TEXT NOT NULL DEFAULT '';`),
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN black_content TEXT NOT NULL DEFAULT '';`),
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN black_from TEXT NOT NULL DEFAULT '';`)
-			]);
-		} catch (error) {
-			this.handleMigrationError(error);
-		}
-
-	},
-
-	async v2_8DB(c: ServiceContext) {
-		try {
-			await c.env.db.batch([
-				c.env.db.prepare(`ALTER TABLE account ADD COLUMN sort INTEGER NOT NULL DEFAULT 0;`)
+			await d1.batch([
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_email_list_user ON email(user_id, type, is_del, email_id)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_email_list_account ON email(user_id, account_id, type, is_del, email_id)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_star_user_email ON star(user_id, email_id)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_star_email_user ON star(email_id, user_id)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_email_to_email_nocase ON email(to_email COLLATE NOCASE)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_email_send_email_nocase ON email(send_email COLLATE NOCASE)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_email_noone_id ON email(email_id) WHERE status = 7`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_email_type_id ON email(type, email_id)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_account_user_del_sort ON account(user_id, is_del, sort, account_id)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_email_type_name ON email(type, name)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_email_type_create_time ON email(type, create_time)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_user_create_time ON user(create_time)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_user_type ON user(type)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_attachments_email_type ON attachments(email_id, type)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_role_perm_role ON role_perm(role_id)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_oauth_oauth_user_id ON oauth(oauth_user_id)`),
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_oauth_user_id ON oauth(user_id)`)
 			]);
 		} catch (error) {
 			this.handleMigrationError(error);
 		}
 	},
 
-	async v2_7DB(c: ServiceContext) {
-		const db = c.env.db;
-		const { results } = await db.prepare('PRAGMA table_info(setting)').all();
-		if (results.some((column: { name: string }) => column.name === 'auto_refresh_time')) {
+	async v3_1DB() {
+		try {
+			await env().db.prepare(`ALTER TABLE setting ADD COLUMN sync_delete INTEGER NOT NULL DEFAULT 0;`).run();
+		} catch (error) {
+			this.handleMigrationError(error);
+		}
+	},
+
+
+	async v3_0DB() {
+		const d1 = env().db;
+		try {
+			await d1.prepare("ALTER TABLE email ADD COLUMN code TEXT NOT NULL DEFAULT ''").run();
+		} catch (error) {
+			this.handleMigrationError(error);
+		}
+		try {
+			await d1.batch([
+				await d1.prepare(`ALTER TABLE setting ADD COLUMN ai_code INTEGER NOT NULL DEFAULT 1;`),
+				await d1.prepare(`ALTER TABLE setting ADD COLUMN ai_code_filter TEXT NOT NULL DEFAULT '';`)
+			]);
+		} catch (error) {
+			this.handleMigrationError(error);
+		}
+
+		try {
+			await d1.batch([
+				d1.prepare(`ALTER TABLE setting ADD COLUMN black_subject TEXT NOT NULL DEFAULT '';`),
+				d1.prepare(`ALTER TABLE setting ADD COLUMN black_content TEXT NOT NULL DEFAULT '';`),
+				d1.prepare(`ALTER TABLE setting ADD COLUMN black_from TEXT NOT NULL DEFAULT '';`)
+			]);
+		} catch (error) {
+			this.handleMigrationError(error);
+		}
+
+	},
+
+	async v2_8DB() {
+		const d1 = env().db;
+		try {
+			await d1.batch([
+				d1.prepare(`ALTER TABLE account ADD COLUMN sort INTEGER NOT NULL DEFAULT 0;`)
+			]);
+		} catch (error) {
+			this.handleMigrationError(error);
+		}
+	},
+
+	async v2_7DB() {
+		const db = env().db;
+		const { results } = await db.prepare('PRAGMA table_info(setting)').all<{ name: string }>();
+		if (results.some(column => column.name === 'auto_refresh_time')) {
 			await db.prepare('ALTER TABLE setting RENAME COLUMN auto_refresh_time TO auto_refresh').run();
 		}
 	},
 
-	async v2_6DB(c: ServiceContext) {
+	async v2_6DB() {
 		try {
-			await c.env.db.prepare(`ALTER TABLE account ADD COLUMN all_receive INTEGER NOT NULL DEFAULT 0;`).run();
+			await env().db.prepare(`ALTER TABLE account ADD COLUMN all_receive INTEGER NOT NULL DEFAULT 0;`).run();
 		} catch (error) {
 			this.handleMigrationError(error);
 		}
 	},
 
-	async v2_5DB(c: ServiceContext) {
+	async v2_5DB() {
+		const d1 = env().db;
 
 		try {
-			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN email_prefix_filter text NOT NULL DEFAULT '';`).run();
+			await d1.prepare(`ALTER TABLE setting ADD COLUMN email_prefix_filter text NOT NULL DEFAULT '';`).run();
 		} catch (error) {
 			this.handleMigrationError(error);
 		}
 
 		try {
-			await c.env.db.batch([
-				c.env.db.prepare(`ALTER TABLE email ADD COLUMN unread INTEGER NOT NULL DEFAULT 0;`),
-				c.env.db.prepare(`UPDATE email SET unread = 1;`)
+			await d1.batch([
+				d1.prepare(`ALTER TABLE email ADD COLUMN unread INTEGER NOT NULL DEFAULT 0;`),
+				d1.prepare(`UPDATE email SET unread = 1;`)
 			]);
 		} catch (error) {
 			this.handleMigrationError(error);
@@ -274,9 +280,10 @@ const dbInit = {
 
 	},
 
-	async v2_4DB(c: ServiceContext) {
+	async v2_4DB() {
+		const d1 = env().db;
 		try {
-			await c.env.db.prepare(`
+			await d1.prepare(`
 				CREATE TABLE IF NOT EXISTS oauth (
 					oauth_id INTEGER PRIMARY KEY AUTOINCREMENT,
 					oauth_user_id TEXT,
@@ -296,27 +303,28 @@ const dbInit = {
 		}
 
 		try {
-			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN min_email_prefix INTEGER NOT NULL DEFAULT 1;`).run();
+			await d1.prepare(`ALTER TABLE setting ADD COLUMN min_email_prefix INTEGER NOT NULL DEFAULT 1;`).run();
 		} catch (error) {
 			this.handleMigrationError(error);
 		}
 
 	},
 
-	async v2_3DB(c: ServiceContext) {
+	async v2_3DB() {
+		const d1 = env().db;
 		try {
-			await c.env.db.batch([
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN force_path_style	INTEGER NOT NULL DEFAULT 1;`),
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN custom_domain TEXT NOT NULL DEFAULT '';`),
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN tg_msg_to TEXT NOT NULL DEFAULT 'show';`),
-				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN tg_msg_from TEXT NOT NULL DEFAULT 'only-name';`)
+			await d1.batch([
+				d1.prepare(`ALTER TABLE setting ADD COLUMN force_path_style	INTEGER NOT NULL DEFAULT 1;`),
+				d1.prepare(`ALTER TABLE setting ADD COLUMN custom_domain TEXT NOT NULL DEFAULT '';`),
+				d1.prepare(`ALTER TABLE setting ADD COLUMN tg_msg_to TEXT NOT NULL DEFAULT 'show';`),
+				d1.prepare(`ALTER TABLE setting ADD COLUMN tg_msg_from TEXT NOT NULL DEFAULT 'only-name';`)
 			]);
 		} catch (error) {
 			this.handleMigrationError(error);
 		}
 
 		try {
-			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN tg_msg_text TEXT NOT NULL DEFAULT 'show';`).run();
+			await d1.prepare(`ALTER TABLE setting ADD COLUMN tg_msg_text TEXT NOT NULL DEFAULT 'show';`).run();
 		} catch (error) {
 			this.handleMigrationError(error);
 		}
@@ -324,14 +332,15 @@ const dbInit = {
 	},
 
 	// 2.0 及之前：最终表结构一次 batch 建好，不再逐步 ALTER
-	async intDB(c: ServiceContext) {
+	async intDB() {
+		const d1 = env().db;
 		const noticeContent = 'This project is for learning and communication only. Illegal use is prohibited.<br>Please comply with local laws. The author assumes no legal liability.' +
 			'<br><br>' +
 			'本项目仅供学习交流，禁止用于违法业务。<br>请遵守当地法规，作者不承担任何法律责任。';
 
 		try {
-			await c.env.db.batch([
-				c.env.db.prepare(`
+			await d1.batch([
+				d1.prepare(`
 					CREATE TABLE IF NOT EXISTS email (
 						email_id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
 						send_email TEXT,
@@ -363,7 +372,7 @@ const dbInit = {
 						text TEXT
 					)
 				`),
-				c.env.db.prepare(`
+				d1.prepare(`
 					CREATE TABLE IF NOT EXISTS star (
 						star_id INTEGER PRIMARY KEY AUTOINCREMENT,
 						user_id INTEGER NOT NULL,
@@ -371,7 +380,7 @@ const dbInit = {
 						create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
 					)
 				`),
-				c.env.db.prepare(`
+				d1.prepare(`
 					CREATE TABLE IF NOT EXISTS attachments (
 						att_id INTEGER PRIMARY KEY AUTOINCREMENT,
 						user_id INTEGER NOT NULL,
@@ -390,7 +399,7 @@ const dbInit = {
 						type INTEGER NOT NULL DEFAULT 0
 					)
 				`),
-				c.env.db.prepare(`
+				d1.prepare(`
 					CREATE TABLE IF NOT EXISTS user (
 						user_id INTEGER PRIMARY KEY AUTOINCREMENT,
 						email TEXT NOT NULL,
@@ -411,7 +420,7 @@ const dbInit = {
 						reg_key_id INTEGER NOT NULL DEFAULT 0
 					)
 				`),
-				c.env.db.prepare(`
+				d1.prepare(`
 					CREATE TABLE IF NOT EXISTS account (
 						account_id INTEGER PRIMARY KEY AUTOINCREMENT,
 						email TEXT NOT NULL,
@@ -423,7 +432,7 @@ const dbInit = {
 						is_del INTEGER DEFAULT 0 NOT NULL
 					)
 				`),
-				c.env.db.prepare(`
+				d1.prepare(`
 					CREATE TABLE IF NOT EXISTS setting (
 						register INTEGER NOT NULL DEFAULT 0,
 						receive INTEGER NOT NULL DEFAULT 0,
@@ -467,7 +476,7 @@ const dbInit = {
 						s3_secret_key TEXT NOT NULL DEFAULT ''
 					)
 				`),
-				c.env.db.prepare(`
+				d1.prepare(`
 					CREATE TABLE IF NOT EXISTS perm (
 						perm_id INTEGER PRIMARY KEY AUTOINCREMENT,
 						name TEXT NOT NULL,
@@ -477,7 +486,7 @@ const dbInit = {
 						sort INTEGER
 					)
 				`),
-				c.env.db.prepare(`
+				d1.prepare(`
 					CREATE TABLE IF NOT EXISTS role (
 						role_id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
 						name TEXT NOT NULL,
@@ -495,14 +504,14 @@ const dbInit = {
 						ban_email_type INTEGER NOT NULL DEFAULT 0
 					)
 				`),
-				c.env.db.prepare(`
+				d1.prepare(`
 					CREATE TABLE IF NOT EXISTS role_perm (
 						id INTEGER PRIMARY KEY AUTOINCREMENT,
 						role_id INTEGER,
 						perm_id INTEGER
 					)
 				`),
-				c.env.db.prepare(`
+				d1.prepare(`
 					CREATE TABLE IF NOT EXISTS reg_key (
 						rege_key_id INTEGER PRIMARY KEY AUTOINCREMENT,
 						code TEXT NOT NULL COLLATE NOCASE DEFAULT '',
@@ -513,7 +522,7 @@ const dbInit = {
 						create_time DATETIME DEFAULT CURRENT_TIMESTAMP
 					)
 				`),
-				c.env.db.prepare(`
+				d1.prepare(`
 					CREATE TABLE IF NOT EXISTS verify_record (
 						vr_id INTEGER PRIMARY KEY AUTOINCREMENT,
 						ip TEXT NOT NULL DEFAULT '',
@@ -522,12 +531,12 @@ const dbInit = {
 						update_time DATETIME DEFAULT CURRENT_TIMESTAMP
 					)
 				`),
-				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_id_account_id ON email(user_id, account_id)`),
-				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_account_email_nocase ON account (email COLLATE NOCASE)`),
-				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_user_email_unique_nocase ON user(email COLLATE NOCASE)`),
-				c.env.db.prepare('DROP INDEX IF EXISTS idx_user_email_nocase'),
-				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_setting_code ON reg_key(code COLLATE NOCASE)`),
-				c.env.db.prepare(`
+				d1.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_id_account_id ON email(user_id, account_id)`),
+				d1.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_account_email_nocase ON account (email COLLATE NOCASE)`),
+				d1.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_user_email_unique_nocase ON user(email COLLATE NOCASE)`),
+				d1.prepare('DROP INDEX IF EXISTS idx_user_email_nocase'),
+				d1.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_setting_code ON reg_key(code COLLATE NOCASE)`),
+				d1.prepare(`
 					INSERT INTO setting (
 						register, receive, add_email, many_email, title, auto_refresh, register_verify, add_email_verify,
 						resend_tokens, send, login_opacity,
@@ -544,7 +553,7 @@ const dbInit = {
 						0, '', '', '', '', ''
 					WHERE NOT EXISTS (SELECT 1 FROM setting)
 				`).bind(noticeContent),
-				c.env.db.prepare(`
+				d1.prepare(`
 					INSERT OR IGNORE INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES
 					(1, '邮件', NULL, 0, 0, 0),
 					(2, '邮件删除', 'email:delete', 1, 2, 1),
@@ -582,7 +591,7 @@ const dbInit = {
 					(36, '密钥删除', 'reg-key:delete', 33, 2, 2)
 				`),
 				// 先写入默认权限，再创建首个角色。两条语句共用同一个批次。
-				c.env.db.prepare(`
+				d1.prepare(`
 					WITH default_permissions(id, perm_id) AS (
 						VALUES (100, 2), (101, 21), (102, 22), (103, 23), (104, 24),
 						       (105, 4), (106, 5), (107, 1), (108, 37), (109, 38)
@@ -592,7 +601,7 @@ const dbInit = {
 					WHERE NOT EXISTS (SELECT 1 FROM role)
 					  AND NOT EXISTS (SELECT 1 FROM role_perm)
 				`),
-				c.env.db.prepare(`
+				d1.prepare(`
 					INSERT INTO role (
 						role_id, name, key, create_time, sort, description, user_id, is_default, send_count, send_type, account_count, avail_domain, ban_email, ban_email_type
 					)

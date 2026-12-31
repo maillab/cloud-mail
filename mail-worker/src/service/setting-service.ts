@@ -1,9 +1,9 @@
+import { current, db, env, kv } from '../hono/context';
+import jwtUtils from '../utils/jwt-utils';
 import type { SettingDto, BackgroundDto, BlacklistDto } from '../entity/dto/setting';
 import type { CachedSettingVo, RuntimeSettingVo, SettingVo, WebsiteConfigVo } from '../entity/vo/setting';
-import type { ServiceContext } from '../hono/context';
 import KvConst from '../const/kv-const';
 import setting from '../entity/setting';
-import orm from '../entity/orm';
 import {settingConst, verifyRecordType} from '../const/entity-const';
 import fileUtils from '../utils/file-utils';
 import r2Service from './r2-service';
@@ -11,7 +11,6 @@ import constant from '../const/constant';
 import BizError from '../error/biz-error';
 import {t} from '../i18n/i18n'
 import verifyRecordService from './verify-record-service';
-import userContext from '../security/user-context';
 import domainUtils from '../utils/domain-uitls';
 import userService from './user-service';
 import { dbInit } from '../init/init';
@@ -21,10 +20,10 @@ import { dbInit } from '../init/init';
 const settingService = {
 
 	// 从数据库刷新配置缓存。
-	async refresh(c: ServiceContext): Promise<RuntimeSettingVo> {
+	async refresh(): Promise<RuntimeSettingVo> {
 		const [row, cached] = await Promise.all([
-			orm(c).select().from(setting).get(),
-			c.env.kv.get(KvConst.SETTING, { type: 'json' })
+			db().select().from(setting).get(),
+			kv().get<CachedSettingVo>(KvConst.SETTING, { type: 'json' })
 		]);
 		if (!row) {
 			throw new BizError(t('notExist'));
@@ -32,49 +31,49 @@ const settingService = {
 		const settingRow: CachedSettingVo = { ...row, resendTokens: JSON.parse(row.resendTokens), version: constant.SETTING_VERSION };
 		settingRow.r2Domain = '';
 		settingRow.admin = cached?.admin;
-		await this.syncAdmin(c, settingRow);
-		await c.env.kv.put(KvConst.SETTING, JSON.stringify(settingRow));
-		return this.load(c, settingRow);
+		await this.syncAdmin(settingRow);
+		await kv().put(KvConst.SETTING, JSON.stringify(settingRow));
+		return this.load(settingRow);
 	},
 
 	// 优先读取当前请求和 KV 中的配置。
-	async query(c: ServiceContext): Promise<RuntimeSettingVo> {
+	async query(): Promise<RuntimeSettingVo> {
 
-		const current = c.get?.('setting');
-		if (current?.version === constant.SETTING_VERSION && this.adminCacheMatches(c.env, current)) {
-			return current;
+		const cached = current().setting;
+		if (cached?.version === constant.SETTING_VERSION && this.adminCacheMatches(cached)) {
+			return cached;
 		}
 
-		const setting = await c.env.kv.get(KvConst.SETTING, { type: 'json' });
+		const setting = await kv().get<CachedSettingVo>(KvConst.SETTING, { type: 'json' });
 
 		if (setting?.version !== constant.SETTING_VERSION) {
-			await dbInit.init(c);
-			return this.refresh(c);
+			await dbInit.init();
+			return this.refresh();
 		}
 
-		if (await this.syncAdmin(c, setting)) {
-			await c.env.kv.put(KvConst.SETTING, JSON.stringify(setting));
+		if (await this.syncAdmin(setting)) {
+			await kv().put(KvConst.SETTING, JSON.stringify(setting));
 		}
 
-		return this.load(c, setting);
+		return this.load(setting);
 	},
 
 	// 同步管理员配置。
-	async syncAdmin(c: ServiceContext, setting: CachedSettingVo): Promise<boolean> {
-		if (this.adminCacheMatches(c.env, setting)) return false;
-		setting.admin = c.env.admin && c.env.password ? await userService.initAdmin(c) : undefined;
+	async syncAdmin(setting: CachedSettingVo): Promise<boolean> {
+		if (this.adminCacheMatches(setting)) return false;
+		setting.admin = env().admin && env().password ? await userService.initAdmin() : undefined;
 		return true;
 	},
 
 	// 判断管理员缓存是否有效。
-	adminCacheMatches(env: ServiceContext["env"], cached: Pick<CachedSettingVo, 'admin'>): boolean {
-		if (cached?.admin) return cached.admin === env.admin;
-		return !env.admin || !env.password;
+	adminCacheMatches(cached: Pick<CachedSettingVo, 'admin'>): boolean {
+		if (cached?.admin) return cached.admin === env().admin;
+		return !env().admin || !env().password;
 	},
 
 	// 解析域名和运行时设置。
-	load(c: ServiceContext, setting: CachedSettingVo): RuntimeSettingVo {
-		let domainList = c.env.domain;
+	load(setting: CachedSettingVo): RuntimeSettingVo {
+		let domainList = env().domain;
 
 		if (typeof domainList === 'string') {
 			try {
@@ -84,13 +83,13 @@ const settingService = {
 			}
 		}
 
-		if (!c.env.domain) {
+		if (!Array.isArray(domainList)) {
 			throw new BizError(t('noDomainVariable'));
 		}
 
 		domainList = domainList.map((item: string) => '@' + item);
 
-		let projectLink = c.env.project_link;
+		let projectLink = env().project_link;
 		if (typeof projectLink === 'string' && projectLink === 'false') {
 			projectLink = false
 		} else if (projectLink === false) {
@@ -106,18 +105,20 @@ const settingService = {
 		runtime.autoRefresh = Number(setting.autoRefresh) === settingConst.autoRefresh.CLOSE
 			? settingConst.autoRefresh.CLOSE : settingConst.autoRefresh.OPEN;
 
-		c.set?.('setting', runtime);
+		current().setting = runtime;
 		return runtime;
 	},
 
 	// 返回脱敏后的后台配置。
-	async get(c: ServiceContext): Promise<SettingVo> {
+	async get(): Promise<SettingVo> {
 
-		const [settingRow, recordList] = await Promise.all([
-			await this.query(c),
-			verifyRecordService.selectListByIP(c)
+		const [runtime, recordList] = await Promise.all([
+			await this.query(),
+			verifyRecordService.selectListByIP()
 		]);
 
+		// 脱敏只作用于响应，当前事件的其他服务仍需读取原始配置。
+		const settingRow = { ...runtime, resendTokens: { ...runtime.resendTokens } };
 		settingRow.secretKey = settingRow.secretKey ? `${settingRow.secretKey.slice(0, 6)}******` : null;
 
 		Object.keys(settingRow.resendTokens).forEach(key => {
@@ -145,19 +146,19 @@ const settingService = {
 		})
 
 		return {
-			...settingRow, s3AccessKey, s3SecretKey, tgBotToken, hasR2: !!c.env.r2, hasCfEmail: !!c.env.email,
+			...settingRow, s3AccessKey, s3SecretKey, tgBotToken, hasR2: !!env().r2, hasCfEmail: !!env().email,
 			regVerifyOpen, addVerifyOpen, loginVerifyOpen,
-			storageType: await r2Service.storageType(c)
+			storageType: await r2Service.storageType()
 		};
 	},
 
 	// 更新设置并刷新缓存。
-	async set(c: ServiceContext, params: SettingDto): Promise<void> {
+	async set(params: SettingDto): Promise<void> {
 		const days = params.trashCleanDays;
 		if (days !== undefined && (!Number.isSafeInteger(days) || days < 0 || days > 3650)) {
 			throw new BizError(t('invalidTrashCleanDays'));
 		}
-		const settingData = await this.query(c);
+		const settingData = await this.query();
 		let resendTokens = { ...settingData.resendTokens, ...params.resendTokens };
 		Object.keys(resendTokens).forEach(domain => {
 			if (!resendTokens[domain]) delete resendTokens[domain];
@@ -167,35 +168,35 @@ const settingService = {
 			params.webhookUrl = domainUtils.toOssDomain(params.webhookUrl);
 		}
 
-		await orm(c).update(setting).set({ ...params, resendTokens: JSON.stringify(resendTokens) }).returning().get();
-		await this.refresh(c);
+		await db().update(setting).set({ ...params, resendTokens: JSON.stringify(resendTokens) }).returning().get();
+		await this.refresh();
 	},
 
 	// 移除登录背景。
-	async deleteBackground(c: ServiceContext): Promise<void> {
+	async deleteBackground(): Promise<void> {
 
-		const { background } = await this.query(c);
+		const { background } = await this.query();
 		if (!background) return
 
 		if (background.startsWith('http')) {
-			await orm(c).update(setting).set({ background: '' }).run();
-			await this.refresh(c)
+			await db().update(setting).set({ background: '' }).run();
+			await this.refresh()
 			return;
 		}
 
 		if (background) {
-			await r2Service.delete(c,background)
-			await orm(c).update(setting).set({ background: '' }).run();
-			await this.refresh(c)
+			await r2Service.delete(background)
+			await db().update(setting).set({ background: '' }).run();
+			await this.refresh()
 		}
 	},
 
 	// 上传或设置登录背景。
-	async setBackground(c: ServiceContext, params: BackgroundDto): Promise<string | null> {
+	async setBackground(params: BackgroundDto): Promise<string | null> {
 
 		let { background } = params
 
-		await this.deleteBackground(c);
+		await this.deleteBackground();
 
 		if (background && !background.startsWith('http')) {
 
@@ -204,7 +205,7 @@ const settingService = {
 			const arrayBuffer = await file.arrayBuffer();
 			background = constant.BACKGROUND_PREFIX + await fileUtils.getBuffHash(arrayBuffer) + fileUtils.getExtFileName(file.name);
 
-			await r2Service.putObj(c, background, arrayBuffer, {
+			await r2Service.putObj(background, arrayBuffer, {
 				contentType: file.type,
 				cacheControl: `public, max-age=31536000, immutable`,
 				contentDisposition: `inline; filename="${file.name}"`
@@ -212,24 +213,24 @@ const settingService = {
 
 		}
 
-		await orm(c).update(setting).set({ background }).run();
-		await this.refresh(c);
+		await db().update(setting).set({ background }).run();
+		await this.refresh();
 		return background;
 	},
 
 	// 更新邮件黑名单。
-	async setBlacklist(c: ServiceContext, params: BlacklistDto): Promise<SettingVo> {
+	async setBlacklist(params: BlacklistDto): Promise<SettingVo> {
 		const { blackSubject, blackContent, blackFrom  } = params
-		await orm(c).update(setting).set({ blackSubject, blackContent, blackFrom }).run();
-		await this.refresh(c);
-		return this.get(c);
+		await db().update(setting).set({ blackSubject, blackContent, blackFrom }).run();
+		await this.refresh();
+		return this.get();
 	},
 
 	// 提取公开站点配置。
-	async websiteConfig(c: ServiceContext): Promise<WebsiteConfigVo> {
+	async websiteConfig(): Promise<WebsiteConfigVo> {
 
-		const settingRow = await this.get(c);
-		const token = await userContext.getToken(c);
+		const settingRow = await this.get();
+		const token = await jwtUtils.getToken();
 
 		return {
 			register: settingRow.register,

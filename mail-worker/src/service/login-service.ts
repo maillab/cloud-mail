@@ -1,20 +1,18 @@
+import { db, env } from '../hono/context';
 import type { OAuth } from '../entity/oauth';
 import type { User } from '../entity/user';
 import type { LoginDto, RegisterDto } from '../entity/dto/login';
 import type { RegisterVo, AuthInfoVo } from '../entity/vo/login';
-import type { ServiceContext } from '../hono/context';
-import orm from '../entity/orm';
 import permService from './perm-service';
 import cache, { cacheQuery } from '../infra/cache';
 import BizError from '../error/biz-error';
 import userService from './user-service';
 import emailUtils from '../utils/email-utils';
 import { isDel, settingConst, userConst } from '../const/entity-const';
-import JwtUtils from '../utils/jwt-utils';
+import jwtUtils from '../utils/jwt-utils';
 import { v4 as uuidv4 } from 'uuid';
 import KvConst from '../const/kv-const';
 import constant from '../const/constant';
-import userContext from '../security/user-context';
 import verifyUtils from '../utils/verify-utils';
 import accountService from './account-service';
 import settingService from './setting-service';
@@ -33,16 +31,15 @@ import verifyRecordService from './verify-record-service';
 const loginService = {
 
 	// 查询会话和可选的权限列表。
-	async getAuthInfo(c: ServiceContext, userId: number, requirePerms: boolean): Promise<AuthInfoVo> {
+	async getAuthInfo(userId: number, requirePerms: boolean): Promise<AuthInfoVo> {
 		const key = KvConst.AUTH_INFO + userId;
 		if (!requirePerms) {
-			return { authInfo: await cache(c).get(key, { type: 'json' }) };
+			return { authInfo: await cache().get(key, { type: 'json' }) };
 		}
 
-		const db = orm(c);
-		const [[row], perms] = await db.batch([
-			cacheQuery(db, key),
-			permService.userPermKeysQuery(db, userId)
+		const [[row], perms] = await db().batch([
+			cacheQuery(key),
+			permService.userPermKeysQuery(userId)
 		]);
 		return {
 			authInfo: row ? JSON.parse(row.value) : null,
@@ -51,11 +48,11 @@ const loginService = {
 	},
 
 	// 创建用户并按需绑定第三方账号。
-	async register(c: ServiceContext, params: RegisterDto, oauthRow: OAuth | null = null): Promise<RegisterVo | Pick<User, 'userId'>> {
+	async register(params: RegisterDto, oauthRow: OAuth | null = null): Promise<RegisterVo | Pick<User, 'userId'>> {
 
 		const { email, password, token, code = '' } = params;
 
-		let { regKey, register, registerVerify, regVerifyCount, minEmailPrefix, emailPrefixFilter } = await settingService.query(c)
+		let { regKey, register, registerVerify, regVerifyCount, minEmailPrefix, emailPrefixFilter } = await settingService.query()
 
 		if (oauthRow) {
 			registerVerify = settingConst.registerVerify.CLOSE;
@@ -90,7 +87,7 @@ const loginService = {
 			throw new BizError(t('pwdMinLength'));
 		}
 
-		if (!c.env.domain.includes(emailUtils.getDomain(email))) {
+		if (!env().domain.includes(emailUtils.getDomain(email))) {
 			throw new BizError(t('notEmailDomain'));
 		}
 
@@ -98,18 +95,18 @@ const loginService = {
 		let regKeyId = 0
 
 		if (regKey === settingConst.regKey.OPEN) {
-			const result = await this.handleOpenRegKey(c, regKey, code)
+			const result = await this.handleOpenRegKey(regKey, code)
 			type = result?.type
 			regKeyId = result.regKeyId
 		}
 
 		if (regKey === settingConst.regKey.OPTIONAL) {
-			const result = await this.handleOpenOptional(c, regKey, code)
+			const result = await this.handleOpenOptional(regKey, code)
 			type = result?.type
 			regKeyId = result?.regKeyId ?? 0
 		}
 
-		const accountRow = await accountService.selectByEmailIncludeDel(c, email);
+		const accountRow = await accountService.selectByEmailIncludeDel(email);
 
 		if (accountRow && accountRow.isDel === isDel.DELETE) {
 			throw new BizError(t('isDelUser'));
@@ -119,9 +116,9 @@ const loginService = {
 			throw new BizError(t('isRegAccount'));
 		}
 
-		let selectedRole = type || await this.useDefaultRole(c, email);
+		let selectedRole = type || await this.useDefaultRole(email);
 		if (type) {
-			const role = await roleService.selectById(c, type);
+			const role = await roleService.selectById(type);
 			if (!role) {
 				throw new BizError(t('roleNotExist'));
 			}
@@ -134,13 +131,13 @@ const loginService = {
 
 		if (registerVerify === settingConst.registerVerify.OPEN) {
 			regVerifyOpen = true
-			await turnstileService.verify(c,token)
+			await turnstileService.verify(token)
 		}
 
 		if (registerVerify === settingConst.registerVerify.COUNT) {
-			regVerifyOpen = await verifyRecordService.isOpenRegVerify(c, regVerifyCount);
+			regVerifyOpen = await verifyRecordService.isOpenRegVerify(regVerifyCount);
 			if (regVerifyOpen) {
-				await turnstileService.verify(c,token)
+				await turnstileService.verify(token)
 			}
 		}
 
@@ -149,13 +146,13 @@ const loginService = {
 		let consumedCode = null
 		const usingRegKey = regKey !== settingConst.regKey.CLOSE && type
 
-		if (usingRegKey && !await regKeyService.consumeCount(c, code)) {
+		if (usingRegKey && !await regKeyService.consumeCount(code)) {
 			if (regKey === settingConst.regKey.OPEN) {
 				throw new BizError(t('noRegKeyCount'))
 			}
 			type = null
 			regKeyId = 0
-			selectedRole = await this.useDefaultRole(c, email)
+			selectedRole = await this.useDefaultRole(email)
 		}
 
 		if (usingRegKey && type) {
@@ -165,10 +162,10 @@ const loginService = {
 		let userId
 
 		try {
-			userId = await userService.createUserAccount(c, { email, regKeyId, password: hash, salt, type: selectedRole }, oauthRow);
+			userId = await userService.createUserAccount({ email, regKeyId, password: hash, salt, type: selectedRole }, oauthRow);
 		} catch (error) {
 			if (consumedCode) {
-				await regKeyService.restoreCount(c, consumedCode)
+				await regKeyService.restoreCount(consumedCode)
 			}
 			throw error
 		}
@@ -176,7 +173,7 @@ const loginService = {
 		if (oauthRow) return { userId };
 
 		if (registerVerify === settingConst.registerVerify.COUNT && !regVerifyOpen) {
-			const row = await verifyRecordService.increaseRegCount(c);
+			const row = await verifyRecordService.increaseRegCount();
 			return {regVerifyOpen: row.count >= regVerifyCount}
 		}
 
@@ -190,13 +187,13 @@ const loginService = {
 	},
 
 	// 处理必填注册码。
-	async handleOpenRegKey(c: ServiceContext, regKey: number, code: string): Promise<Pick<User, 'type' | 'regKeyId'>> {
+	async handleOpenRegKey(regKey: number, code: string): Promise<Pick<User, 'type' | 'regKeyId'>> {
 
 		if (!code) {
 			throw new BizError(t('emptyRegKey'));
 		}
 
-		const regKeyRow = await regKeyService.selectByCode(c, code);
+		const regKeyRow = await regKeyService.selectByCode(code);
 
 		if (!regKeyRow) {
 			throw new BizError(t('notExistRegKey'));
@@ -214,8 +211,8 @@ const loginService = {
 	},
 
 	// 查询默认角色。
-	async useDefaultRole(c: ServiceContext, email: string): Promise<number> {
-		const defaultRole = await roleService.selectDefaultRole(c);
+	async useDefaultRole(email: string): Promise<number> {
+		const defaultRole = await roleService.selectDefaultRole();
 		if (!defaultRole) {
 			throw new BizError(t('roleNotExist'));
 		}
@@ -226,13 +223,13 @@ const loginService = {
 	},
 
 	// 处理可选注册码。
-	async handleOpenOptional(c: ServiceContext, regKey: number, code: string): Promise<Pick<User, 'type' | 'regKeyId'> | null> {
+	async handleOpenOptional(regKey: number, code: string): Promise<Pick<User, 'type' | 'regKeyId'> | null> {
 
 		if (!code) {
 			return null
 		}
 
-		const regKeyRow = await regKeyService.selectByCode(c, code);
+		const regKeyRow = await regKeyService.selectByCode(code);
 
 		if (!regKeyRow) {
 			return null
@@ -246,7 +243,7 @@ const loginService = {
 	},
 
 	// 验证身份并创建会话。
-	async login(c: ServiceContext, params: LoginDto | { email: string; password: null; token?: never }, noVerifyPwd = false): Promise<string> {
+	async login(params: LoginDto | { email: string; password: null; token?: never }, noVerifyPwd = false): Promise<string> {
 
 		const { email, password, token } = params;
 
@@ -255,14 +252,14 @@ const loginService = {
 		}
 
 		if (!noVerifyPwd) {
-			const { loginVerify, loginVerifyCount = 1 } = await settingService.query(c);
+			const { loginVerify, loginVerifyCount = 1 } = await settingService.query();
 			if (loginVerify === settingConst.loginVerify.OPEN ||
-				(loginVerify === settingConst.loginVerify.COUNT && !await verifyRecordService.consumeLoginAttempt(c, loginVerifyCount))) {
-				await turnstileService.verify(c, token);
+				(loginVerify === settingConst.loginVerify.COUNT && !await verifyRecordService.consumeLoginAttempt(loginVerifyCount))) {
+				await turnstileService.verify(token);
 			}
 		}
 
-		const userRow = await userService.selectByEmailIncludeDel(c, email);
+		const userRow = await userService.selectByEmailIncludeDel(email);
 
 		if (!userRow) {
 			throw new BizError(t('notExistUser'));
@@ -281,9 +278,9 @@ const loginService = {
 		}
 
 		const uuid = uuidv4();
-		const jwt = await JwtUtils.generateToken(c,{ userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
+		const jwt = await jwtUtils.generateToken({ userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
 
-		let authInfo = await cache(c).get(KvConst.AUTH_INFO + userRow.userId, { type: 'json' });
+		let authInfo = await cache().get(KvConst.AUTH_INFO + userRow.userId, { type: 'json' });
 
 		if (authInfo && (authInfo.user.email === userRow.email)) {
 
@@ -306,21 +303,21 @@ const loginService = {
 
 		}
 
-		await userService.updateUserInfo(c, userRow.userId);
+		await userService.updateUserInfo(userRow.userId);
 
-		await cache(c).put(KvConst.AUTH_INFO + userRow.userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+		await cache().put(KvConst.AUTH_INFO + userRow.userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 		return jwt;
 	},
 
 	// 移除当前会话。
-	async logout(c: ServiceContext, userId: number): Promise<void> {
-		const token = await userContext.getToken(c);
-		const authInfo = await cache(c).get(KvConst.AUTH_INFO + userId, { type: 'json' });
+	async logout(userId: number): Promise<void> {
+		const token = await jwtUtils.getToken();
+		const authInfo = await cache().get(KvConst.AUTH_INFO + userId, { type: 'json' });
 		if (!authInfo) return;
 		const index = authInfo.tokens.findIndex((item: string) => item === token);
 		if (index < 0) return;
 		authInfo.tokens.splice(index, 1);
-		await cache(c).put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+		await cache().put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 	}
 
 };

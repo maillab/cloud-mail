@@ -10,10 +10,11 @@ export interface BinaryAttachmentVo extends AttachmentDto {
 	content: ArrayBuffer;
 }
 
-export interface CloudflareAttachmentVo {
+export type CloudflareAttachmentVo = {
 	content: ArrayBuffer;
 	filename: string;
 	type: string;
-	disposition: string;
-	contentId?: string;
-}
+} & (
+	| { disposition: 'inline'; contentId: string }
+	| { disposition: 'attachment'; contentId?: never }
+);

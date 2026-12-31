@@ -1,12 +1,13 @@
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { HTTPException } from 'hono/http-exception';
-import type { AppEnv } from './context';
+import { httpContext, type AppEnv } from './context';
 import { Hono } from 'hono';
 const app = new Hono<AppEnv>();
 
 import result from '../model/result';
 import { cors } from 'hono/cors';
 
+app.use('*', httpContext);
 app.use('*', cors());
 
 app.onError((err, c) => {

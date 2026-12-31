@@ -1,9 +1,8 @@
+import { db, env, kv } from '../hono/context';
 import type { AnalysisDto } from '../entity/dto/analysis';
 import type { DayCountRow } from '../entity/row/analysis';
 import type { AnalysisVo } from '../entity/vo/analysis';
-import type { ServiceContext } from '../hono/context';
 import analysisDao from '../dao/analysis-dao';
-import orm from '../entity/orm';
 import email from '../entity/email';
 import { desc, count, eq, and, ne, isNotNull } from 'drizzle-orm';
 import { emailConst } from '../const/entity-const';
@@ -16,42 +15,42 @@ import { toUtc } from '../utils/date-uitil';
 const analysisService = {
 
 	// 读取统计图表。
-	async echarts(c: ServiceContext, params: AnalysisDto): Promise<AnalysisVo> {
-		if (!this.analysisCacheEnabled(c)) {
-			return await this.queryEcharts(c, params);
+	async echarts(params: AnalysisDto): Promise<AnalysisVo> {
+		if (!this.analysisCacheEnabled()) {
+			return await this.queryEcharts(params);
 		}
 
 		const cacheKey = this.echartsCacheKey(params);
-		const cache = await c.env.kv.get(cacheKey, { type: 'json' });
+		const cache = await kv().get<AnalysisVo>(cacheKey, { type: 'json' });
 
 		if (cache) {
 			return cache;
 		}
 
-		return await this.refreshEchartsCacheByKey(c, cacheKey);
+		return await this.refreshEchartsCacheByKey(cacheKey);
 	},
 
 	// 刷新指定时区的图表缓存。
-	async refreshEchartsCacheByKey(c: ServiceContext, cacheKey: string): Promise<AnalysisVo> {
+	async refreshEchartsCacheByKey(cacheKey: string): Promise<AnalysisVo> {
 		const params = this.echartsParamsByCacheKey(cacheKey);
-		const data = await this.queryEcharts(c, params);
-		await c.env.kv.put(cacheKey, JSON.stringify(data));
+		const data = await this.queryEcharts(params);
+		await kv().put(cacheKey, JSON.stringify(data));
 		return data;
 	},
 
 	// 刷新所有已缓存的时区。
-	async refreshEchartsCache(c: ServiceContext): Promise<void> {
-		if (!this.analysisCacheEnabled(c)) {
+	async refreshEchartsCache(): Promise<void> {
+		if (!this.analysisCacheEnabled()) {
 			return;
 		}
 
-		const { keys } = await c.env.kv.list({ prefix: kvConst.ANALYSIS_ECHARTS });
+		const { keys } = await kv().list({ prefix: kvConst.ANALYSIS_ECHARTS });
 
-		await Promise.all(keys.map((key: { name: string }) => this.refreshEchartsCacheByKey(c, key.name)));
+		await Promise.all(keys.map((key: { name: string }) => this.refreshEchartsCacheByKey(key.name)));
 	},
 
 	// 汇总图表数据。
-	async queryEcharts(c: ServiceContext, params: AnalysisDto): Promise<AnalysisVo> {
+	async queryEcharts(params: AnalysisDto): Promise<AnalysisVo> {
 
 		const { timeZone = 'UTC' } = params;
 
@@ -75,9 +74,9 @@ const analysisService = {
 			sendDayCountRaw,
 			daySendTotalRaw
 		] = await Promise.all([
-			analysisDao.numberCount(c),
+			analysisDao.numberCount(),
 
-			orm(c)
+			db()
 				.select({ name: email.name, total: count() })
 				.from(email)
 				.where(and(eq(email.type, emailConst.type.RECEIVE), isNotNull(email.name),ne(email.name,'noreply'), ne(email.name,'')))
@@ -86,11 +85,11 @@ const analysisService = {
 				.limit(6),
 
 
-			analysisDao.userDayCount(c, diffHours),
-			analysisDao.receiveDayCount(c, diffHours),
-			analysisDao.sendDayCount(c, diffHours),
+			analysisDao.userDayCount(diffHours),
+			analysisDao.receiveDayCount(diffHours),
+			analysisDao.sendDayCount(diffHours),
 
-			c.env.kv.get(kvConst.SEND_DAY_COUNT + dayjs().format('YYYY-MM-DD')),
+			kv().get(kvConst.SEND_DAY_COUNT + dayjs().format('YYYY-MM-DD')),
 		]);
 
 
@@ -142,8 +141,8 @@ const analysisService = {
 	},
 
 	// 检查统计缓存开关。
-	analysisCacheEnabled(c: ServiceContext): boolean {
-		return c.env.analysis_cache === true || c.env.analysis_cache === 'true';
+	analysisCacheEnabled(): boolean {
+		return env().analysis_cache === true || env().analysis_cache === 'true';
 	}
 }
 

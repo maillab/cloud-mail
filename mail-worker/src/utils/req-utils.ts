@@ -1,14 +1,14 @@
-import type { ServiceContext } from '../hono/context';
+import { request } from '../hono/context';
 import { UAParser } from 'ua-parser-js';
 const reqUtils = {
-	getIp(c: ServiceContext) {
-		return  c.req?.header('CF-Connecting-IP') ||
-			c.req?.header('X-Forwarded-For') ||
+	getIp() {
+		return request()?.header('CF-Connecting-IP') ||
+			request()?.header('X-Forwarded-For') ||
 			'Unknown';
 	},
 
-	getUserAgent(c: ServiceContext) {
-		const ua = c.req?.header('user-agent') || '';
+	getUserAgent() {
+		const ua = request()?.header('user-agent') || '';
 
 		const parser = new UAParser(ua);
 		const { browser, device, os } = parser.getResult();

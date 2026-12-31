@@ -1,13 +1,12 @@
+import { db } from '../hono/context';
 import type { SelectResultFields as InferRow } from 'drizzle-orm/query-builders/select.types';
 import type { RunnableQuery } from 'drizzle-orm/runnable-query';
 import { roleOptionRow, roleSendRow } from '../entity/row/role';
 import type { RoleVo } from '../entity/vo/role';
 import type { Role } from '../entity/role';
 import type { RoleAddDto, RoleSetDto, RoleIdDto } from '../entity/dto/role';
-import type { ServiceContext } from '../hono/context';
 import type { BatchItem } from 'drizzle-orm/batch';
 import role from '../entity/role';
-import orm from '../entity/orm';
 import { getTableColumns, eq, asc, inArray, and, exists, or, sql } from 'drizzle-orm';
 import BizError from '../error/biz-error';
 import rolePerm from '../entity/role-perm';
@@ -31,7 +30,7 @@ function validateFolderCount(count?: number): void {
 const roleService = {
 
 	// 新增角色及权限。
-	async add(c: ServiceContext, params: RoleAddDto, userId: number): Promise<void> {
+	async add(params: RoleAddDto, userId: number): Promise<void> {
 		validateFolderCount(params.folderCount);
 
 		const { name, permIds, banEmail, availDomain } = params;
@@ -40,7 +39,7 @@ const roleService = {
 			throw new BizError(t('emptyRoleName'));
 		}
 
-		let roleRow = await orm(c).select().from(role).where(eq(role.name, name)).get();
+		let roleRow = await db().select().from(role).where(eq(role.name, name)).get();
 
 		const notEmailIndex = banEmail.findIndex(item => (!verifyUtils.isEmail(item) && !verifyUtils.isDomain(item)) && item !== "*");
 
@@ -48,7 +47,7 @@ const roleService = {
 			throw new BizError(t('notEmail'));
 		}
 
-		roleRow = await orm(c).insert(role).values({...params, banEmail: banEmail.join(','), availDomain: availDomain.join(','), userId}).returning().get();
+		roleRow = await db().insert(role).values({...params, banEmail: banEmail.join(','), availDomain: availDomain.join(','), userId}).returning().get();
 
 		if (permIds.length === 0) {
 			return;
@@ -56,16 +55,16 @@ const roleService = {
 
 		const rolePermList = permIds.map(permId => ({ permId, roleId: roleRow.roleId }));
 
-		await orm(c).insert(rolePerm).values(rolePermList).run();
+		await db().insert(rolePerm).values(rolePermList).run();
 
 
 	},
 
 	// 列出角色及权限。
-	async roleList(c: ServiceContext): Promise<RoleVo[]> {
+	async roleList(): Promise<RoleVo[]> {
 
-		const roleList = await orm(c).select().from(role).orderBy(asc(role.sort)).all();
-		const permList = await orm(c).select({ permId: perm.permId, roleId: rolePerm.roleId }).from(rolePerm)
+		const roleList = await db().select().from(role).orderBy(asc(role.sort)).all();
+		const permList = await db().select({ permId: perm.permId, roleId: rolePerm.roleId }).from(rolePerm)
 			.innerJoin(perm, eq(perm.permId, rolePerm.permId))
 			.where(eq(perm.type, permConst.type.BUTTON)).all();
 
@@ -78,7 +77,7 @@ const roleService = {
 	},
 
 	// 替换角色信息和权限。
-	async setRole(c: ServiceContext, params: RoleSetDto): Promise<void> {
+	async setRole(params: RoleSetDto): Promise<void> {
 		validateFolderCount(params.folderCount);
 
 		const { name, permIds, roleId, banEmail, availDomain, isDefault, ...fields } = params;
@@ -89,44 +88,42 @@ const roleService = {
 			throw new BizError(t('notEmail'));
 		}
 
-		const db = orm(c);
 		const target = eq(role.roleId, roleId);
-		const roleExists = exists(db.select({ id: role.roleId }).from(role).where(target));
+		const roleExists = exists(db().select({ id: role.roleId }).from(role).where(target));
 		const statements: [RunnableQuery<{ id: number }[], 'sqlite'>, ...BatchItem<"sqlite">[]] = [
-			db.update(role).set({
+			db().update(role).set({
 				...fields, name, banEmail: banEmail.join(','), availDomain: availDomain.join(',')
 			}).where(target).returning({ id: role.roleId }),
-			db.delete(rolePerm).where(and(eq(rolePerm.roleId, roleId), roleExists))
+			db().delete(rolePerm).where(and(eq(rolePerm.roleId, roleId), roleExists))
 		];
 
 		// 权限列表只绑定一个 JSON 参数。角色已被删除时，不写入孤立权限。
 		if (permIds.length) {
 			const permissions = sql`SELECT NULL, ${roleId}, value FROM json_each(${JSON.stringify(permIds)}) WHERE ${roleExists}`;
-			statements.push(db.insert(rolePerm).select(permissions));
+			statements.push(db().insert(rolePerm).select(permissions));
 		}
 
-		const [updated] = await db.batch(statements);
+		const [updated] = await db().batch(statements);
 		if (!updated.length) {
 			throw new BizError(t('roleNotExist'));
 		}
 	},
 
 	// 删除角色并迁移关联用户。
-	async delete(c: ServiceContext, { roleId }: RoleIdDto): Promise<void> {
-		const db = orm(c);
+	async delete({ roleId }: RoleIdDto): Promise<void> {
 		const target = eq(role.roleId, roleId);
-		const defaultRole = db.select({ id: role.roleId }).from(role)
+		const defaultRole = db().select({ id: role.roleId }).from(role)
 			.where(eq(role.isDefault, roleConst.isDefault.OPEN)).limit(1);
 
 		// 在批次内检查目标和默认角色。任一条件不满足，跳过所有写入。
 		const removable = and(target, eq(role.isDefault, roleConst.isDefault.CLOSE), exists(defaultRole));
-		const canDelete = exists(db.select({ id: role.roleId }).from(role).where(removable));
-		const results = await db.batch([
-			db.select({ isDefault: role.isDefault }).from(role).where(target),
-			db.update(user).set({ type: sql`${defaultRole}` }).where(and(eq(user.type, roleId), canDelete)),
-			db.delete(regKey).where(and(eq(regKey.roleId, roleId), canDelete)),
-			db.delete(rolePerm).where(and(eq(rolePerm.roleId, roleId), canDelete)),
-			db.delete(role).where(removable).returning({ id: role.roleId })
+		const canDelete = exists(db().select({ id: role.roleId }).from(role).where(removable));
+		const results = await db().batch([
+			db().select({ isDefault: role.isDefault }).from(role).where(target),
+			db().update(user).set({ type: sql`${defaultRole}` }).where(and(eq(user.type, roleId), canDelete)),
+			db().delete(regKey).where(and(eq(regKey.roleId, roleId), canDelete)),
+			db().delete(rolePerm).where(and(eq(rolePerm.roleId, roleId), canDelete)),
+			db().delete(role).where(removable).returning({ id: role.roleId })
 		]);
 
 		const [current] = results[0];
@@ -142,27 +139,26 @@ const roleService = {
 	},
 
 	// 列出可选角色。
-	roleSelectUse(c: ServiceContext): Promise<InferRow<typeof roleOptionRow>[]> {
-		return orm(c).select(roleOptionRow).from(role).orderBy(asc(role.sort)).all();
+	roleSelectUse(): Promise<InferRow<typeof roleOptionRow>[]> {
+		return db().select(roleOptionRow).from(role).orderBy(asc(role.sort)).all();
 	},
 
 	// 查询默认角色。
-	async selectDefaultRole(c: ServiceContext): Promise<Role | undefined> {
-		return await orm(c).select().from(role).where(eq(role.isDefault, roleConst.isDefault.OPEN)).get();
+	async selectDefaultRole(): Promise<Role | undefined> {
+		return await db().select().from(role).where(eq(role.isDefault, roleConst.isDefault.OPEN)).get();
 	},
 
 	// 切换默认角色。
-	async setDefault(c: ServiceContext, { roleId }: RoleIdDto): Promise<void> {
-		const db = orm(c);
+	async setDefault({ roleId }: RoleIdDto): Promise<void> {
 		const target = eq(role.roleId, roleId);
 		const { OPEN, CLOSE } = roleConst.isDefault;
 
 		// 只更新原默认角色和目标角色。目标不存在时保留原默认角色。
-		const updated = await db.update(role).set({
+		const updated = await db().update(role).set({
 			isDefault: sql`CASE WHEN ${target} THEN ${OPEN} ELSE ${CLOSE} END`
 		}).where(and(
 			or(target, eq(role.isDefault, OPEN)),
-			exists(db.select({ id: role.roleId }).from(role).where(target))
+			exists(db().select({ id: role.roleId }).from(role).where(target))
 		)).returning({ id: role.roleId });
 
 		if (!updated.length) {
@@ -171,29 +167,29 @@ const roleService = {
 	},
 
 	// 按 ID 查询角色。
-	selectById(c: ServiceContext, roleId: number): Promise<Role | undefined> {
-		return orm(c).select().from(role).where(eq(role.roleId, roleId)).get();
+	selectById(roleId: number): Promise<Role | undefined> {
+		return db().select().from(role).where(eq(role.roleId, roleId)).get();
 	},
 
 	// 构建具有指定权限的角色查询。
-	rolesWithPermissionQuery(db: ReturnType<typeof orm>, types: number[], permKey: string): RunnableQuery<InferRow<typeof roleSendRow>[], 'sqlite'> {
-		return db.select(roleSendRow).from(perm)
+	rolesWithPermissionQuery(types: number[], permKey: string): RunnableQuery<InferRow<typeof roleSendRow>[], 'sqlite'> {
+		return db().select(roleSendRow).from(perm)
 			.innerJoin(rolePerm, eq(perm.permId, rolePerm.permId))
 			.innerJoin(role, eq(role.roleId, rolePerm.roleId))
 			.where(and(eq(perm.permKey, permKey), inArray(role.roleId, types)));
 	},
 
 	// 按权限和发件类型查询角色。
-	selectByIdsAndSendType(c: ServiceContext, permKey: string, sendType: string): Promise<RoleIdDto[]> {
-		return orm(c).select({ roleId: role.roleId }).from(perm)
+	selectByIdsAndSendType(permKey: string, sendType: string): Promise<RoleIdDto[]> {
+		return db().select({ roleId: role.roleId }).from(perm)
 			.innerJoin(rolePerm, eq(perm.permId, rolePerm.permId))
 			.innerJoin(role, eq(role.roleId, rolePerm.roleId))
 			.where(and(eq(perm.permKey, permKey), eq(role.sendType, sendType))).all();
 	},
 
 	// 查询用户角色。
-	selectByUserId(c: ServiceContext, userId: number): Promise<Role | undefined> {
-		return orm(c).select(getTableColumns(role)).from(user).innerJoin(role, eq(role.roleId, user.type)).where(eq(user.userId, userId)).get();
+	selectByUserId(userId: number): Promise<Role | undefined> {
+		return db().select(getTableColumns(role)).from(user).innerJoin(role, eq(role.roleId, user.type)).where(eq(user.userId, userId)).get();
 	},
 
 	// 检查域名是否可用。
@@ -215,18 +211,18 @@ const roleService = {
 	},
 
 	// 按名称查询角色。
-	selectByName(c: ServiceContext, roleName: string): Promise<Role | undefined> {
-		return orm(c).select().from(role).where(eq(role.name, roleName)).get();
+	selectByName(roleName: string): Promise<Role | undefined> {
+		return db().select().from(role).where(eq(role.name, roleName)).get();
 	},
 
 	// 批量查询用户角色。
-	selectByUserIds(c: ServiceContext, userIds: number[]): Role[] | Promise<Role[]> {
+	selectByUserIds(userIds: number[]): Role[] | Promise<Role[]> {
 
 		if (!userIds || userIds.length === 0) {
 			return [];
 		}
 
-		return orm(c).select({ ...getTableColumns(role), userId: user.userId }).from(user).innerJoin(role, eq(role.roleId, user.type)).where(inArray(user.userId, userIds)).all();
+		return db().select({ ...getTableColumns(role), userId: user.userId }).from(user).innerJoin(role, eq(role.roleId, user.type)).where(inArray(user.userId, userIds)).all();
 
 	},
 

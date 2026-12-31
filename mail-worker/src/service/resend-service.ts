@@ -1,5 +1,4 @@
 import type { EmailStatusDto, ResendWebhookDto } from '../entity/dto/email';
-import type { ServiceContext } from '../hono/context';
 import emailService from './email-service';
 import { emailConst } from '../const/entity-const';
 
@@ -8,7 +7,7 @@ import { emailConst } from '../const/entity-const';
 const resendService = {
 
 	// 根据邮件事件更新投递状态。
-	async webhooks(c: ServiceContext, body: ResendWebhookDto): Promise<void> {
+	async webhooks(body: ResendWebhookDto): Promise<void> {
 
 		const params: EmailStatusDto = {
 			resendEmailId: body.data.email_id,
@@ -41,7 +40,7 @@ const resendService = {
 			params.message = body.data.failed?.reason ?? null
 		}
 
-		const emailRow = await emailService.updateEmailStatus(c, params)
+		const emailRow = await emailService.updateEmailStatus(params)
 
 		if (!emailRow) {
 			// 未知邮件事件（如历史数据、重复投递、测试事件）：记录日志后正常返回，

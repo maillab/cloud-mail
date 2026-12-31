@@ -1,16 +1,15 @@
+import { db, env } from '../hono/context';
 import type { RunnableQuery } from 'drizzle-orm/runnable-query';
 import type { UserCountRow } from '../entity/row/user';
 import type { PageVo } from '../entity/vo/common';
 import type { Account, AccountInto } from '../entity/account';
 import type { AccountAddDto, AccountListDto, UserAccountsDto, AccountIdDto, AccountNameDto } from '../entity/dto/account';
 import type { AccountVo } from '../entity/vo/account';
-import type { ServiceContext } from '../hono/context';
 import BizError from '../error/biz-error';
 import verifyUtils from '../utils/verify-utils';
 import emailUtils from '../utils/email-utils';
 import userService from './user-service';
 import emailService from './email-service';
-import orm from '../entity/orm';
 import account from '../entity/account';
 import { and, asc, eq, gt, inArray, count, sql, ne, or, lt, desc } from 'drizzle-orm';
 import {accountConst, isDel, settingConst} from '../const/entity-const';
@@ -25,9 +24,9 @@ import verifyRecordService from './verify-record-service';
 const accountService = {
 
 	// 新增并返回验证状态。
-	async add(c: ServiceContext, params: AccountAddDto, userId: number): Promise<AccountVo> {
+	async add(params: AccountAddDto, userId: number): Promise<AccountVo> {
 
-		const { addEmailVerify , addEmail, manyEmail, addVerifyCount, minEmailPrefix, emailPrefixFilter } = await settingService.query(c);
+		const { addEmailVerify , addEmail, manyEmail, addVerifyCount, minEmailPrefix, emailPrefixFilter } = await settingService.query();
 
 		let { email, token } = params;
 
@@ -45,7 +44,7 @@ const accountService = {
 			throw new BizError(t('notEmail'));
 		}
 
-		if (!c.env.domain.includes(emailUtils.getDomain(email))) {
+		if (!env().domain.includes(emailUtils.getDomain(email))) {
 			throw new BizError(t('notExistDomain'));
 		}
 
@@ -57,7 +56,7 @@ const accountService = {
 			throw new BizError(t('banEmailPrefix'));
 		}
 
-		let accountRow = await this.selectByEmailIncludeDel(c, email);
+		let accountRow = await this.selectByEmailIncludeDel(email);
 
 		if (accountRow && accountRow.isDel === isDel.DELETE) {
 			throw new BizError(t('isDelAccount'));
@@ -69,28 +68,28 @@ const accountService = {
 
 		if (email.includes('+')) {
 			const baseEmail = emailUtils.getBaseEmail(email);
-			const baseAccount = await this.selectByEmailIncludeDel(c, baseEmail);
+			const baseAccount = await this.selectByEmailIncludeDel(baseEmail);
 			if (!baseAccount || baseAccount.userId !== userId) {
 				throw new BizError(t('notOwner'));
 			}
 		}
 
-		const userRow = await userService.selectById(c, userId);
+		const userRow = await userService.selectById(userId);
 
 		if (!userRow) {
 			throw new BizError(t('notExist'));
 		}
 
-		const roleRow = await roleService.selectById(c, userRow.type);
+		const roleRow = await roleService.selectById(userRow.type);
 
-		if (userRow.email !== c.env.admin) {
+		if (userRow.email !== env().admin) {
 
 			if (!roleRow) {
 				throw new BizError(t('roleNotExist'));
 			}
 
 			if (roleRow.accountCount && roleRow.accountCount > 0) {
-				const userAccountCount = await accountService.countUserAccount(c, userId)
+				const userAccountCount = await accountService.countUserAccount(userId)
 
 				if (userAccountCount >= roleRow.accountCount) {
 					throw new BizError(t('accountLimit'), 403);
@@ -108,21 +107,21 @@ const accountService = {
 
 		if (addEmailVerify === settingConst.addEmailVerify.OPEN) {
 			addVerifyOpen = true
-			await turnstileService.verify(c, token);
+			await turnstileService.verify(token);
 		}
 
 		if (addEmailVerify === settingConst.addEmailVerify.COUNT) {
-			addVerifyOpen = await verifyRecordService.isOpenAddVerify(c, addVerifyCount);
+			addVerifyOpen = await verifyRecordService.isOpenAddVerify(addVerifyCount);
 			if (addVerifyOpen) {
-				await turnstileService.verify(c,token)
+				await turnstileService.verify(token)
 			}
 		}
 
 
-		accountRow = await orm(c).insert(account).values({ email: email, userId: userId, name: emailUtils.getName(email) }).returning().get();
+		accountRow = await db().insert(account).values({ email: email, userId, name: emailUtils.getName(email) }).returning().get();
 
 		if (addEmailVerify === settingConst.addEmailVerify.COUNT && !addVerifyOpen) {
-			const row = await verifyRecordService.increaseAddCount(c);
+			const row = await verifyRecordService.increaseAddCount();
 			addVerifyOpen = row.count >= addVerifyCount
 		}
 
@@ -130,15 +129,15 @@ const accountService = {
 	},
 
 	// 按地址查询账号，包含已删除项。
-	selectByEmailIncludeDel(c: ServiceContext, email: string): Promise<Account | undefined> {
-		return orm(c).select().from(account).where(sql`${account.email} COLLATE NOCASE = ${email}`).get();
+	selectByEmailIncludeDel(email: string): Promise<Account | undefined> {
+		return db().select().from(account).where(sql`${account.email} COLLATE NOCASE = ${email}`).get();
 	},
 
 	// 按游标列出邮箱。
-	list(c: ServiceContext, params: AccountListDto, userId: number): Promise<Account[]> {
+	list(params: AccountListDto, userId: number): Promise<Account[]> {
 
 		const { accountId, size, lastSort } = params;
-		return orm(c).select().from(account).where(
+		return db().select().from(account).where(
 			and(
 				eq(account.userId, userId),
 				eq(account.isDel, isDel.NORMAL),
@@ -156,12 +155,12 @@ const accountService = {
 	},
 
 	// 删除当前用户的邮箱。
-	async delete(c: ServiceContext, params: AccountIdDto, userId: number): Promise<void> {
+	async delete(params: AccountIdDto, userId: number): Promise<void> {
 
 		let { accountId } = params;
 
-		const user = await userService.selectById(c, userId);
-		const accountRow = await this.selectById(c, accountId);
+		const user = await userService.selectById(userId);
+		const accountRow = await this.selectById(accountId);
 
 		if (!accountRow || !user) {
 			throw new BizError(t('noUserAccount'));
@@ -174,39 +173,39 @@ const accountService = {
 			throw new BizError(t('noUserAccount'));
 		}
 
-		const { syncDelete } = await settingService.query(c);
+		const { syncDelete } = await settingService.query();
 		if (syncDelete === settingConst.syncDelete.OPEN) {
-			await this.physicsDelete(c, { accountId });
+			await this.physicsDelete({ accountId });
 			return;
 		}
 
-		await orm(c).update(account).set({ isDel: isDel.DELETE }).where(
+		await db().update(account).set({ isDel: isDel.DELETE }).where(
 			and(eq(account.userId, userId),
 				eq(account.accountId, accountId)))
 			.run();
 	},
 
 	// 查询可用账号。
-	selectById(c: ServiceContext, accountId: number): Promise<Account | undefined> {
-		return orm(c).select().from(account).where(
+	selectById(accountId: number): Promise<Account | undefined> {
+		return db().select().from(account).where(
 			and(eq(account.accountId, accountId),
 				eq(account.isDel, isDel.NORMAL)))
 			.get();
 	},
 
 	// 写入单个账号。
-	async insert(c: ServiceContext, params: AccountInto): Promise<void> {
-		await orm(c).insert(account).values({ ...params }).returning();
+	async insert(params: AccountInto): Promise<void> {
+		await db().insert(account).values({ ...params }).returning();
 	},
 
 	// 批量写入账号。
-	async insertList(c: ServiceContext, list: AccountInto[]): Promise<void> {
-		await orm(c).insert(account).values(list).run();
+	async insertList(list: AccountInto[]): Promise<void> {
+		await db().insert(account).values(list).run();
 	},
 
 	// 构建各用户的邮箱数量查询。
-	userAccountCountQuery(db: ReturnType<typeof orm>, userIds: number[], del: number = isDel.NORMAL): RunnableQuery<UserCountRow[], 'sqlite'> {
-		return db
+	userAccountCountQuery(userIds: number[], del: number = isDel.NORMAL): RunnableQuery<UserCountRow[], 'sqlite'> {
+		return db()
 			.select({
 				userId: account.userId,
 				count: count(account.accountId)
@@ -220,79 +219,79 @@ const accountService = {
 	},
 
 	// 统计用户可用邮箱。
-	async countUserAccount(c: ServiceContext, userId: number): Promise<number> {
-		const [{ num }] = await orm(c).select({num: count()}).from(account).where(and(eq(account.userId, userId),eq(account.isDel, isDel.NORMAL))).all();
+	async countUserAccount(userId: number): Promise<number> {
+		const [{ num }] = await db().select({num: count()}).from(account).where(and(eq(account.userId, userId),eq(account.isDel, isDel.NORMAL))).all();
 		return num;
 	},
 
 	// 按地址恢复邮箱。
-	async restoreByEmail(c: ServiceContext, email: string): Promise<void> {
-		await orm(c).update(account).set({isDel: isDel.NORMAL}).where(sql`${account.email} COLLATE NOCASE = ${email}`).run();
+	async restoreByEmail(email: string): Promise<void> {
+		await db().update(account).set({isDel: isDel.NORMAL}).where(sql`${account.email} COLLATE NOCASE = ${email}`).run();
 	},
 
 	// 恢复用户邮箱。
-	async restoreByUserId(c: ServiceContext, userId: number): Promise<void> {
-		await orm(c).update(account).set({isDel: isDel.NORMAL}).where(eq(account.userId, userId)).run();
+	async restoreByUserId(userId: number): Promise<void> {
+		await db().update(account).set({isDel: isDel.NORMAL}).where(eq(account.userId, userId)).run();
 	},
 
 	// 更改显示名称。
-	async setName(c: ServiceContext, params: AccountNameDto, userId: number): Promise<void> {
+	async setName(params: AccountNameDto, userId: number): Promise<void> {
 		const { name, accountId } = params
 		if (name.length > 30) {
 			throw new BizError(t('usernameLengthLimit'));
 		}
-		await orm(c).update(account).set({name}).where(and(eq(account.userId, userId),eq(account.accountId, accountId))).run();
+		await db().update(account).set({name}).where(and(eq(account.userId, userId),eq(account.accountId, accountId))).run();
 	},
 
 	// 分页查询用户的附属邮箱。
-	async allAccount(c: ServiceContext, params: UserAccountsDto): Promise<PageVo<Account>> {
+	async allAccount(params: UserAccountsDto): Promise<PageVo<Account>> {
 
 		const { userId, num, size } = params;
 		const offset = (num - 1) * size;
 
-		const userRow = await userService.selectByIdIncludeDel(c, userId);
+		const userRow = await userService.selectByIdIncludeDel(userId);
 		if (!userRow) {
 			throw new BizError(t('notExist'));
 		}
 
-		const list = await orm(c).select().from(account).where(and(eq(account.userId, userId),ne(account.email,userRow.email))).limit(size).offset(offset);
-		const [{ total }] = await orm(c).select({ total: count() }).from(account).where(eq(account.userId, userId)).all();
+		const list = await db().select().from(account).where(and(eq(account.userId, userId),ne(account.email,userRow.email))).limit(size).offset(offset);
+		const [{ total }] = await db().select({ total: count() }).from(account).where(eq(account.userId, userId)).all();
 
 		return { list, total }
 	},
 
 	// 彻底删除邮箱及关联数据。
-	async physicsDelete(c: ServiceContext, params: AccountIdDto): Promise<void> {
+	async physicsDelete(params: AccountIdDto): Promise<void> {
 		const { accountId } = params
-		await emailService.physicsDeleteByAccountId(c, accountId)
-		await orm(c).delete(account).where(eq(account.accountId, accountId)).run();
+		await emailService.physicsDeleteByAccountId(accountId)
+		await db().delete(account).where(eq(account.accountId, accountId)).run();
 	},
 
 	// 切换收取全部邮件。
-	async setAllReceive(c: ServiceContext, params: AccountIdDto, userId: number): Promise<void> {
+	async setAllReceive(params: AccountIdDto, userId: number): Promise<void> {
 		const { accountId } = params;
-		const accountRow = await this.selectById(c, accountId);
+		const accountRow = await this.selectById(accountId);
 		if (!accountRow || accountRow.userId !== userId) {
 			return;
 		}
-		await orm(c).update(account).set({ allReceive: accountConst.allReceive.CLOSE }).where(eq(account.userId, userId)).run();
-		await orm(c).update(account).set({ allReceive: accountRow.allReceive ? 0 : 1 }).where(eq(account.accountId, accountId)).run();
+		await db().update(account).set({ allReceive: accountConst.allReceive.CLOSE }).where(eq(account.userId, userId)).run();
+		await db().update(account).set({ allReceive: accountRow.allReceive ? 0 : 1 }).where(eq(account.accountId, accountId)).run();
 	},
 
 	// 置顶邮箱。
-	async setAsTop(c: ServiceContext, params: AccountIdDto, userId: number): Promise<void> {
+	async setAsTop(params: AccountIdDto, userId: number): Promise<void> {
 		const { accountId } = params;
-		const userRow = await userService.selectById(c, userId);
+		const userRow = await userService.selectById(userId);
 		if (!userRow) {
 			throw new BizError(t('notExist'));
 		}
-		const mainAccountRow = await accountService.selectByEmailIncludeDel(c, userRow.email);
+		const mainAccountRow = await accountService.selectByEmailIncludeDel(userRow.email);
 		if (!mainAccountRow) {
 			throw new BizError(t('noUserAccount'));
 		}
 		let mainSort = mainAccountRow.sort === 0 ? 2 : mainAccountRow.sort + 1;
-		await orm(c).update(account).set({ sort: mainSort }).where(eq(account.accountId, mainAccountRow.accountId)).run();
-		await orm(c).update(account).set({ sort: mainSort - 1 }).where(and(eq(account.accountId, accountId),eq(account.userId,userId))).run();
+		await db().update(account).set({ sort: mainSort }).where(eq(account.accountId, mainAccountRow.accountId)).run();
+		await db().update(account).set({ sort: mainSort - 1 }).where(and(eq(account.accountId, accountId),eq(account.userId,userId))).run();
 	}
 };
 

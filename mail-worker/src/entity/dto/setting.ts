@@ -6,6 +6,7 @@ import { integer } from './common';
 
 // 设置支持局部更新。筛选规则在进入 Service 之前转为表中使用的逗号列表。
 const filters = z.union([z.string(), z.array(z.string()).transform(items => items.join(','))]);
+
 export const settingDto = createUpdateSchema(setting).extend({
 	loginOpacity: z.number().nullable().optional(),
 	resendTokens: z.record(z.string(), z.string()).optional(),
@@ -16,6 +17,7 @@ export const settingDto = createUpdateSchema(setting).extend({
 	).optional(),
 	loginVerifyCount: integer.transform(value => Math.max(1, value)).optional()
 }).refine(value => Object.keys(value).length > 0);
+
 export const backgroundDto = z.object({
 	background: z.string().nullable()
 });
