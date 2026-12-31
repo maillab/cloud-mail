@@ -1,4 +1,8 @@
 import { env } from '../hono/context';
+
+// 默认公告在读取时按请求语言翻译，初始化时不固定语言。
+export const DEFAULT_NOTICE = '{{defaultNotice}}';
+
 const dbInit = {
 	async init() {
 		// 初始配置的 INSERT 需要使用新列名。
@@ -334,9 +338,6 @@ const dbInit = {
 	// 2.0 及之前：最终表结构一次 batch 建好，不再逐步 ALTER
 	async intDB() {
 		const d1 = env().db;
-		const noticeContent = 'This project is for learning and communication only. Illegal use is prohibited.<br>Please comply with local laws. The author assumes no legal liability.' +
-			'<br><br>' +
-			'本项目仅供学习交流，禁止用于违法业务。<br>请遵守当地法规，作者不承担任何法律责任。';
 
 		try {
 			await d1.batch([
@@ -552,7 +553,7 @@ const dbInit = {
 						'Cloud Mail', ?, 'none', 0, 0, 'top-right', 340, 0, 1,
 						0, '', '', '', '', ''
 					WHERE NOT EXISTS (SELECT 1 FROM setting)
-				`).bind(noticeContent),
+				`).bind(DEFAULT_NOTICE),
 				d1.prepare(`
 					INSERT OR IGNORE INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES
 					(1, '邮件', NULL, 0, 0, 0),

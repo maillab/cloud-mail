@@ -51,9 +51,6 @@ importers:
         specifier: ^4.6.6
         version: 4.6.6
     devDependencies:
-      '@cloudflare/vitest-plugin':
-        specifier: ^1.10.3
-        version: 1.11.1(@types/node@24.19.5)(vitest@4.1.12(@types/node@24.19.5)(vite@6.4.6(@types/node@24.19.5)))
       '@cloudflare/workers-types':
         specifier: 5.20261207.1
         version: 5.20261207.1
@@ -66,9 +63,6 @@ importers:
       vite:
         specifier: ~6.4.4
         version: 6.4.6(@types/node@24.19.5)
-      vitest:
-        specifier: ~4.1.11
-        version: 4.1.12(@types/node@24.19.5)(vite@6.4.6(@types/node@24.19.5))
       wrangler:
         specifier: ^4.171.0
         version: 4.172.0(@types/node@24.19.5)(vitest@4.1.12(@types/node@24.19.5)(vite@6.4.6(@types/node@24.19.5)))
@@ -174,11 +168,6 @@ packages:
     peerDependencies:
       vite: ^6.1.0
       wrangler: ^3.101.0 || ^4.0.0
-
-  '@cloudflare/vitest-plugin@1.11.1':
-    resolution: {integrity: sha512-r+Y+kD5eX2VmxFgZiZnwS+vVF5sGy5F9Jcl9zm7mbdByX+/SB8FaIA150HQWZ9to3Lx9qPCtdyqVmiJduse9YA==}
-    peerDependencies:
-      vitest: ^4.1.0 || ^5.0.0
 
   '@cloudflare/workerd-darwin-64@1.20250604.0':
     resolution: {integrity: sha512-PI6AWAzhHg75KVhYkSWFBf3HKCHstpaKg4nrx6LYZaEvz0TaTz+JQpYU2fNAgGFmVsK5xEzwFTGh3DAVAKONPw==}
@@ -1071,6 +1060,9 @@ packages:
   '@types/deep-eql@4.0.2':
     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
 
+  '@types/estree@1.0.11':
+    resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
+
   '@types/estree@1.0.8':
     resolution: {integrity: sha512-dWHzHa2WqEXI/O1E9OjrocMTKJl2mSrEolh1Iomrv6U+JuNwaHXsXx9bLu5gG7BUWFIN0skIQJQ/L1rIex4X6w==}
 
@@ -1288,9 +1280,6 @@ packages:
   chalk@5.3.0:
     resolution: {integrity: sha512-dLitG79d+GV1Nb/VYcCDFivJeK1hiukt9QjRNVOsUtTy1rR1YJsmpGGTZ3qJos+uw7WmWF4wUwBd9jxjocFC2w==}
     engines: {node: ^12.17.0 || ^14.13 || >=16.0.0}
-
-  cjs-module-lexer@1.2.3:
-    resolution: {integrity: sha512-0TNiGstbQmCFwt4akjjBg5pLRTSyj/PkWQ1ZoO2zntmg9yLqSRxwEa4iCfQLGjqhiqBfOJa7W/E8wfGrTDmlZQ==}
 
   cloudflare@5.2.0:
     resolution: {integrity: sha512-dVzqDpPFYR9ApEC9e+JJshFJZXcw4HzM8W+3DHzO5oy9+8rLC53G7x6fEf9A7/gSuSCxuvndzui5qJKftfIM9A==}
@@ -1666,15 +1655,6 @@ packages:
 
   miniflare@5.20261207.0:
     resolution: {integrity: sha512-3y9//Uy7zv87kvpmaZ1uenv0lpKrohsoYNYo/yHshHwZcdII359NPcnir+9iKGrEm4/2X5e3Coh8EO4ptweXQQ==}
-    engines: {node: '>=22.12.0'}
-    peerDependencies:
-      kerberos: ^2.0.0
-    peerDependenciesMeta:
-      kerberos:
-        optional: true
-
-  miniflare@5.20261207.1:
-    resolution: {integrity: sha512-GnsYrwst8LwY15YjhY5T0+v/cZeLeSwXqlzqjbjluFjhIhuSFnFggaTEb5xBUX5Oa5zd2GZORSOiro114WRXkA==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
       kerberos: ^2.0.0
@@ -2260,19 +2240,6 @@ snapshots:
       - utf-8-validate
       - workerd
 
-  '@cloudflare/vitest-plugin@1.11.1(@types/node@24.19.5)(vitest@4.1.12(@types/node@24.19.5)(vite@6.4.6(@types/node@24.19.5)))':
-    dependencies:
-      cjs-module-lexer: 1.2.3
-      esbuild: 0.28.2
-      miniflare: 5.20261207.1(@types/node@24.19.5)
-      vitest: 4.1.12(@types/node@24.19.5)(vite@6.4.6(@types/node@24.19.5))
-      zod: 4.6.6
-    transitivePeerDependencies:
-      - '@types/node'
-      - bufferutil
-      - kerberos
-      - utf-8-validate
-
   '@cloudflare/workerd-darwin-64@1.20250604.0':
     optional: true
 
@@ -2827,14 +2794,20 @@ snapshots:
 
   '@stablelib/base64@1.0.1': {}
 
-  '@standard-schema/spec@1.1.0': {}
+  '@standard-schema/spec@1.1.0':
+    optional: true
 
   '@types/chai@5.2.3':
     dependencies:
       '@types/deep-eql': 4.0.2
       assertion-error: 2.0.1
+    optional: true
 
-  '@types/deep-eql@4.0.2': {}
+  '@types/deep-eql@4.0.2':
+    optional: true
+
+  '@types/estree@1.0.11':
+    optional: true
 
   '@types/estree@1.0.8': {}
 
@@ -2932,6 +2905,7 @@ snapshots:
       '@vitest/utils': 4.1.12
       chai: 6.3.0
       tinyrainbow: 3.2.1
+    optional: true
 
   '@vitest/mocker@4.1.12(vite@6.4.6(@types/node@24.19.5))':
     dependencies:
@@ -2940,15 +2914,18 @@ snapshots:
       magic-string: 0.30.21
     optionalDependencies:
       vite: 6.4.6(@types/node@24.19.5)
+    optional: true
 
   '@vitest/pretty-format@4.1.12':
     dependencies:
       tinyrainbow: 3.2.1
+    optional: true
 
   '@vitest/runner@4.1.12':
     dependencies:
       '@vitest/utils': 4.1.12
       pathe: 2.0.3
+    optional: true
 
   '@vitest/snapshot@4.1.12':
     dependencies:
@@ -2956,14 +2933,17 @@ snapshots:
       '@vitest/utils': 4.1.12
       magic-string: 0.30.21
       pathe: 2.0.3
+    optional: true
 
-  '@vitest/spy@4.1.12': {}
+  '@vitest/spy@4.1.12':
+    optional: true
 
   '@vitest/utils@4.1.12':
     dependencies:
       '@vitest/pretty-format': 4.1.12
       convert-source-map: 2.0.0
       tinyrainbow: 3.2.1
+    optional: true
 
   abort-controller@3.0.0:
     dependencies:
@@ -2981,7 +2961,8 @@ snapshots:
     dependencies:
       printable-characters: 1.0.42
 
-  assertion-error@2.0.1: {}
+  assertion-error@2.0.1:
+    optional: true
 
   asynckit@0.4.0: {}
 
@@ -2992,11 +2973,10 @@ snapshots:
       es-errors: 1.3.0
       function-bind: 1.1.2
 
-  chai@6.3.0: {}
+  chai@6.3.0:
+    optional: true
 
   chalk@5.3.0: {}
-
-  cjs-module-lexer@1.2.3: {}
 
   cloudflare@5.2.0:
     dependencies:
@@ -3030,7 +3010,8 @@ snapshots:
     dependencies:
       delayed-stream: 1.0.0
 
-  convert-source-map@2.0.0: {}
+  convert-source-map@2.0.0:
+    optional: true
 
   cookie@0.7.2: {}
 
@@ -3105,7 +3086,8 @@ snapshots:
 
   es-errors@1.3.0: {}
 
-  es-module-lexer@2.3.2: {}
+  es-module-lexer@2.3.2:
+    optional: true
 
   es-object-atoms@1.1.1:
     dependencies:
@@ -3180,13 +3162,15 @@ snapshots:
 
   estree-walker@3.0.3:
     dependencies:
-      '@types/estree': 1.0.8
+      '@types/estree': 1.0.11
+    optional: true
 
   event-target-shim@5.0.1: {}
 
   exit-hook@2.2.1: {}
 
-  expect-type@1.4.0: {}
+  expect-type@1.4.0:
+    optional: true
 
   exsolve@1.0.7: {}
 
@@ -3202,6 +3186,7 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+    optional: true
 
   form-data-encoder@1.7.2: {}
 
@@ -3305,6 +3290,7 @@ snapshots:
   magic-string@0.30.21:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.5.5
+    optional: true
 
   math-intrinsics@1.1.0: {}
 
@@ -3348,22 +3334,6 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  miniflare@5.20261207.1(@types/node@24.19.5):
-    dependencies:
-      '@cloudflare/workers-types': 5.20261207.1
-      '@cspotcode/source-map-support': 0.8.1
-      '@types/ws': 8.5.10
-      sharp: 0.35.5(@types/node@24.19.5)
-      undici: 7.30.2
-      workerd: 1.20261207.1
-      ws: 8.23.1
-      youch: 4.1.0-beta.10
-      zod: 4.6.6
-    transitivePeerDependencies:
-      - '@types/node'
-      - bufferutil
-      - utf-8-validate
-
   ms@2.1.3: {}
 
   mustache@4.2.0: {}
@@ -3376,7 +3346,8 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  obug@2.2.1: {}
+  obug@2.2.1:
+    optional: true
 
   ohash@2.0.11: {}
 
@@ -3397,7 +3368,8 @@ snapshots:
 
   picomatch@4.0.3: {}
 
-  picomatch@4.0.7: {}
+  picomatch@4.0.7:
+    optional: true
 
   postal-mime@2.7.6: {}
 
@@ -3533,7 +3505,8 @@ snapshots:
       '@img/sharp-win32-x64': 0.35.5
       '@types/node': 24.19.5
 
-  siginfo@2.0.0: {}
+  siginfo@2.0.0:
+    optional: true
 
   simple-swizzle@0.2.2:
     dependencies:
@@ -3543,7 +3516,8 @@ snapshots:
 
   source-map@0.6.1: {}
 
-  stackback@0.0.2: {}
+  stackback@0.0.2:
+    optional: true
 
   stacktracey@2.1.8:
     dependencies:
@@ -3555,15 +3529,18 @@ snapshots:
       '@stablelib/base64': 1.0.1
       fast-sha256: 1.3.0
 
-  std-env@4.3.0: {}
+  std-env@4.3.0:
+    optional: true
 
   stoppable@1.1.0: {}
 
   supports-color@10.2.0: {}
 
-  tinybench@2.9.0: {}
+  tinybench@2.9.0:
+    optional: true
 
-  tinyexec@1.5.1: {}
+  tinyexec@1.5.1:
+    optional: true
 
   tinyglobby@0.2.14:
     dependencies:
@@ -3574,8 +3551,10 @@ snapshots:
     dependencies:
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
+    optional: true
 
-  tinyrainbow@3.2.1: {}
+  tinyrainbow@3.2.1:
+    optional: true
 
   tr46@0.0.3: {}
 
@@ -3677,6 +3656,7 @@ snapshots:
       '@types/node': 24.19.5
     transitivePeerDependencies:
       - msw
+    optional: true
 
   web-streams-polyfill@4.0.0-beta.3: {}
 
@@ -3691,6 +3671,7 @@ snapshots:
     dependencies:
       siginfo: 2.0.0
       stackback: 0.0.2
+    optional: true
 
   workerd@1.20250604.0:
     optionalDependencies:

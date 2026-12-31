@@ -13,7 +13,16 @@ import {t} from '../i18n/i18n'
 import verifyRecordService from './verify-record-service';
 import domainUtils from '../utils/domain-uitls';
 import userService from './user-service';
-import { dbInit } from '../init/init';
+import { dbInit, DEFAULT_NOTICE } from '../init/init';
+
+// 仅识别旧版初始化写入的完整默认文案，保留自定义公告中的 HTML。
+const legacyNotice = 'This project is for learning and communication only. Illegal use is prohibited.<br>Please comply with local laws. The author assumes no legal liability.' +
+	'<br><br>' +
+	'本项目仅供学习交流，禁止用于违法业务。<br>请遵守当地法规，作者不承担任何法律责任。';
+
+function isDefaultNotice(content: string) {
+	return content === DEFAULT_NOTICE || content === legacyNotice;
+}
 
 // 系统设置。
 
@@ -119,6 +128,9 @@ const settingService = {
 
 		// 脱敏只作用于响应，当前事件的其他服务仍需读取原始配置。
 		const settingRow = { ...runtime, resendTokens: { ...runtime.resendTokens } };
+		if (isDefaultNotice(settingRow.noticeContent)) {
+			settingRow.noticeContent = t('defaultNotice');
+		}
 		settingRow.secretKey = settingRow.secretKey ? `${settingRow.secretKey.slice(0, 6)}******` : null;
 
 		Object.keys(settingRow.resendTokens).forEach(key => {
@@ -159,6 +171,10 @@ const settingService = {
 			throw new BizError(t('invalidTrashCleanDays'));
 		}
 		const settingData = await this.query();
+		// 只调整弹窗样式时，避免将管理员当前语言的译文写成自定义公告。
+		if (isDefaultNotice(settingData.noticeContent) && params.noticeContent === t('defaultNotice')) {
+			params.noticeContent = DEFAULT_NOTICE;
+		}
 		let resendTokens = { ...settingData.resendTokens, ...params.resendTokens };
 		Object.keys(resendTokens).forEach(domain => {
 			if (!resendTokens[domain]) delete resendTokens[domain];

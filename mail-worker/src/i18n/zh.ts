@@ -1,8 +1,13 @@
 const zh = {
 	invalidParams: '请求参数无效',
+	kvNotBound: '未绑定 KV 命名空间',
+	d1NotBound: '未绑定 D1 数据库',
+	missingDatabaseColumn: '数据库缺少字段',
+	databaseOperationFailed: '数据库操作失败，请稍后重试',
+	jwtSecretNotConfigured: '未配置 JWT 密钥',
+	defaultNotice: '本项目仅供学习交流，禁止用于违法业务。请遵守当地法规，作者不承担任何法律责任。',
 	autoInitNotice: '项目已实现自动初始化，无需手动操作',
 	folderNameRequired: '请输入文件夹名称',
-
 	folderNameTooLong: '文件夹名称不能超过 50 个字符',
 	folderDuplicate: '已存在同名文件夹',
 	folderMissing: '文件夹不存在',

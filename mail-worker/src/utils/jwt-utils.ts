@@ -1,6 +1,7 @@
 import { env, request } from '../hono/context';
 import constant from '../const/constant';
 import BizError from '../error/biz-error';
+import { t } from '../i18n/i18n';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -21,7 +22,7 @@ const base64urlDecode = (str: string) => {
 const secretOf = () => {
 	const secret = env().jwt_secret;
 	if (typeof secret !== 'string' || secret.trim() === '') {
-		throw new BizError('JWT 密钥未配置<br/>JWT secret is not configured', 500);
+		throw new BizError(t('jwtSecretNotConfigured'), 500);
 	}
 	return secret;
 };
