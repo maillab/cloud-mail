@@ -16,6 +16,45 @@ const dbInit = {
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
+		await this.v3_8DB(c);
+	},
+
+	// 3.8 增加收信规则，并记录定时移入回收站时间与自动回复标记。
+	async v3_8DB(c) {
+		const db = c.env.db;
+		const emailColumns = [
+			`ALTER TABLE email ADD COLUMN scheduled_trash_time TEXT`,
+			`ALTER TABLE email ADD COLUMN auto_reply INTEGER NOT NULL DEFAULT 0`
+		];
+		for (const sqlText of emailColumns) {
+			try {
+				await db.prepare(sqlText).run();
+			} catch (error) {
+				this.handleMigrationError(error);
+			}
+		}
+
+		try {
+			await db.batch([
+				db.prepare(`CREATE TABLE IF NOT EXISTS mail_rule (
+					rule_id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+					user_id INTEGER NOT NULL,
+					name TEXT NOT NULL DEFAULT '',
+					enabled INTEGER NOT NULL DEFAULT 1,
+					sort INTEGER NOT NULL DEFAULT 0,
+					match_mode TEXT NOT NULL DEFAULT 'all',
+					conditions_json TEXT NOT NULL DEFAULT '[]',
+					actions_json TEXT NOT NULL DEFAULT '[]',
+					notify INTEGER NOT NULL DEFAULT 1,
+					create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+					update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+				)`),
+				db.prepare('CREATE INDEX IF NOT EXISTS idx_mail_rule_user_sort ON mail_rule(user_id, sort, rule_id)'),
+				db.prepare('CREATE INDEX IF NOT EXISTS idx_email_scheduled_trash ON email(is_del, scheduled_trash_time) WHERE scheduled_trash_time IS NOT NULL')
+			]);
+		} catch (error) {
+			this.handleMigrationError(error);
+		}
 	},
 
 	// 3.7 记录邮件移入回收站的时间，并初始化文件夹、回收站清理和文件夹权限。

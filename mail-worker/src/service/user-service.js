@@ -24,6 +24,7 @@ import oauthService from "./oauth-service";
 import settingService from './setting-service';
 import starService from './star-service';
 import userContext from '../security/user-context';
+import mailRule from '../entity/mail-rule';
 
 const userService = {
 
@@ -152,6 +153,7 @@ const userService = {
 	},
 
 	async delete(c, userId) {
+		await orm(c).delete(mailRule).where(eq(mailRule.userId, userId)).run();
 		const { syncDelete } = await settingService.query(c);
 		if (syncDelete === settingConst.syncDelete.OPEN) {
 			await this.physicsDelete(c, { userIds: String(userId) });
@@ -170,6 +172,7 @@ const userService = {
 		const db = orm(c);
 		await db.delete(folder).where(inArray(folder.userId, userIds)).run();
 		await oauthService.deleteByUserIds(c, userIds);
+		await db.delete(mailRule).where(inArray(mailRule.userId, userIds)).run();
 
 		// 最后一起删除邮箱账号和用户，避免用户删除失败时邮箱地址已被释放。
 		await db.batch([

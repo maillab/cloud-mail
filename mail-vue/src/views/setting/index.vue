@@ -35,6 +35,10 @@
       <ThemeSelector/>
     </div>
     <div class="preference-item">
+      <div class="title">{{$t('mailRules')}}</div>
+      <MailRules/>
+    </div>
+    <div class="preference-item">
       <div class="title">{{$t('noticeTitle')}}</div>
       <div class="language-row setting-row">
         <div>{{$t('noticeInfo')}}</div>
@@ -72,6 +76,7 @@ import {useI18n} from "vue-i18n";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import ThemeSelector from "@/components/theme-selector/index.vue";
+import MailRules from "@/components/mail-rules/index.vue";
 
 const { t } = useI18n()
 const settingStore = useSettingStore()

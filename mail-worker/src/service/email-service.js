@@ -28,8 +28,15 @@ import forwardMime from '../utils/forward-mime';
 import verifyUtils from '../utils/verify-utils';
 import { notifyMailWsFromContext } from '../websocket/notify';
 import proxyService from './proxy-service';
+import mailRuleService from './mail-rule-service';
 
 const EMAIL_LIST_TEXT_LEN = 200;
+
+function escapeRuleHtml(value) {
+	return String(value ?? '').replace(/[&<>"']/g, char => ({
+		'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+	}[char])).replace(/\r?\n/g, '<br>');
+}
 
 const emailService = {
 
@@ -330,13 +337,13 @@ const emailService = {
 
 	// 首次删除仅将正常邮件移入回收站（0 → 2）。重复删除不会重置移入时间。
 	async delete(c, { emailIds }, userId) {
-		await orm(c).update(email).set({ isDel: emailConst.TRASH, trashTime: sql`CURRENT_TIMESTAMP` })
+		await orm(c).update(email).set({ isDel: emailConst.TRASH, trashTime: sql`CURRENT_TIMESTAMP`, scheduledTrashTime: null })
 			.where(this.userMailFilter(userId, emailIds, isDel.NORMAL)).run();
 	},
 
 	// 恢复时清空移入时间，原 accountId 和 type 决定邮件回到哪个邮箱的收件箱或已发送。
 	async restore(c, { emailIds }, userId) {
-		await orm(c).update(email).set({ isDel: isDel.NORMAL, trashTime: null })
+		await orm(c).update(email).set({ isDel: isDel.NORMAL, trashTime: null, scheduledTrashTime: null })
 			.where(this.userMailFilter(userId, emailIds, emailConst.TRASH)).run();
 	},
 
@@ -350,7 +357,7 @@ const emailService = {
 	async deleteFromTrash(c, filter, syncDelete) {
 		// 原子地移出回收站，只处理本次成功更新的邮件，避免误删并发恢复的邮件。
 		const deleted = await orm(c).update(email)
-			.set({ isDel: isDel.DELETE, trashTime: null })
+			.set({ isDel: isDel.DELETE, trashTime: null, scheduledTrashTime: null })
 			.where(filter)
 			.returning({ emailId: email.emailId }).all();
 		if (syncDelete === settingConst.syncDelete.OPEN && deleted.length) {
@@ -436,7 +443,8 @@ const emailService = {
 			text, //邮件纯文本
 			content, //邮件内容
 			subject, //邮件标题
-			attachments = [] //附件
+			attachments = [], //附件
+			autoReply = 0
 		} = params;
 
 		ccEmail = this.normalizeAddressList(ccEmail);
@@ -562,7 +570,8 @@ const emailService = {
 			html,
 			attachments: [...imageDataList, ...attachments],
 			sendType,
-			messageId: emailRow.messageId
+			messageId: emailRow.messageId,
+			autoReply: autoReply ? 1 : 0
 		};
 
 		if (imageDataList.length > 10) {
@@ -589,7 +598,8 @@ const emailService = {
 				ccEmail, bccEmail, recipientNames,
 				messageId: emailRow.messageId,
 				sendType, useCloudflareEmail, roleRow, r2Domain,
-				imageDataList, attachments
+				imageDataList, attachments,
+				autoReply: autoReply ? 1 : 0
 			}
 		};
 
@@ -732,7 +742,7 @@ const emailService = {
 			accountId, userId, name, subject, text, html, sendEmail, receiveEmail,
 			ccEmail = [], bccEmail = [],
 			providerId, messageId, sendType, useCloudflareEmail,
-			roleRow, r2Domain, attachments
+			roleRow, r2Domain, attachments, autoReply = 0
 		} = params;
 		const imageDataList = params.imageDataList.map(item => ({
 			...item, type: attConst.type.EMBED, contentId: `<${item.contentId.replace(/^<|>$/g, '')}>`
@@ -748,7 +758,8 @@ const emailService = {
 			resendEmailId: providerId,
 			recipient: JSON.stringify(receiveEmail.map(toRecipient)),
 			cc: JSON.stringify(ccEmail.map(toRecipient)),
-			bcc: JSON.stringify(bccEmail.map(toRecipient))
+			bcc: JSON.stringify(bccEmail.map(toRecipient)),
+			autoReply: autoReply ? 1 : 0
 		};
 		if (sendType === 'reply') {
 			emailData.inReplyTo = messageId;
@@ -786,11 +797,17 @@ const emailService = {
 			text: params.text,
 			html: params.html
 		};
+		const headers = {};
 		if (params.sendType === 'reply' && params.messageId) {
-			sendForm.headers = {
-				'in-reply-to': params.messageId,
-				'references': params.messageId
-			};
+			headers['in-reply-to'] = params.messageId;
+			headers.references = params.messageId;
+		}
+		if (params.autoReply) {
+			headers['auto-submitted'] = 'auto-replied';
+			headers['x-auto-response-suppress'] = 'All';
+		}
+		if (Object.keys(headers).length) {
+			sendForm.headers = headers;
 		}
 		return resend.batch.send(params.receiveEmail.map(address => ({
 			...sendForm,
@@ -828,11 +845,17 @@ const emailService = {
 			sendForm.attachments = attachments;
 		}
 
+		const headers = {};
 		if (params.sendType === 'reply' && params.messageId) {
-			sendForm.headers = {
-				'in-reply-to': params.messageId,
-				'references': params.messageId
-			};
+			headers['in-reply-to'] = params.messageId;
+			headers.references = params.messageId;
+		}
+		if (params.autoReply) {
+			headers['auto-submitted'] = 'auto-replied';
+			headers['x-auto-response-suppress'] = 'All';
+		}
+		if (Object.keys(headers).length) {
+			sendForm.headers = headers;
 		}
 
 		const result = await c.env.email.send(sendForm);
@@ -864,11 +887,17 @@ const emailService = {
 			sendForm.bcc = [...params.bccEmail];
 		}
 
-		if (params.sendType === 'reply') {
-			sendForm.headers = {
-				'in-reply-to': params.messageId,
-				'references': params.messageId
-			};
+		const headers = {};
+		if (params.sendType === 'reply' && params.messageId) {
+			headers['in-reply-to'] = params.messageId;
+			headers.references = params.messageId;
+		}
+		if (params.autoReply) {
+			headers['auto-submitted'] = 'auto-replied';
+			headers['x-auto-response-suppress'] = 'All';
+		}
+		if (Object.keys(headers).length) {
+			sendForm.headers = headers;
 		}
 
 		return await resend.emails.send(sendForm);
@@ -1090,11 +1119,55 @@ const emailService = {
 		const emailRowList = [];
 
 		for (const emailData of receiveEmailList) {
+			let plan = null;
+			if (emailData.userId && emailData.status === emailConst.status.RECEIVE) {
+				let ccList = [];
+				try {
+					const parsed = typeof emailData.cc === 'string' ? JSON.parse(emailData.cc) : emailData.cc;
+					ccList = Array.isArray(parsed)
+						? parsed.map(item => typeof item === 'string' ? item : item?.address).filter(Boolean)
+						: [];
+				} catch {
+					ccList = [];
+				}
+				const recipient = emailData.toEmail || '';
+				const context = {
+					sender: [emailData.sendEmail, emailData.name].filter(Boolean),
+					senderDomain: emailUtils.getDomain(emailData.sendEmail || ''),
+					recipient: [recipient],
+					cc: ccList,
+					recipientOrCc: [recipient, ...ccList],
+					subject: emailData.subject || '',
+					body: emailData.text || emailUtils.htmlToText(emailData.content, ' '),
+					attachmentName: (attList || []).map(item => item.filename).filter(Boolean),
+					hasAttachment: (attList || []).length > 0,
+					size: new TextEncoder().encode(`${emailData.text || ''}${emailData.content || ''}`).byteLength
+						+ (attList || []).reduce((sum, item) => sum + (item.content?.byteLength || item.content?.length || 0), 0),
+					receivedAt: new Date(),
+					isAutoGenerated: Boolean(emailData.autoReply),
+					messageId: emailData.messageId || ''
+				};
+				plan = await mailRuleService.planForIncoming(c, emailData.userId, context);
+				if (plan.deleteMail) {
+					continue;
+				}
+				emailData.folderId = plan.folderId;
+				emailData.unread = plan.unread;
+				emailData.scheduledTrashTime = plan.scheduledTrashTime;
+			}
 
 			const emailRow = await orm(c).insert(email).values(emailData).returning().get();
+			emailRow._rulePlan = plan;
 			emailRowList.push(emailRow);
 			// 站内信同样：有 userId 推收件箱，无人收件只推全部邮件。
 			notifyMailWsFromContext(c, emailRow);
+			if (plan?.star) {
+				try {
+					await starService.add(c, { emailId: emailRow.emailId }, emailRow.userId);
+				} catch (error) {
+					console.error('Mail rule star action failed:', error.message);
+				}
+			}
 
 			//设置附件保存
 			for (const attRow of attList) {
@@ -1131,10 +1204,51 @@ const emailService = {
 		return !!(userEmail && users.includes(String(userEmail).toLowerCase()));
 	},
 
+	async sendRuleAutoReply(c, emailRow, replyAction, ruleId) {
+		const sender = String(emailRow?.sendEmail || '').trim();
+		if (!sender || !verifyUtils.isEmail(sender)) return false;
+		if (sender.toLowerCase() === String(emailRow.toEmail || '').toLowerCase()) return false;
+		const local = emailUtils.getName(sender).toLowerCase();
+		if (['mailer-daemon', 'postmaster', 'noreply', 'no-reply'].includes(local)) return false;
+		try {
+			const allowed = await mailRuleService.canAutoReply(c, {
+				userId: emailRow.userId,
+				ruleId,
+				sender
+			});
+			if (!allowed) return false;
+			const originalSubject = String(emailRow.subject || '').trim();
+			const subject = replyAction.subject?.trim() || (originalSubject ? `自动回复：${originalSubject}` : '自动回复');
+			const text = replyAction.body;
+			const params = {
+				accountId: emailRow.accountId,
+				name: emailRow.toName || emailUtils.getName(emailRow.toEmail),
+				sendType: 'reply',
+				emailId: emailRow.emailId,
+				receiveEmail: [sender],
+				subject,
+				text,
+				content: `<div style="white-space:pre-wrap">${escapeRuleHtml(text)}</div>`,
+				autoReply: 1
+			};
+			await this.send(c, params, emailRow.userId);
+			await mailRuleService.markAutoReply(c, {
+				userId: emailRow.userId,
+				ruleId,
+				sender
+			});
+			return true;
+		} catch (error) {
+			console.error('Mail rule auto-reply failed:', error.message || 'unknown error');
+			return false;
+		}
+	},
+
 	//站内邮件不经过 email 事件，在这里按转发规则推送
 	async forwardOnSiteEmail(c, emailRowList, { sendParams }) {
 
 		const { tgBotStatus, tgChatId, forwardStatus, forwardEmail, webhookStatus, webhookUrl, webhookRetry, webhookSecret, ruleEmail, ruleType } = await settingService.query(c);
+		const allEmailRows = [...emailRowList];
 
 		if (ruleType === settingConst.ruleType.RULE) {
 			const userIds = [...new Set(emailRowList.map(row => row.userId).filter(Boolean))];
@@ -1148,7 +1262,14 @@ const emailService = {
 			}));
 		}
 
-		for (const emailRow of emailRowList) {
+		const filteredEmailRows = emailRowList;
+		const filteredRowSet = new Set(filteredEmailRows);
+		const globalForwardAddresses = forwardStatus === settingConst.forwardStatus.OPEN && forwardEmail
+			? [...new Set(forwardEmail.split(',').map(address => address.trim().toLowerCase()).filter(Boolean))]
+			: [];
+
+		for (const emailRow of filteredEmailRows) {
+			if (emailRow._rulePlan?.notify === false) continue;
 
 			//转发到TG
 			if (tgBotStatus === settingConst.tgBotStatus.OPEN && tgChatId) {
@@ -1162,14 +1283,20 @@ const emailService = {
 
 		}
 
-		//转发到其他邮箱。发件人用站内实际发件人，信头收件人保留原收件人，信封送到已验证地址。
-		if (forwardStatus === settingConst.forwardStatus.OPEN && forwardEmail && emailRowList.length > 0) {
+		const needsRuleForward = allEmailRows.some(row => (row._rulePlan?.forwardTargets?.length || 0) > 0);
+		const needsGlobalForward = forwardStatus === settingConst.forwardStatus.OPEN && forwardEmail && filteredEmailRows.length > 0;
+		const forwardAttachments = needsRuleForward || needsGlobalForward
+			? await this.toCloudflareAttachments(sendParams.attachments || [])
+			: [];
 
-			const addresses = forwardEmail.split(',').map(address => address.trim()).filter(Boolean);
+		//转发到其他邮箱。发件人用站内实际发件人，信头收件人保留原收件人，信封送到已验证地址。
+		if (needsGlobalForward) {
+
+			const addresses = globalForwardAddresses;
 			const params = {
 				...sendParams,
-				attachments: await this.toCloudflareAttachments(sendParams.attachments || []),
-				receiveEmail: emailRowList.map(row => ({ address: row.toEmail, name: row.toName || '' })).filter(item => item.address)
+				attachments: forwardAttachments,
+				receiveEmail: filteredEmailRows.map(row => ({ address: row.toEmail, name: row.toName || '' })).filter(item => item.address)
 			};
 
 			await Promise.all(addresses.map(async address => {
@@ -1185,6 +1312,36 @@ const emailService = {
 
 			}));
 
+		}
+
+		// 用户收信规则的后置动作：自动转发、自动回复，独立于管理员全局转发规则与通知开关。
+		for (const emailRow of allEmailRows) {
+			const plan = emailRow._rulePlan;
+			if (!plan) continue;
+			for (const target of plan.forwardTargets || []) {
+				const targetKey = String(target).toLowerCase();
+				if (!targetKey || targetKey === String(emailRow.toEmail || '').toLowerCase()) continue;
+				if (filteredRowSet.has(emailRow) && globalForwardAddresses.includes(targetKey)) continue;
+				try {
+					const params = {
+						...sendParams,
+						attachments: forwardAttachments,
+						receiveEmail: [{ address: emailRow.toEmail, name: emailRow.toName || '' }],
+						extraHeaders: { 'X-CloudMail-Auto-Forwarded': '1' }
+					};
+					const result = await forwardMime.send(c.env.forward, params, target);
+					if (result?.error) {
+						console.error(`自动转发失败: ${result.error}`);
+					} else if (emailRow.messageId) {
+						await mailRuleService.markForwarded(c, emailRow.messageId);
+					}
+				} catch (error) {
+					console.error(`自动转发失败: ${error.message || 'unknown error'}`);
+				}
+			}
+			if (plan.autoReply) {
+				await this.sendRuleAutoReply(c, emailRow, plan.autoReply, plan.ruleId);
+			}
 		}
 
 	},

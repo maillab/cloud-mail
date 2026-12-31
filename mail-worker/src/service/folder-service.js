@@ -7,6 +7,7 @@ import email from '../entity/email';
 import { isDel } from '../const/entity-const';
 import BizError from '../error/biz-error';
 import { t } from '../i18n/i18n';
+import mailRuleService from './mail-rule-service';
 
 const folderService = {
 
@@ -90,6 +91,7 @@ const folderService = {
 			)),
 			orm(c).delete(folder).where(this.ownedFolder(userId, folderId))
 		]);
+		await mailRuleService.disableByFolder(c, userId, folderId);
 	},
 
 	// 将当前用户的正常邮件移入指定文件夹，folderId 为 0 时移出。返回实际更新的邮件 ID。
