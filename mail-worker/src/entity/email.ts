@@ -31,3 +31,6 @@ export const email = sqliteTable('email', {
 	isDel: integer('is_del').default(0).notNull()
 });
 export default email
+
+export type Email = typeof email.$inferSelect;
+export type EmailInto = typeof email.$inferInsert;

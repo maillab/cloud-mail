@@ -1,10 +1,14 @@
+import type { ServiceContext } from '../hono/context';
 import BizError from '../error/biz-error';
 import settingService from './setting-service';
 import { t } from '../i18n/i18n'
 
+// Turnstile 验证。
+
 const turnstileService = {
 
-	async verify(c, token) {
+	// 向验证服务校验令牌。
+	async verify(c: ServiceContext, token: string): Promise<void> {
 
 		if (!token) {
 			throw new BizError(t('emptyBotToken'),400);
@@ -24,7 +28,7 @@ const turnstileService = {
 			})
 		});
 
-		const result = await res.json();
+		const result = await res.json<{ success: boolean }>();
 
 		if (!result.success) {
 			throw new BizError(t('botVerifyFail'),400)

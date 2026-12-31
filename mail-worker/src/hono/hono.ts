@@ -1,6 +1,7 @@
+import type { AppEnv } from './context';
 import { errorDetails } from '../error/error-details';
 import { Hono } from 'hono';
-const app = new Hono();
+const app = new Hono<AppEnv>();
 
 import result from '../model/result';
 import { cors } from 'hono/cors';
@@ -28,7 +29,7 @@ app.onError((err, c) => {
 			const message = cause && !/^Failed query:/i.test(cause)
 				? cause
 				: 'Database operation failed. Please try again later.';
-			return c.json(result.fail(message, err.code));
+			return c.json(result.fail(message, 'code' in err && typeof err.code === 'number' ? err.code : undefined));
 		}
 	}
 
@@ -48,7 +49,7 @@ app.onError((err, c) => {
 		return c.json(result.fail('请按照文档更新数据库<br/>Please update the database as documented',502));
 	}
 
-	return c.json(result.fail(err.message, err.code));
+	return c.json(result.fail(err.message, 'code' in err && typeof err.code === 'number' ? err.code : undefined));
 });
 
 export default app;

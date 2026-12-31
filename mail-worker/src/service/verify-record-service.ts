@@ -1,3 +1,5 @@
+import type { VerifyRecord } from '../entity/verify-record';
+import type { ServiceContext } from '../hono/context';
 import orm from '../entity/orm';
 import verifyRecord from '../entity/verify-record';
 import { eq, sql, and } from 'drizzle-orm';
@@ -5,14 +7,18 @@ import dayjs from 'dayjs';
 import reqUtils from '../utils/req-utils';
 import { verifyRecordType } from '../const/entity-const';
 
+// 访问验证计数。
+
 const verifyRecordService = {
 
-	async selectListByIP(c) {
+	// 查询当前 IP 的验证记录。
+	async selectListByIP(c: ServiceContext): Promise<VerifyRecord[]> {
 		const ip = reqUtils.getIp(c)
 		return orm(c).select().from(verifyRecord).where(eq(verifyRecord.ip, ip)).all();
 	},
 
-	async clearRecord(c) {
+	// 清理过期记录。
+	async clearRecord(c: ServiceContext): Promise<void> {
 		// 仅 UTC 0 点执行，便于配合每小时 cron
 		if (new Date().getUTCHours() !== 0) {
 			return;
@@ -20,7 +26,8 @@ const verifyRecordService = {
 		await orm(c).delete(verifyRecord).run();
 	},
 
-	async consumeLoginAttempt(c, limit) {
+	// 记录一次登录尝试。
+	async consumeLoginAttempt(c: ServiceContext, limit: number): Promise<boolean> {
 		const ip = reqUtils.getIp(c);
 		const type = verifyRecordType.LOGIN;
 		const db = c.env.db;
@@ -37,7 +44,8 @@ const verifyRecordService = {
 		return updated.results.length > 0;
 	},
 
-	async isOpenRegVerify(c, regVerifyCount) {
+	// 判断注册是否需要验证。
+	async isOpenRegVerify(c: ServiceContext, regVerifyCount: number): Promise<boolean> {
 
 		const ip = reqUtils.getIp(c)
 
@@ -54,7 +62,8 @@ const verifyRecordService = {
 
 	},
 
-	async isOpenAddVerify(c, addVerifyCount) {
+	// 判断新增邮箱是否需要验证。
+	async isOpenAddVerify(c: ServiceContext, addVerifyCount: number): Promise<boolean> {
 
 		const ip = reqUtils.getIp(c)
 
@@ -72,7 +81,8 @@ const verifyRecordService = {
 
 	},
 
-	async increaseRegCount(c) {
+	// 累加注册次数。
+	async increaseRegCount(c: ServiceContext): Promise<VerifyRecord> {
 
 		const ip = reqUtils.getIp(c)
 
@@ -89,7 +99,8 @@ const verifyRecordService = {
 		}
 	},
 
-	async increaseAddCount(c) {
+	// 累加新增邮箱次数。
+	async increaseAddCount(c: ServiceContext): Promise<VerifyRecord> {
 
 		const ip = reqUtils.getIp(c)
 

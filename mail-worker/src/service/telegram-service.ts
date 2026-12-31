@@ -1,3 +1,6 @@
+import type { Email } from '../entity/email';
+import type { TelegramDto } from '../entity/dto/email';
+import type { ServiceContext } from '../hono/context';
 import orm from '../entity/orm';
 import email from '../entity/email';
 import settingService from './setting-service';
@@ -14,9 +17,12 @@ import emailHtmlTemplate from '../template/email-html';
 import domainUtils from "../utils/domain-uitls";
 import proxyService from './proxy-service';
 
+// Telegram 通知。
+
 const telegramService = {
 
-	async getEmailContent(c, params, nonce) {
+	// 验证链接并渲染邮件内容。
+	async getEmailContent(c: ServiceContext, params: TelegramDto, nonce: string): Promise<string> {
 
 		const { token } = params
 
@@ -44,7 +50,8 @@ const telegramService = {
 
 	},
 
-	async sendEmailToBot(c, email) {
+	// 推送新邮件通知。
+	async sendEmailToBot(c: ServiceContext, email: Email): Promise<void> {
 
 		const { tgBotToken, tgChatId, customDomain, tgMsgTo, tgMsgFrom, tgMsgText } = await settingService.query(c);
 
@@ -53,7 +60,7 @@ const telegramService = {
 		const jwtToken = await jwtUtils.generateToken(c, { emailId: email.emailId })
 
 		const webAppUrl = customDomain ? `${domainUtils.toOssDomain(customDomain)}/api/telegram/getEmail/${jwtToken}` : 'https://www.cloudflare.com/404'
-		const inlineKeyboard = [
+		const inlineKeyboard: { text: string; web_app?: { url: string }; copy_text?: { text: string } }[][] = [
 			[
 				{
 					text: 'View',

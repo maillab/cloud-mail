@@ -25,7 +25,7 @@ const secretOf = (c) => {
 };
 
 const jwtUtils = {
-	async generateToken(c, payload, expiresInSeconds) {
+	async generateToken(c, payload, expiresInSeconds?: number) {
 		const secret = secretOf(c);
 
 		const header = {

@@ -1,11 +1,16 @@
+import type { SettingVo } from '../entity/vo/setting';
+import type { ServiceContext } from '../hono/context';
 import s3Service from './s3-service';
 import settingService from './setting-service';
 import kvObjService from './kv-obj-service';
 import { publicFileHeaders } from '../utils/att-headers';
 
+// 文件存储渠道选择。
+
 const r2Service = {
 
-	async storageType(c) {
+	// 识别当前存储渠道。
+	async storageType(c: ServiceContext): Promise<SettingVo['storageType']> {
 
 		const setting = await settingService.query(c);
 		const { bucket, endpoint, s3AccessKey, s3SecretKey } = setting;
@@ -21,7 +26,8 @@ const r2Service = {
 		return 'KV';
 	},
 
-	async putObj(c, key, content, metadata) {
+	// 写入存储对象。
+	async putObj(c: ServiceContext, key: string, content: string | ArrayBuffer | Uint8Array, metadata: R2HTTPMetadata): Promise<void> {
 
 		const storageType = await this.storageType(c);
 
@@ -41,7 +47,8 @@ const r2Service = {
 
 	},
 
-	async getObj(c, key) {
+	// 读取存储对象。
+	async getObj(c: ServiceContext, key: string): Promise<Response | R2ObjectBody | null> {
 		const storageType = await this.storageType(c);
 
 		if (storageType === 'KV') {
@@ -61,7 +68,8 @@ const r2Service = {
 	 * Always returns a Response (or null if missing) so HTTP handlers
 	 * can serve KV / R2 / S3 the same way.
 	 */
-	async toObjResp(c, key) {
+	// 生成文件响应。
+	async toObjResp(c: ServiceContext, key: string): Promise<Response | null> {
 		try {
 			const storageType = await this.storageType(c);
 
@@ -97,7 +105,8 @@ const r2Service = {
 		}
 	},
 
-	async delete(c, key) {
+	// 删除存储对象。
+	async delete(c: ServiceContext, key: string | string[]): Promise<void> {
 
 		const storageType = await this.storageType(c);
 

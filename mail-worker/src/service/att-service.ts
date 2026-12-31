@@ -1,3 +1,8 @@
+import type { Att } from '../entity/att';
+import type { AttachmentDto } from '../entity/dto/att';
+import type { EmailIdDto } from '../entity/dto/email';
+import type { InlineHtmlVo } from '../entity/vo/att';
+import type { ServiceContext } from '../hono/context';
 import orm from '../entity/orm';
 import { att } from '../entity/att';
 import { and, eq, isNull, inArray, desc } from 'drizzle-orm';
@@ -14,19 +19,23 @@ import { ATT_CACHE_CONTROL, isDangerousAttType, isSafeInlineAtt } from '../utils
 import { sleep } from '../utils/time-utils';
 import { errorDetails } from '../error/error-details';
 
+// 邮件附件。
+
 const attService = {
 
-	async prepareAttachments(attachments) {
+	// 计算附件存储键与大小。
+	async prepareAttachments(attachments: AttachmentDto[]): Promise<void> {
 		for (const attachment of attachments) {
 			attachment.key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(attachment.content) + fileUtils.getExtFileName(attachment.filename);
-			attachment.size = attachment.content.length ?? attachment.content.byteLength;
+			attachment.size = attachment.content instanceof ArrayBuffer ? attachment.content.byteLength : attachment.content.length;
 		}
 	},
 
-	async uploadAttachments(c, attachments, emailId) {
+	// 上传收件附件。
+	async uploadAttachments(c: ServiceContext, attachments: AttachmentDto[], emailId: number): Promise<void> {
 		const maxAttempts = 3;
 		for (const [index, attachment] of attachments.entries()) {
-			const metadata = {
+			const metadata: R2HTTPMetadata = {
 				contentType: isDangerousAttType(attachment.mimeType)
 					? 'application/octet-stream'
 					: attachment.mimeType,
@@ -56,7 +65,8 @@ const attService = {
 		}
 	},
 
-	list(c, params, userId) {
+	// 列出普通附件。
+	list(c: ServiceContext, params: EmailIdDto, userId: number): Promise<Att[]> {
 		const { emailId } = params;
 
 		return orm(c).select().from(att).where(
@@ -69,7 +79,8 @@ const attService = {
 		).all();
 	},
 
-	async toImageUrlHtml(c, content) {
+	// 提取正文图片并换成 CID 引用。
+	async toImageUrlHtml(c: ServiceContext, content: string): Promise<InlineHtmlVo> {
 
 		const { r2Domain } = await settingService.query(c);
 
@@ -89,7 +100,7 @@ const attService = {
 
 				img.attrs.set('src', 'cid:' + cid);
 
-				const attData = {};
+				const attData: AttachmentDto = {};
 				attData.key = key;
 				attData.filename = file.name;
 				attData.mimeType = file.type;
@@ -117,7 +128,7 @@ const attService = {
 				const cid = uuidv4().replace(/-/g, '')
 				img.attrs.set('src', 'cid:' + cid);
 
-				const attData = {};
+				const attData: AttachmentDto = {};
 
 				if (fromOss) {
 					attData.key = src.replace(ossDomain + '/','');
@@ -176,7 +187,8 @@ const attService = {
 		return { imageDataList, html: renderTags(content, images) };
 	},
 
-	async prepareSendAttachments(attachments) {
+	// 准备待发送的附件。
+	async prepareSendAttachments(attachments: AttachmentDto[]): Promise<AttachmentDto[]> {
 		const files = [];
 		for (const { content, filename, type } of attachments) {
 			const buff = fileUtils.base64ToUint8Array(content);
@@ -186,7 +198,8 @@ const attService = {
 		return files;
 	},
 
-	async uploadSentAttachments(c, images, files) {
+	// 上传发件图片与文件。
+	async uploadSentAttachments(c: ServiceContext, images: AttachmentDto[], files: AttachmentDto[]): Promise<void> {
 		for (const attData of images) {
 			if (!attData.buff) {
 				continue;
@@ -210,15 +223,18 @@ const attService = {
 
 	},
 
-	async removeByUserIds(c, userIds) {
+	// 按用户批量清理附件。
+	async removeByUserIds(c: ServiceContext, userIds: number[]): Promise<void> {
 		await this.removeAttByField(c, 'user_id', userIds);
 	},
 
-	async removeByEmailIds(c, emailIds) {
+	// 按邮件批量清理附件。
+	async removeByEmailIds(c: ServiceContext, emailIds: number[]): Promise<void> {
 		await this.removeAttByField(c, 'email_id', emailIds);
 	},
 
-	selectByEmailIds(c, emailIds) {
+	// 查询邮件的文件附件。
+	selectByEmailIds(c: ServiceContext, emailIds: number[]): Promise<Att[]> {
 		return orm(c).select().from(att).where(
 			and(
 				inArray(att.emailId, emailIds),
@@ -227,7 +243,8 @@ const attService = {
 			.all();
 	},
 
-	async removeAttByField(c, fieldName, fieldValues) {
+	// 按关联字段清理附件记录与文件。
+	async removeAttByField(c: ServiceContext, fieldName: string, fieldValues: number[]): Promise<void> {
 
 		const sqlList = [];
 
@@ -253,7 +270,7 @@ const attService = {
 
 		const attListResult = await c.env.db.batch(sqlList);
 
-		const delKeyList = attListResult.flatMap(r => r.results ? r.results.map(row => row.key) : []);
+		const delKeyList = attListResult.flatMap((r: D1Result<{ key: string }>) => r.results ? r.results.map(row => row.key) : []);
 
 		if (delKeyList.length > 0) {
 			try {
@@ -265,7 +282,8 @@ const attService = {
 
 	},
 
-	async batchDelete(c, keys) {
+	// 分批移除存储对象。
+	async batchDelete(c: ServiceContext, keys: string[]): Promise<void> {
 		if (!keys.length) return;
 
 		const BATCH_SIZE = 1000;
@@ -277,11 +295,13 @@ const attService = {
 
 	},
 
-	async removeByAccountId(c, accountId) {
+	// 清理邮箱附件。
+	async removeByAccountId(c: ServiceContext, accountId: number): Promise<void> {
 		await this.removeAttByField(c, "account_id", [accountId])
 	},
 
-	selectOneByKeys(c, keys) {
+	// 按存储键查询最近的附件。
+	selectOneByKeys(c: ServiceContext, keys: string[]): Att[] | Promise<Att[]> {
 		if (!keys || keys.length === 0) {
 			return []
 		}
@@ -289,7 +309,7 @@ const attService = {
 	},
 
 	// attachments/、/attachments/、../attachments/ 都收成存储 key。
-	fromAttSrc(src) {
+	fromAttSrc(src: string): string | null {
 		if (!src) {
 			return null;
 		}

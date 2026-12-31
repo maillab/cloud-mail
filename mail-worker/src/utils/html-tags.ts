@@ -1,7 +1,18 @@
 import { decodeHTMLAttribute, escapeAttribute } from 'entities';
 
 // 只解析需要改写的标签，保留原文的其余部分。跳过注释和原始文本中的伪标签。
-export function scanTags(html, select) {
+export interface HtmlTag {
+	name: string;
+	attrs: Map<string, string>;
+	closing: boolean;
+	selfClosing: boolean;
+	body: string;
+	start: number;
+	end: number;
+	remove?: boolean;
+}
+
+export function scanTags(html: string, select: (name: string, tail: string, closing: boolean) => boolean): HtmlTag[] {
 	const start = /<!--|<(\/?)([a-z][\w:-]*)(?=[\s/>])/gi;
 	const end = /(?:[^"'<>]|"[^"]*"|'[^']*')*>/y;
 	const rawEnd = /<\/(script|style|textarea|title)\s*>/gi;

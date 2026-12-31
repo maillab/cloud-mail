@@ -1,3 +1,9 @@
+import type { RunnableQuery } from 'drizzle-orm/runnable-query';
+import type { UserCountVo, PageVo } from '../entity/vo/common';
+import type { Account, AccountInto } from '../entity/account';
+import type { AccountAddDto, AccountListDto, UserAccountsDto, AccountIdDto, AccountNameDto } from '../entity/dto/account';
+import type { AccountVo } from '../entity/vo/account';
+import type { ServiceContext } from '../hono/context';
 import BizError from '../error/biz-error';
 import verifyUtils from '../utils/verify-utils';
 import emailUtils from '../utils/email-utils';
@@ -13,9 +19,12 @@ import roleService from './role-service';
 import { t } from '../i18n/i18n';
 import verifyRecordService from './verify-record-service';
 
+// 邮箱账号。
+
 const accountService = {
 
-	async add(c, params, userId) {
+	// 新增并返回验证状态。
+	async add(c: ServiceContext, params: AccountAddDto, userId: number): Promise<AccountVo> {
 
 		const { addEmailVerify , addEmail, manyEmail, addVerifyCount, minEmailPrefix, emailPrefixFilter } = await settingService.query(c);
 
@@ -103,15 +112,16 @@ const accountService = {
 			addVerifyOpen = row.count >= addVerifyCount
 		}
 
-		accountRow.addVerifyOpen = addVerifyOpen
-		return accountRow;
+		return { ...accountRow, addVerifyOpen };
 	},
 
-	selectByEmailIncludeDel(c, email) {
+	// 按地址查询账号，包含已删除项。
+	selectByEmailIncludeDel(c: ServiceContext, email: string): Promise<Account | undefined> {
 		return orm(c).select().from(account).where(sql`${account.email} COLLATE NOCASE = ${email}`).get();
 	},
 
-	list(c, params, userId) {
+	// 按游标列出邮箱。
+	list(c: ServiceContext, params: AccountListDto, userId: number): Promise<Account[]> {
 
 		let { accountId, size, lastSort } = params;
 
@@ -148,7 +158,8 @@ const accountService = {
 			.all();
 	},
 
-	async delete(c, params, userId) {
+	// 删除当前用户的邮箱。
+	async delete(c: ServiceContext, params: AccountIdDto, userId: number): Promise<void> {
 
 		let { accountId } = params;
 
@@ -175,22 +186,26 @@ const accountService = {
 			.run();
 	},
 
-	selectById(c, accountId) {
+	// 查询可用账号。
+	selectById(c: ServiceContext, accountId: number): Promise<Account | undefined> {
 		return orm(c).select().from(account).where(
 			and(eq(account.accountId, accountId),
 				eq(account.isDel, isDel.NORMAL)))
 			.get();
 	},
 
-	async insert(c, params) {
+	// 写入单个账号。
+	async insert(c: ServiceContext, params: AccountInto): Promise<void> {
 		await orm(c).insert(account).values({ ...params }).returning();
 	},
 
-	async insertList(c, list) {
+	// 批量写入账号。
+	async insertList(c: ServiceContext, list: AccountInto[]): Promise<void> {
 		await orm(c).insert(account).values(list).run();
 	},
 
-	userAccountCountQuery(db, userIds, del = isDel.NORMAL) {
+	// 构建各用户的邮箱数量查询。
+	userAccountCountQuery(db: ReturnType<typeof orm>, userIds: number[], del: number = isDel.NORMAL): RunnableQuery<UserCountVo[], 'sqlite'> {
 		return db
 			.select({
 				userId: account.userId,
@@ -204,20 +219,24 @@ const accountService = {
 			.groupBy(account.userId);
 	},
 
-	async countUserAccount(c, userId) {
+	// 统计用户可用邮箱。
+	async countUserAccount(c: ServiceContext, userId: number): Promise<number> {
 		const { num } = await orm(c).select({num: count()}).from(account).where(and(eq(account.userId, userId),eq(account.isDel, isDel.NORMAL))).get();
 		return num;
 	},
 
-	async restoreByEmail(c, email) {
+	// 按地址恢复邮箱。
+	async restoreByEmail(c: ServiceContext, email: string): Promise<void> {
 		await orm(c).update(account).set({isDel: isDel.NORMAL}).where(sql`${account.email} COLLATE NOCASE = ${email}`).run();
 	},
 
-	async restoreByUserId(c, userId) {
+	// 恢复用户邮箱。
+	async restoreByUserId(c: ServiceContext, userId: number): Promise<void> {
 		await orm(c).update(account).set({isDel: isDel.NORMAL}).where(eq(account.userId, userId)).run();
 	},
 
-	async setName(c, params, userId) {
+	// 更改显示名称。
+	async setName(c: ServiceContext, params: AccountNameDto, userId: number): Promise<void> {
 		const { name, accountId } = params
 		if (name.length > 30) {
 			throw new BizError(t('usernameLengthLimit'));
@@ -225,7 +244,8 @@ const accountService = {
 		await orm(c).update(account).set({name}).where(and(eq(account.userId, userId),eq(account.accountId, accountId))).run();
 	},
 
-	async allAccount(c, params) {
+	// 分页查询用户的附属邮箱。
+	async allAccount(c: ServiceContext, params: UserAccountsDto): Promise<PageVo<Account>> {
 
 		let { userId, num, size } = params
 
@@ -248,14 +268,15 @@ const accountService = {
 		return { list, total }
 	},
 
-	async physicsDelete(c, params) {
+	// 彻底删除邮箱及关联数据。
+	async physicsDelete(c: ServiceContext, params: AccountIdDto): Promise<void> {
 		const { accountId } = params
 		await emailService.physicsDeleteByAccountId(c, accountId)
 		await orm(c).delete(account).where(eq(account.accountId, accountId)).run();
 	},
 
-	async setAllReceive(c, params, userId) {
-		let a = null
+	// 切换收取全部邮件。
+	async setAllReceive(c: ServiceContext, params: AccountIdDto, userId: number): Promise<void> {
 		const { accountId } = params;
 		const accountRow = await this.selectById(c, accountId);
 		if (accountRow.userId !== userId) {
@@ -265,7 +286,8 @@ const accountService = {
 		await orm(c).update(account).set({ allReceive: accountRow.allReceive ? 0 : 1 }).where(eq(account.accountId, accountId)).run();
 	},
 
-	async setAsTop(c, params, userId) {
+	// 置顶邮箱。
+	async setAsTop(c: ServiceContext, params: AccountIdDto, userId: number): Promise<void> {
 		const { accountId } = params;
 		const userRow = await userService.selectById(c, userId);
 		const mainAccountRow = await accountService.selectByEmailIncludeDel(c, userRow.email);

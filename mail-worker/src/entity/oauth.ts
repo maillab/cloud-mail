@@ -15,3 +15,5 @@ export const oauth = sqliteTable('oauth', {
 	userId: integer('user_id').default(0).notNull()
 });
 
+export type OAuth = typeof oauth.$inferSelect;
+export type OAuthInto = typeof oauth.$inferInsert;

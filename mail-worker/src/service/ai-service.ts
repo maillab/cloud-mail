@@ -1,8 +1,14 @@
+import type { Email } from '../entity/email';
+import type { Setting } from '../entity/setting';
+import type { ServiceContext } from '../hono/context';
 import emailUtils from '../utils/email-utils';
 import { settingConst } from '../const/entity-const';
 
+// 验证码提取。
+
 const aiService = {
-	async extractCode(c, email, options = {}) {
+	// 提取邮件中的验证码。
+	async extractCode(c: ServiceContext, email: Pick<import('postal-mime').Email, 'subject' | 'text' | 'html' | 'from'>, options: Partial<Pick<Setting, 'aiCode' | 'aiCodeFilter'>> = {}): Promise<string> {
 		if (!this.shouldExtractCode(options.aiCode, options.aiCodeFilter, email)) {
 			return '';
 		}
@@ -51,7 +57,8 @@ const aiService = {
 		}
 	},
 
-	shouldExtractCode(aiCode, aiCodeFilterStr, email) {
+	// 检查是否允许提取验证码。
+	shouldExtractCode(aiCode: number, aiCodeFilterStr: string, email: Pick<import('postal-mime').Email, 'subject' | 'text' | 'html' | 'from'>): boolean {
 		if (aiCode !== settingConst.aiCode.OPEN) {
 			return false;
 		}

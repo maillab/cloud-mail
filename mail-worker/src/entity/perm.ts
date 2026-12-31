@@ -8,3 +8,6 @@ export const perm = sqliteTable('perm', {
 	sort: integer('sort')
 });
 export default perm
+
+export type Perm = typeof perm.$inferSelect;
+export type PermInto = typeof perm.$inferInsert;

@@ -1,3 +1,8 @@
+import type { OAuth } from '../entity/oauth';
+import type { User } from '../entity/user';
+import type { LoginDto, RegisterDto } from '../entity/dto/login';
+import type { RegisterVo, AuthInfoVo } from '../entity/vo/login';
+import type { ServiceContext } from '../hono/context';
 import orm from '../entity/orm';
 import permService from './perm-service';
 import cache, { cacheQuery } from '../infra/cache';
@@ -23,9 +28,12 @@ import { toUtc } from '../utils/date-uitil';
 import { t } from '../i18n/i18n.js';
 import verifyRecordService from './verify-record-service';
 
+// 登录、注册与会话。
+
 const loginService = {
 
-	async getAuthInfo(c, userId, requirePerms) {
+	// 查询会话和可选的权限列表。
+	async getAuthInfo(c: ServiceContext, userId: number, requirePerms: boolean): Promise<AuthInfoVo> {
 		const key = KvConst.AUTH_INFO + userId;
 		if (!requirePerms) {
 			return { authInfo: await cache(c).get(key, { type: 'json' }) };
@@ -38,11 +46,12 @@ const loginService = {
 		]);
 		return {
 			authInfo: row ? JSON.parse(row.value) : null,
-			permKeys: perms.map(perm => perm.permKey)
+			permKeys: perms.map((perm: { permKey: string }) => perm.permKey)
 		};
 	},
 
-	async register(c, params, oauthRow = null) {
+	// 创建用户并按需绑定第三方账号。
+	async register(c: ServiceContext, params: RegisterDto, oauthRow: OAuth | null = null): Promise<RegisterVo | Pick<User, 'userId'>> {
 
 		const { email, password, token, code } = params;
 
@@ -186,11 +195,13 @@ const loginService = {
 
 	},
 
-	async registerVerify() {
+	// 注册验证预留入口。
+	async registerVerify(): Promise<void> {
 
 	},
 
-	async handleOpenRegKey(c, regKey, code) {
+	// 处理必填注册码。
+	async handleOpenRegKey(c: ServiceContext, regKey: number, code: string): Promise<Pick<User, 'type' | 'regKeyId'>> {
 
 		if (!code) {
 			throw new BizError(t('emptyRegKey'));
@@ -213,7 +224,8 @@ const loginService = {
 		return { type: regKeyRow.roleId, regKeyId: regKeyRow.regKeyId };
 	},
 
-	async useDefaultRole(c, email) {
+	// 查询默认角色。
+	async useDefaultRole(c: ServiceContext, email: string): Promise<number> {
 		const defaultRole = await roleService.selectDefaultRole(c)
 		if (!roleService.hasAvailDomainPerm(defaultRole.availDomain, email)) {
 			throw new BizError(t('noDomainPermReg'), 403)
@@ -221,7 +233,8 @@ const loginService = {
 		return defaultRole.roleId
 	},
 
-	async handleOpenOptional(c, regKey, code) {
+	// 处理可选注册码。
+	async handleOpenOptional(c: ServiceContext, regKey: number, code: string): Promise<Pick<User, 'type' | 'regKeyId'> | null> {
 
 		if (!code) {
 			return null
@@ -240,7 +253,8 @@ const loginService = {
 		return { type: regKeyRow.roleId, regKeyId: regKeyRow.regKeyId };
 	},
 
-	async login(c, params, noVerifyPwd = false) {
+	// 验证身份并创建会话。
+	async login(c: ServiceContext, params: LoginDto | { email: string; password: null; token?: never }, noVerifyPwd = false): Promise<string> {
 
 		const { email, password, token } = params;
 
@@ -306,11 +320,12 @@ const loginService = {
 		return jwt;
 	},
 
-	async logout(c, userId) {
+	// 移除当前会话。
+	async logout(c: ServiceContext, userId: number): Promise<void> {
 		const token = await userContext.getToken(c);
 		const authInfo = await cache(c).get(KvConst.AUTH_INFO + userId, { type: 'json' });
 		if (!authInfo) return;
-		const index = authInfo.tokens.findIndex(item => item === token);
+		const index = authInfo.tokens.findIndex((item: string) => item === token);
 		if (index < 0) return;
 		authInfo.tokens.splice(index, 1);
 		await cache(c).put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });

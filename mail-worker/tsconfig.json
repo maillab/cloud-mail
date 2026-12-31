@@ -1,0 +1,20 @@
+{
+	"compilerOptions": {
+		"target": "ES2022",
+		"module": "Preserve",
+		"lib": [
+			"ES2022"
+		],
+		"types": [
+			"@cloudflare/workers-types",
+			"node"
+		],
+		"skipLibCheck": true,
+		"noEmit": true,
+		"strict": false,
+		"noImplicitThis": true
+	},
+	"include": [
+		"src/**/*.ts"
+	]
+}

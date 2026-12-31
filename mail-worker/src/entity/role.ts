@@ -18,3 +18,6 @@ export const role = sqliteTable('role', {
 	folderCount: integer('folder_count').default(5).notNull()
 });
 export default role
+
+export type Role = typeof role.$inferSelect;
+export type RoleInto = typeof role.$inferInsert;

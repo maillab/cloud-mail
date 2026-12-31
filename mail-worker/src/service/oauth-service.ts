@@ -1,3 +1,9 @@
+import type { OAuthTokenVo, OAuthProfileVo, OAuthLoginVo } from '../entity/vo/login';
+import type { OAuth, OAuthInto } from '../entity/oauth';
+import type { Setting } from '../entity/setting';
+import type { OAuthLoginDto, OAuthBindDto } from '../entity/dto/login';
+import type { RuntimeSettingVo } from '../entity/vo/setting';
+import type { ServiceContext } from '../hono/context';
 import BizError from "../error/biz-error";
 import orm from "../entity/orm";
 import {oauth} from "../entity/oauth";
@@ -8,9 +14,12 @@ import cryptoUtils from "../utils/crypto-utils";
 import settingService from "./setting-service";
 import {t} from '../i18n/i18n';
 
+// 第三方账号授权。
+
 const oauthService = {
 
-	async bindUser(c, params) {
+	// 绑定新用户并登录。
+	async bindUser(c: ServiceContext, params: OAuthBindDto): Promise<OAuthLoginVo> {
 
 		const { email, oauthUserId, code } = params;
 
@@ -19,14 +28,17 @@ const oauthService = {
 		if (!oauthRow) throw new BizError(t('authExpired'));
 		if (oauthRow.userId !== 0) throw new BizError('用户已绑定有邮箱');
 
-		const { userId } = await loginService.register(c, { email, password: cryptoUtils.genRandomPwd(), code }, oauthRow);
+		const registration = await loginService.register(c, { email, password: cryptoUtils.genRandomPwd(), code }, oauthRow);
+		if (!('userId' in registration)) throw new BizError(t('authExpired'));
+		const { userId } = registration;
 
 		const jwtToken = await loginService.login(c, { email, password: null }, true);
 
 		return { userInfo: { ...oauthRow, userId }, token: jwtToken };
 	},
 
-	async linuxDoLogin(c, params) {
+	// 使用 Linux DO 登录。
+	async linuxDoLogin(c: ServiceContext, params: OAuthLoginDto): Promise<OAuthLoginVo> {
 
 		const { code, redirectUri } = params;
 
@@ -50,7 +62,7 @@ const oauthService = {
 			throw new BizError(tokenRes.statusText)
 		}
 
-		const token = await tokenRes.json()
+		const token = await tokenRes.json<OAuthTokenVo>()
 
 		const userRes = await fetch('https://connect.linux.do/api/user', {
 			headers: {
@@ -62,7 +74,7 @@ const oauthService = {
 			throw new BizError(userRes.statusText)
 		}
 
-		const userInfo = await userRes.json();
+		const userInfo = await userRes.json<OAuthProfileVo>();
 
 		userInfo.oauthUserId = String(userInfo.id);
 		userInfo.active = userInfo.active ? 0 : 1;
@@ -74,7 +86,8 @@ const oauthService = {
 		return await this.saveAndLogin(c, userInfo)
 	},
 
-	async githubLogin(c, params) {
+	// 使用 GitHub 登录。
+	async githubLogin(c: ServiceContext, params: OAuthLoginDto): Promise<OAuthLoginVo> {
 
 		const { code, redirectUri } = params;
 
@@ -99,7 +112,7 @@ const oauthService = {
 			throw new BizError(tokenRes.statusText);
 		}
 
-		const token = await tokenRes.json();
+		const token = await tokenRes.json<OAuthTokenVo>();
 
 		if (token.error) {
 			throw new BizError(token.error_description || token.error);
@@ -116,7 +129,7 @@ const oauthService = {
 			throw new BizError(userRes.statusText);
 		}
 
-		const userInfo = await userRes.json();
+		const userInfo = await userRes.json<OAuthProfileVo>();
 
 		userInfo.oauthUserId = String(userInfo.id);
 		userInfo.username = userInfo.login;
@@ -126,7 +139,8 @@ const oauthService = {
 		return await this.saveAndLogin(c, userInfo);
 	},
 
-	async googleLogin(c, params) {
+	// 使用 Google 登录。
+	async googleLogin(c: ServiceContext, params: OAuthLoginDto): Promise<OAuthLoginVo> {
 
 		const { code, redirectUri } = params;
 
@@ -150,7 +164,7 @@ const oauthService = {
 			throw new BizError(tokenRes.statusText);
 		}
 
-		const token = await tokenRes.json();
+		const token = await tokenRes.json<OAuthTokenVo>();
 
 		const userRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
 			headers: {
@@ -162,7 +176,7 @@ const oauthService = {
 			throw new BizError(userRes.statusText);
 		}
 
-		const userInfo = await userRes.json();
+		const userInfo = await userRes.json<OAuthProfileVo>();
 
 		userInfo.oauthUserId = String(userInfo.sub);
 		userInfo.username = userInfo.email;
@@ -173,7 +187,8 @@ const oauthService = {
 		return await this.saveAndLogin(c, userInfo);
 	},
 
-	async saveAndLogin(c, userInfo) {
+	// 保存授权资料并检查绑定状态。
+	async saveAndLogin(c: ServiceContext, userInfo: OAuthInto): Promise<OAuthLoginVo> {
 
 		const oauthRow = await this.saveUser(c, userInfo);
 		const userRow = await userService.selectByIdIncludeDel(c, oauthRow.userId);
@@ -186,7 +201,8 @@ const oauthService = {
 		return { userInfo: oauthRow, token: JwtToken };
 	},
 
-	async saveUser(c, userInfo) {
+	// 新增或更新授权资料。
+	async saveUser(c: ServiceContext, userInfo: OAuthInto): Promise<OAuth> {
 
 		const userInfoRow = await this.getById(c, userInfo.oauthUserId);
 
@@ -198,26 +214,30 @@ const oauthService = {
 
 	},
 
-	assertEnabled(setting, switchKey) {
+	// 检查授权渠道开关。
+	assertEnabled(setting: RuntimeSettingVo, switchKey: keyof Setting): void {
 		if (setting[switchKey] !== 0) {
 			throw new BizError(t('oauthDisabled'));
 		}
 	},
 
-	async getById(c, oauthUserId) {
+	// 查询授权账号。
+	async getById(c: ServiceContext, oauthUserId: string): Promise<OAuth | undefined> {
 		return await orm(c).select().from(oauth).where(eq(oauth.oauthUserId, oauthUserId)).get();
 	},
 
-	async deleteByUserId(c, userId) {
+	// 按用户移除绑定。
+	async deleteByUserId(c: ServiceContext, userId: number): Promise<void> {
 		await this.deleteByUserIds(c, [userId]);
 	},
 
-	async deleteByUserIds(c, userIds) {
+	// 批量移除绑定。
+	async deleteByUserIds(c: ServiceContext, userIds: number[]): Promise<void> {
 		await orm(c).delete(oauth).where(inArray(oauth.userId, userIds)).run();
 	},
 
 	//定时任务凌晨清除未绑定邮箱的oauth用户
-	async clearNoBindOathUser(c) {
+	async clearNoBindOathUser(c: ServiceContext): Promise<void> {
 		await orm(c).delete(oauth).where(eq(oauth.userId, 0)).run();
 	},
 

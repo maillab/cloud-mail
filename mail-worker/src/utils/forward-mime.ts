@@ -114,7 +114,7 @@ const forwardMime = {
 		return `${headers.join('\r\n')}\r\n\r\n${parts.join('\r\n')}`;
 	},
 
-	async send(binding, params, envelopeTo) {
+	async send(binding, params, envelopeTo): Promise<{ data: { id: string }; error?: { message: string } }> {
 		const { EmailMessage } = await import('cloudflare:email');
 		const message = new EmailMessage(params.accountEmail, envelopeTo, this.build(params));
 		const result = await binding.send(message);

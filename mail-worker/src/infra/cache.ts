@@ -29,7 +29,7 @@ export default function cache(c) {
 			}
 		},
 
-		async put(key, value, { expirationTtl } = {}) {
+		async put(key, value, { expirationTtl }: { expirationTtl?: number } = {}) {
 			const expireTime = expirationTtl == null ? null : now() + expirationTtl;
 			await db.insert(table).values({ key, value, expireTime })
 				.onConflictDoUpdate({ target: table.key, set: { value, expireTime } }).run();

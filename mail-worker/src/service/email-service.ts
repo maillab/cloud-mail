@@ -1,3 +1,41 @@
+import type { RunnableQuery } from 'drizzle-orm/runnable-query';
+import type { UserCountVo } from '../entity/vo/common';
+import type { Att } from '../entity/att';
+import type { Email, EmailInto } from '../entity/email';
+import type { AttachmentDto } from '../entity/dto/att';
+import type { QueryNumber } from '../entity/dto/common';
+import type {
+	MailSearchDto,
+	EmailLatestDto,
+	EmailListDto,
+	AllEmailListDto,
+	EmailBatchDeleteDto,
+	EmailIdDto,
+	EmailDeleteDto,
+	EmailIdsDto,
+	EmailReadDto,
+	EmailAccessDto,
+	EmailSendDto,
+	EmailStatusDto,
+	CloudflareEmailDto,
+	DeliveryDto,
+	SentEmailDto,
+	DeliveryContextDto
+} from '../entity/dto/email';
+import type { BinaryAttachmentVo, CloudflareAttachmentVo } from '../entity/vo/att';
+import type {
+	EmailHeaderVo,
+	AllEmailItemVo,
+	EmailListVo,
+	EmailDetailVo,
+	EmailPartialSendVo,
+	CloudflareSendVo,
+	DeliveryVo
+} from '../entity/vo/email';
+import type { ServiceContext } from '../hono/context';
+import type { SQL } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
+import type { CreateEmailOptions, CreateEmailResponse, CreateBatchResponse, Attachment } from 'resend';
 import orm from '../entity/orm';
 import email from '../entity/email';
 import { emailListColumns } from '../lib/email-list-columns';
@@ -29,16 +67,20 @@ import verifyUtils from '../utils/verify-utils';
 import { notifyMailWsFromContext } from '../websocket/notify';
 import proxyService from './proxy-service';
 
+// 邮件查询、收发和清理。
+
 const EMAIL_LIST_TEXT_LEN = 200;
 
 const emailService = {
 
-	toListText(item) {
+	// 生成列表摘要。
+	toListText(item: Pick<EmailInto, 'text' | 'content'>): string {
 		const raw = emailUtils.htmlToListText(item.content) || emailUtils.formatText(item.text);
 		return raw.replace(/\s+/g, ' ').trim().slice(0, EMAIL_LIST_TEXT_LEN);
 	},
 
-	async list(c, params, userId) {
+	// 查询个人邮件和首屏统计。
+	async list(c: ServiceContext, params: EmailListDto, userId: number): Promise<EmailListVo> {
 
 		let {
 			emailId,
@@ -100,7 +142,7 @@ const emailService = {
 		// 回收站按当前页的邮件逐条查星标，避免关联星标表改变创建时间索引的扫描顺序。
 		const starFilter = and(eq(star.emailId, email.emailId), eq(star.userId, userId));
 		const starId = trash
-			? sql`(select ${star.starId} from ${star} where ${starFilter} limit 1)`
+			? sql<number>`(select ${star.starId} from ${star} where ${starFilter} limit 1)`
 			: star.starId;
 		const db = orm(c);
 		const query = db
@@ -120,7 +162,7 @@ const emailService = {
 		}
 
 		const listQuery = query.limit(size);
-		const queries = [listQuery];
+		const queries: [typeof listQuery, ...BatchItem<'sqlite'>[]] = [listQuery];
 		if (!cursor) {
 			queries.push(db.select({ total: count() }).from(email)
 				.innerJoin(account, eq(account.accountId, email.accountId))
@@ -157,7 +199,7 @@ const emailService = {
 	},
 
 	// 个人详情限制邮件归属和可见状态，管理端由 all-email:query 权限独立授权。
-	async message(c, id, { userId, admin = false }) {
+	async message(c: ServiceContext, id: QueryNumber, { userId, admin = false }: EmailAccessDto): Promise<EmailDetailVo> {
 		const emailId = Number(id);
 		if (!Number.isSafeInteger(emailId) || emailId <= 0) throw new BizError(t('mailNotFound'), 404);
 		const db = orm(c);
@@ -170,12 +212,11 @@ const emailService = {
 					eq(account.isDel, isDel.NORMAL), inArray(email.isDel, [isDel.NORMAL, emailConst.TRASH])))
 				.get();
 		if (!item) throw new BizError(t('mailNotFound'), 404);
-		item.attList = await attService.selectByEmailIds(c, [emailId]);
-		return item;
+		return { ...item, attList: await attService.selectByEmailIds(c, [emailId]) };
 	},
 
 	// 时间范围先通过窄索引筛出 ID，避免逐行读取大字段之后的 create_time。
-	createTimeCondition({ startDate, endDate, userId }) {
+	createTimeCondition({ startDate, endDate, userId }: MailSearchDto & { userId?: number }): SQL | null {
 		if (!startDate && !endDate) return null;
 		const parts = [];
 		if (userId) parts.push(sql`e.user_id = ${userId}`);
@@ -186,7 +227,7 @@ const emailService = {
 
 	// 两个地址分别扫描各自的索引；UNION 去重，避免同时命中时重复计数。
 	// 显式指定索引，避免 D1 为 UNION 合并排序而改用表扫描。
-	emailAddressCondition(pattern) {
+	emailAddressCondition(pattern: string): SQL {
 		return sql`${email.emailId} IN (
 			SELECT e.email_id FROM email AS e INDEXED BY idx_email_to_email_nocase WHERE e.to_email COLLATE NOCASE LIKE ${pattern}
 			UNION
@@ -194,6 +235,7 @@ const emailService = {
 		)`;
 	},
 
+	// 构建邮箱与文件夹筛选条件。
 	emailListFilters({
 		userId,
 		accountId,
@@ -205,7 +247,7 @@ const emailService = {
 		searchType,
 		startDate,
 		endDate,
-	}) {
+	}: MailSearchDto & { userId: number; accountId: number; type: number; allReceive: number; trash: boolean; folderId: number }): SQL[] {
 		const conditions = [
 			eq(email.userId, userId),
 			eq(email.isDel, trash ? emailConst.TRASH : isDel.NORMAL),
@@ -222,7 +264,8 @@ const emailService = {
 		return conditions.concat(this.mailSearchFilters({ text, searchType, startDate, endDate }, userId));
 	},
 
-	mailSearchFilters({ text, searchType, startDate, endDate }, userId) {
+	// 构建搜索条件。
+	mailSearchFilters({ text, searchType, startDate, endDate }: MailSearchDto, userId?: number): SQL[] {
 		const conditions = [];
 		if (text?.trim() && searchType) {
 			const searchText = `%${text.trim()}%`;
@@ -259,7 +302,8 @@ const emailService = {
 		return conditions;
 	},
 
-	allEmailListFilters({ emailId, name, subject, accountEmail, userEmail, type, timeSort, text, searchType, startDate, endDate }) {
+	// 构建管理端查询条件。
+	allEmailListFilters({ emailId, name, subject, accountEmail, userEmail, type, timeSort, text, searchType, startDate, endDate }: AllEmailListDto & { emailId?: number }): SQL[] {
 		const conditions = [];
 
 		if (type === 'send') {
@@ -329,25 +373,26 @@ const emailService = {
 	},
 
 	// 首次删除仅将正常邮件移入回收站（0 → 2）。重复删除不会重置移入时间。
-	async delete(c, { emailIds }, userId) {
+	async delete(c: ServiceContext, { emailIds }: EmailDeleteDto, userId: number): Promise<void> {
 		await orm(c).update(email).set({ isDel: emailConst.TRASH, trashTime: sql`CURRENT_TIMESTAMP` })
 			.where(this.userMailFilter(userId, emailIds, isDel.NORMAL)).run();
 	},
 
 	// 恢复时清空移入时间，原 accountId 和 type 决定邮件回到哪个邮箱的收件箱或已发送。
-	async restore(c, { emailIds }, userId) {
+	async restore(c: ServiceContext, { emailIds }: EmailIdsDto, userId: number): Promise<void> {
 		await orm(c).update(email).set({ isDel: isDel.NORMAL, trashTime: null })
 			.where(this.userMailFilter(userId, emailIds, emailConst.TRASH)).run();
 	},
 
 	// 从回收站删除时才应用同步删除设置。关闭时标记为逻辑删除（2 → 1），开启时物理删除。
-	async trashDelete(c, { emailIds }, userId) {
+	async trashDelete(c: ServiceContext, { emailIds }: EmailDeleteDto, userId: number): Promise<void> {
 		const { syncDelete } = await settingService.query(c);
 		const filter = this.userMailFilter(userId, emailIds, emailConst.TRASH);
 		await this.deleteFromTrash(c, filter, syncDelete);
 	},
 
-	async deleteFromTrash(c, filter, syncDelete) {
+	// 按条件清空回收站。
+	async deleteFromTrash(c: ServiceContext, filter: SQL, syncDelete: number): Promise<number> {
 		// 原子地移出回收站，只处理本次成功更新的邮件，避免误删并发恢复的邮件。
 		const deleted = await orm(c).update(email)
 			.set({ isDel: isDel.DELETE, trashTime: null })
@@ -359,7 +404,8 @@ const emailService = {
 		return deleted.length;
 	},
 
-	async receive(c, params, attachments, r2domain) {
+	// 保存来信并上传附件。
+	async receive(c: ServiceContext, params: EmailInto, attachments: AttachmentDto[], r2domain: string): Promise<Email> {
 		if (attachments.length) await attService.prepareAttachments(attachments);
 
 		const cidAttList = attachments.filter(item => item.contentId);
@@ -369,36 +415,38 @@ const emailService = {
 		return emailRow;
 	},
 
-	async insertEmailWithAttachments(c, params, attachments) {
+	// 在同一批次写入邮件和附件。
+	async insertEmailWithAttachments(c: ServiceContext, params: EmailInto, attachments: AttachmentDto[]): Promise<Email & Partial<EmailDetailVo>> {
 		const db = orm(c);
 		const insertEmail = db.insert(email).values({ ...params, summary: this.toListText(params) }).returning();
 		const sent = params.type === emailConst.type.SEND;
 		if (!attachments.length) {
 			const row = await insertEmail.get();
-			if (sent) row.attList = [];
-			return row;
+			return sent ? { ...row, attList: [] } : row;
 		}
 
 		// 本批次只插入一封自增主键的邮件，事务内不会穿插其他邮件写入。
 		const insertedEmail = db.select({ emailId: email.emailId }).from(email)
 			.orderBy(desc(email.emailId)).limit(1);
 		const emailId = sql`${insertedEmail}`;
-		const statements = [insertEmail];
+		const statements: [typeof insertEmail, ...BatchItem<'sqlite'>[]] = [insertEmail];
 		// D1 每条 SQL 最多绑定 100 个参数，分组插入但只提交一次。
 		const batchSize = 6;
 		for (let i = 0; i < attachments.length; i += batchSize) {
 			const rows = attachments.slice(i, i + batchSize).map(item => ({
-				...item, emailId, userId: params.userId, accountId: params.accountId
+				...item, key: item.key, type: typeof item.type === 'number' ? item.type : undefined,
+				related: item.related == null ? null : String(item.related),
+				emailId, userId: params.userId, accountId: params.accountId
 			}));
 			const insert = db.insert(att).values(rows);
 			statements.push(sent ? insert.returning() : insert);
 		}
 		const [[emailRow], ...groups] = await db.batch(statements);
-		if (sent) emailRow.attList = groups.flat().filter(item => item.type === attConst.type.ATT);
-		return emailRow;
+		return sent ? { ...emailRow, attList: groups.flat().filter(item => item.type === attConst.type.ATT) } : emailRow;
 	},
 
-	normalizeAddressList(value) {
+	// 去重并校验收件地址。
+	normalizeAddressList(value: unknown): string[] {
 		if (value == null || value === '') {
 			return [];
 		}
@@ -424,7 +472,7 @@ const emailService = {
 	},
 
 	// 发送入口：公共校验、参数准备、渠道选择和结果汇总。
-	async send(c, params, userId) {
+	async send(c: ServiceContext, params: EmailSendDto, userId: number): Promise<EmailDetailVo[] | EmailPartialSendVo> {
 		let {
 			accountId, //发送账号id
 			name, //发件人名字
@@ -492,12 +540,12 @@ const emailService = {
 		//如果不是管理员，权限设置了发送次数
 		if (c.env.admin !== userRow.email && roleRow.sendCount) {
 
-			if (userRow.sendCount >= roleRow.sendCount) {
+			if (Number(userRow.sendCount) >= roleRow.sendCount) {
 				if (roleRow.sendType === 'day') throw new BizError(t('daySendLimit'), 403);
 				if (roleRow.sendType === 'count') throw new BizError(t('totalSendLimit'), 403);
 			}
 
-			if (userRow.sendCount + quotaCount > roleRow.sendCount) {
+			if (Number(userRow.sendCount) + quotaCount > roleRow.sendCount) {
 				if (roleRow.sendType === 'day') throw new BizError(t('daySendLack'), 403);
 				if (roleRow.sendType === 'count') throw new BizError(t('totalSendLack'), 403);
 			}
@@ -594,7 +642,7 @@ const emailService = {
 		};
 
 		// 全部站内收件人走本地投递；存在站外收件人时优先 CF，其次 Resend。
-		let deliveries;
+		let deliveries: AsyncGenerator<DeliveryVo>;
 		if (allInternal) {
 			deliveries = this.sendInternal(c, context);
 		} else if (useCloudflareEmail) {
@@ -603,12 +651,12 @@ const emailService = {
 			deliveries = this.sendResend(c, context);
 		}
 
-		const emailResults = [];
+		const emailResults: EmailDetailVo[] = [];
 		let sendError = '';
 
 		// 渠道每完成一组发送并保存记录后返回结果，后续发送失败仍保留已完成部分。
 		for await (const delivery of deliveries) {
-			if (delivery.error) {
+			if ('error' in delivery) {
 				sendError = delivery.error.message;
 				break;
 			}
@@ -623,7 +671,7 @@ const emailService = {
 
 		// 分开发送只返回尚未完成的收件人，供前端保留并重试。
 		const sentRecipients = emailResults.flatMap(item =>
-			JSON.parse(item.recipient).map(recipient => recipient.address)
+			JSON.parse(item.recipient).map((recipient: { address: string }) => recipient.address)
 		);
 		return {
 			emails: emailResults,
@@ -633,7 +681,7 @@ const emailService = {
 	},
 
 	// 站内发送：普通发送共用一条发件记录，分开发送则每人一条，再写入站内收件箱。
-	async *sendInternal(c, { separate, sendParams, saveParams }) {
+	async *sendInternal(c: ServiceContext, { separate, sendParams, saveParams }: DeliveryContextDto): AsyncGenerator<DeliveryVo> {
 		const recipientGroups = separate
 			? sendParams.receiveEmail.map(address => [address])
 			: [sendParams.receiveEmail];
@@ -647,7 +695,7 @@ const emailService = {
 	},
 
 	// CF 发送：普通发送一次提交所有收件人，分开发送逐人调用并保存结果。
-	async *sendCloudflare(c, { separate, sendParams, saveParams }) {
+	async *sendCloudflare(c: ServiceContext, { separate, sendParams, saveParams }: DeliveryContextDto): AsyncGenerator<DeliveryVo> {
 		const recipientGroups = separate
 			? sendParams.receiveEmail.map(address => [address])
 			: [sendParams.receiveEmail];
@@ -669,7 +717,7 @@ const emailService = {
 	},
 
 	// Resend 分开发送一次最多提交 100 封独立邮件，普通发送仍调用单封接口。
-	async *sendResend(c, { separate, resendToken, sendParams, saveParams }) {
+	async *sendResend(c: ServiceContext, { separate, resendToken, sendParams, saveParams }: DeliveryContextDto): AsyncGenerator<DeliveryVo> {
 		if (separate && sendParams.receiveEmail.length > 100) {
 			throw new BizError(t('resendRecipientLimit'));
 		}
@@ -707,9 +755,9 @@ const emailService = {
 	},
 
 	// Resolve all addresses once, including when sending separate messages.
-	async latestSenderNames(c, addresses) {
+	async latestSenderNames(c: ServiceContext, addresses: string[]): Promise<Map<string, string>> {
 		const db = orm(c);
-		const address = sql`r.value`;
+		const address = sql<string>`r.value`;
 		const latest = db.select({ name: email.name })
 			.from(email)
 			.where(and(
@@ -720,14 +768,14 @@ const emailService = {
 			.orderBy(desc(email.emailId))
 			.limit(1);
 
-		const rows = await db.select({ address, name: sql`${latest}` })
+		const rows = await db.select({ address, name: sql<string>`${latest}` })
 			.from(sql`json_each(${JSON.stringify(addresses)}) AS r`).all();
 		return new Map(rows.map(({ address, name }) => [address, name?.trim() || emailUtils.getName(address)]));
 	},
 
 	// 三个渠道共用的发件记录保存：恢复正文图片 URL、保存附件并更新发送计数。
-	async saveSentEmail(c, params) {
-		const toRecipient = address => ({ address, name: params.recipientNames.get(address) });
+	async saveSentEmail(c: ServiceContext, params: SentEmailDto): Promise<EmailDetailVo> {
+		const toRecipient = (address: string) => ({ address, name: params.recipientNames?.get(address) });
 		const {
 			accountId, userId, name, subject, text, html, sendEmail, receiveEmail,
 			ccEmail = [], bccEmail = [],
@@ -737,7 +785,7 @@ const emailService = {
 		const imageDataList = params.imageDataList.map(item => ({
 			...item, type: attConst.type.EMBED, contentId: `<${item.contentId.replace(/^<|>$/g, '')}>`
 		}));
-		const emailData = {
+		const emailData: EmailInto = {
 			sendEmail, name, subject, text, accountId, userId,
 			senderEmail: sendEmail,
 			toEmail: receiveEmail.join(', '),
@@ -774,13 +822,13 @@ const emailService = {
 			await c.env.kv.put(kvConst.SEND_DAY_COUNT + dateStr, JSON.stringify(daySendTotal), { expirationTtl: 60 * 60 * 24 });
 		}
 
-		return emailResult;
+		return { ...emailResult, attList: emailResult.attList ?? [] };
 	},
 
 	// 附件已在 Resend 处理器中校验，批量接口为每位收件人构造独立邮件。
-	async sendBatchByResend(resendToken, params) {
+	async sendBatchByResend(resendToken: string, params: DeliveryDto): Promise<CreateBatchResponse<{ batchValidation: 'strict' }>> {
 		const resend = new Resend(resendToken);
-		const sendForm = {
+		const sendForm: { from: string; subject: string; text: string; html: string; headers?: Record<string, string> } = {
 			from: `${params.name} <${params.accountEmail}>`,
 			subject: params.subject,
 			text: params.text,
@@ -800,8 +848,9 @@ const emailService = {
 		})), { batchValidation: 'strict' });
 	},
 
-	async sendByCloudflareEmail(c, params) {
-		const sendForm = {
+	// 通过 Cloudflare 发送单封邮件。
+	async sendByCloudflareEmail(c: ServiceContext, params: DeliveryDto): Promise<CloudflareSendVo> {
+		const sendForm: CloudflareEmailDto = {
 			from: { email: params.accountEmail, name: params.name },
 			to: [...params.receiveEmail],
 			subject: params.subject
@@ -844,10 +893,11 @@ const emailService = {
 		};
 	},
 
-	async sendByResend(resendToken, params) {
+	// 通过 Resend 发送单封邮件。
+	async sendByResend(resendToken: string, params: DeliveryDto): Promise<CreateEmailResponse> {
 		const resend = new Resend(resendToken);
 
-		const sendForm = {
+		const sendForm: CreateEmailOptions = {
 			from: `${params.name} <${params.accountEmail}>`,
 			to: [...params.receiveEmail],
 			subject: params.subject,
@@ -874,14 +924,15 @@ const emailService = {
 		return await resend.emails.send(sendForm);
 	},
 
-	async toCloudflareAttachments(attachments) {
+	// 转换为 Cloudflare 附件。
+	async toCloudflareAttachments(attachments: AttachmentDto[]): Promise<CloudflareAttachmentVo[]> {
 		const arrayBufferAttachments = await this.toArrayBufferAttachments(attachments);
 
 		return arrayBufferAttachments.map(attachment => {
-			const item = {
+			const item: CloudflareAttachmentVo = {
 				content: attachment.content,
 				filename: attachment.filename,
-				type: attachment.mimeType || attachment.contentType || attachment.type || 'application/octet-stream',
+				type: attachment.mimeType || attachment.contentType || (typeof attachment.type === 'string' && attachment.type) || 'application/octet-stream',
 				disposition: attachment.contentId ? 'inline' : 'attachment'
 			};
 
@@ -893,7 +944,8 @@ const emailService = {
 		});
 	},
 
-	async toResendAttachments(attachments = []) {
+	// 转换为 Resend 附件。
+	async toResendAttachments(attachments: AttachmentDto[] = []): Promise<Attachment[]> {
 		const result = [];
 
 		for (const attachment of attachments) {
@@ -912,7 +964,8 @@ const emailService = {
 		return result;
 	},
 
-	async toArrayBufferAttachments(attachments = []) {
+	// 转换为二进制附件。
+	async toArrayBufferAttachments(attachments: AttachmentDto[] = []): Promise<BinaryAttachmentVo[]> {
 		const result = [];
 
 		for (const attachment of attachments) {
@@ -927,7 +980,8 @@ const emailService = {
 		return result;
 	},
 
-	async toAttachmentBase64(attachment) {
+	// 获取附件的 Base64 内容。
+	async toAttachmentBase64(attachment: AttachmentDto): Promise<string | null> {
 		let content = attachment.content;
 
 		if (!content) {
@@ -956,7 +1010,8 @@ const emailService = {
 		return btoa(binary);
 	},
 
-	async toAttachmentArrayBuffer(attachment) {
+	// 读取附件二进制内容。
+	async toAttachmentArrayBuffer(attachment: AttachmentDto): Promise<ArrayBuffer | null> {
 		let content = attachment.content;
 
 		if (!content) {
@@ -968,7 +1023,7 @@ const emailService = {
 		}
 
 		if (content instanceof Uint8Array) {
-			return content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength);
+			return new Uint8Array(content).buffer;
 		}
 
 		if (typeof content === 'string') {
@@ -982,7 +1037,7 @@ const emailService = {
 	},
 
 	//处理站内邮件发送
-	async HandleOnSiteEmail(c, receiveEmail, sendEmailData, attList) {
+	async HandleOnSiteEmail(c: ServiceContext, receiveEmail: string[], sendEmailData: EmailDetailVo, attList: Att[]): Promise<Email[]> {
 
 		const { noRecipient  } = await settingService.query(c);
 
@@ -1126,13 +1181,13 @@ const emailService = {
 	},
 
 	// 规则转发：只按所属用户登录邮箱匹配，名单仍存在 rule_email。
-	matchForwardRule({ ruleEmail, userEmail }) {
+	matchForwardRule({ ruleEmail, userEmail }: { ruleEmail: string; userEmail: string }): boolean {
 		const users = String(ruleEmail || '').split(',').map(item => item.trim().toLowerCase()).filter(Boolean);
 		return !!(userEmail && users.includes(String(userEmail).toLowerCase()));
 	},
 
 	//站内邮件不经过 email 事件，在这里按转发规则推送
-	async forwardOnSiteEmail(c, emailRowList, { sendParams }) {
+	async forwardOnSiteEmail(c: ServiceContext, emailRowList: Email[], { sendParams }: Pick<DeliveryContextDto, 'sendParams'>): Promise<void> {
 
 		const { tgBotStatus, tgChatId, forwardStatus, forwardEmail, webhookStatus, webhookUrl, webhookRetry, webhookSecret, ruleEmail, ruleType } = await settingService.query(c);
 
@@ -1189,7 +1244,8 @@ const emailService = {
 
 	},
 
-	imgReplace(content, cidAttList, r2domain) {
+	// 替换正文 CID 图片。
+	imgReplace(content: string, cidAttList: AttachmentDto[], r2domain: string): string {
 
 		if (!content) {
 			return ''
@@ -1230,15 +1286,19 @@ const emailService = {
 		return renderTags(content, images);
 	},
 
-	selectById(c, emailId) {
+	// 查询指定邮件。
+	selectById(c: ServiceContext, emailId: number): Promise<Email | undefined> {
 		return orm(c).select().from(email).where(
 			and(eq(email.emailId, emailId),
 				eq(email.isDel, isDel.NORMAL)))
 			.get();
 	},
 
-	async latest(c, params, userId) {
+	// 增量拉取收件箱。
+	async latest(c: ServiceContext, params: EmailLatestDto, userId: number): Promise<EmailHeaderVo[]> {
 		let { emailId, accountId, allReceive } = params;
+		emailId = Number(emailId);
+		accountId = Number(accountId);
 		allReceive = Number(allReceive);
 
 		if (isNaN(allReceive)) {
@@ -1268,20 +1328,22 @@ const emailService = {
 		return list;
 	},
 
-	async physicsDelete(c, params) {
-		let { emailIds } = params;
-		emailIds = emailIds.split(',').map(Number);
+	// 按邮件 ID 彻底删除。
+	async physicsDelete(c: ServiceContext, params: EmailDeleteDto): Promise<void> {
+		const emailIds = params.emailIds.split(',').map(Number);
 		await attService.removeByEmailIds(c, emailIds);
 		await starService.removeByEmailIds(c, emailIds);
 		await orm(c).delete(email).where(inArray(email.emailId, emailIds)).run();
 	},
 
-	async physicsDeleteUserIds(c, userIds) {
+	// 清理用户邮件。
+	async physicsDeleteUserIds(c: ServiceContext, userIds: number[]): Promise<void> {
 		await attService.removeByUserIds(c, userIds);
 		await orm(c).delete(email).where(inArray(email.userId, userIds)).run();
 	},
 
-	updateEmailStatus(c, params) {
+	// 同步投递状态。
+	updateEmailStatus(c: ServiceContext, params: EmailStatusDto): Promise<Email | undefined> {
 		const { status, resendEmailId, message } = params;
 		return orm(c).update(email).set({
 			status: status,
@@ -1290,7 +1352,7 @@ const emailService = {
 	},
 
 	// 用户管理页的正常邮件数包含回收站邮件，与分析页的统计口径一致。
-	userEmailCountQuery(db, userIds, type, del = isDel.NORMAL) {
+	userEmailCountQuery(db: ReturnType<typeof orm>, userIds: number[], type: number, del: number = isDel.NORMAL): RunnableQuery<UserCountVo[], 'sqlite'> {
 		return db
 			.select({
 				userId: email.userId,
@@ -1305,7 +1367,8 @@ const emailService = {
 			.groupBy(email.userId);
 	},
 
-	async allList(c, params) {
+	// 查询管理端邮件列表。
+	async allList(c: ServiceContext, params: AllEmailListDto): Promise<EmailListVo<AllEmailItemVo>> {
 
 		let { emailId, size, name, subject, accountEmail, userEmail, type, timeSort, text, searchType, startDate, endDate } = params;
 
@@ -1363,7 +1426,8 @@ const emailService = {
 		};
 	},
 
-	async allEmailLatest(c, params) {
+	// 增量拉取管理端邮件。
+	async allEmailLatest(c: ServiceContext, params: EmailIdDto): Promise<AllEmailItemVo[]> {
 
 		const { emailId } = params;
 
@@ -1382,12 +1446,13 @@ const emailService = {
 	},
 
 	// 管理员恢复账号数据时只恢复逻辑删除的邮件，用户移入回收站的邮件仍由用户处理。
-	async restoreByUserId(c, userId) {
+	async restoreByUserId(c: ServiceContext, userId: number): Promise<void> {
 		await orm(c).update(email).set({ isDel: isDel.NORMAL })
 			.where(and(eq(email.userId, userId), eq(email.isDel, isDel.DELETE))).run();
 	},
 
-	async cleanTrash(c, days, syncDelete) {
+	// 清理过期回收站邮件。
+	async cleanTrash(c: ServiceContext, days: number, syncDelete: number): Promise<void> {
 		if (!Number.isSafeInteger(days) || days <= 0) return;
 		const batchSize = 95;
 		const cutoff = dayjs().subtract(days, 'day').format('YYYY-MM-DD HH:mm:ss');
@@ -1402,7 +1467,8 @@ const emailService = {
 		}
 	},
 
-	async autoClean(c) {
+	// 执行自动清理规则。
+	async autoClean(c: ServiceContext): Promise<void> {
 		const { trashCleanDays, syncDelete, autoCleanDays, autoCleanExclude } = await settingService.query(c);
 		await this.cleanTrash(c, trashCleanDays, syncDelete);
 		const days = Number(autoCleanDays);
@@ -1456,7 +1522,8 @@ const emailService = {
 		}
 	},
 
-	async batchDelete(c, params) {
+	// 按筛选条件批量删除。
+	async batchDelete(c: ServiceContext, params: EmailBatchDeleteDto): Promise<void> {
 		let { sendName, sendEmail, toEmail, subject, startTime, endTime, type  } = params
 
 		let right = type === 'left' || type === 'include'
@@ -1502,12 +1569,14 @@ const emailService = {
 		await orm(c).delete(email).where(conditions.length > 1 ? and(...conditions) : conditions[0]).run();
 	},
 
-	async physicsDeleteByAccountId(c, accountId) {
+	// 清理指定账号邮件。
+	async physicsDeleteByAccountId(c: ServiceContext, accountId: number): Promise<void> {
 		await attService.removeByAccountId(c, accountId);
 		await orm(c).delete(email).where(eq(email.accountId, accountId)).run();
 	},
 
-	async read(c, params, userId) {
+	// 设置邮件已读状态。
+	async read(c: ServiceContext, params: EmailReadDto, userId: number): Promise<void> {
 		const { emailIds } = params;
 		const unread = params.unread === emailConst.unread.UNREAD ? emailConst.unread.UNREAD : emailConst.unread.READ;
 		await orm(c).update(email).set({ unread }).where(and(
@@ -1516,28 +1585,28 @@ const emailService = {
 	},
 
 	// 把当前用户和预期的原状态一起写入更新条件，避免重复请求覆盖已完成的操作。
-	userMailFilter(userId, emailIds, state) {
+	userMailFilter(userId: number, emailIds: EmailIdsDto['emailIds'], state: number): SQL {
 		const ids = String(emailIds).split(',').map(Number).filter(Number.isSafeInteger);
 		return and(eq(email.userId, userId), eq(email.isDel, state), inArray(email.emailId, ids));
 	},
 
 	// NULL 表示尚未处理，空字符串表示已处理但没有可显示的内容。
-	async fillMissingSummaries(c, list) {
+	async fillMissingSummaries(c: ServiceContext, list: EmailHeaderVo[]): Promise<void> {
 		const missing = list.filter(item => item.summary === null);
 		if (!missing.length) return;
 
 		const db = orm(c);
 		const ids = [...new Set(missing.map(item => item.emailId))];
-		const summaries = new Map();
-		const updates = [];
+		const summaries = new Map<number, string>();
+		const updates: BatchItem<'sqlite'>[] = [];
 		// 限制单次正文读取量。并发请求已回填的行直接复用摘要。
 		const batchSize = 10;
 		for (let i = 0; i < ids.length; i += batchSize) {
 			const rows = await db.select({
 				emailId: email.emailId,
 				summary: email.summary,
-				text: sql`CASE WHEN ${email.summary} IS NULL THEN ${email.text} END`,
-				content: sql`CASE WHEN ${email.summary} IS NULL THEN ${email.content} END`
+				text: sql<string>`CASE WHEN ${email.summary} IS NULL THEN ${email.text} END`,
+				content: sql<string>`CASE WHEN ${email.summary} IS NULL THEN ${email.content} END`
 			}).from(email).where(inArray(email.emailId, ids.slice(i, i + batchSize)));
 
 			for (const row of rows) {
@@ -1560,10 +1629,10 @@ const emailService = {
 			// 非 Worker 环境下 Hono 可能没有执行上下文。
 		}
 		if (!ctx?.waitUntil) {
-			await db.batch(updates);
+			await db.batch([updates[0], ...updates.slice(1)]);
 			return;
 		}
-		ctx.waitUntil(db.batch(updates).catch(error => {
+		ctx.waitUntil(db.batch([updates[0], ...updates.slice(1)]).catch(error => {
 			console.error('Failed to save email summaries', error.message);
 		}));
 	}

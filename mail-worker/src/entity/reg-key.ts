@@ -10,3 +10,6 @@ export const regKey = sqliteTable('reg_key', {
 	createTime: text('create_time').notNull().default(sql`CURRENT_TIMESTAMP`)
 });
 export default regKey
+
+export type RegKey = typeof regKey.$inferSelect;
+export type RegKeyInto = typeof regKey.$inferInsert;

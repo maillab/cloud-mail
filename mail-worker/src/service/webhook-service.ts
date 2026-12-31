@@ -1,8 +1,13 @@
+import type { Email } from '../entity/email';
+import type { ServiceContext } from '../hono/context';
 import domainUtils from '../utils/domain-uitls';
+
+// 新邮件 Webhook。
 
 const webhookService = {
 
-	async sendEmail(c, emailRow, webhookUrl, retry = 0, webhookSecret) {
+	// 发送新邮件通知并按配置重试。
+	async sendEmail(c: ServiceContext, emailRow: Email, webhookUrl: string, retry = 0, webhookSecret: string): Promise<void> {
 
 		webhookUrl = domainUtils.toOssDomain(webhookUrl);
 

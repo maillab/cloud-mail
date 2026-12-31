@@ -1,3 +1,6 @@
+import type { AnalysisDto } from '../entity/dto/analysis';
+import type { DayCountVo, AnalysisVo } from '../entity/vo/analysis';
+import type { ServiceContext } from '../hono/context';
 import analysisDao from '../dao/analysis-dao';
 import orm from '../entity/orm';
 import email from '../entity/email';
@@ -6,9 +9,13 @@ import { emailConst } from '../const/entity-const';
 import kvConst from '../const/kv-const';
 import dayjs from 'dayjs';
 import { toUtc } from '../utils/date-uitil';
+
+// 邮件和用户统计。
+
 const analysisService = {
 
-	async echarts(c, params) {
+	// 读取统计图表。
+	async echarts(c: ServiceContext, params: AnalysisDto): Promise<AnalysisVo> {
 		if (!this.analysisCacheEnabled(c)) {
 			return await this.queryEcharts(c, params);
 		}
@@ -23,24 +30,27 @@ const analysisService = {
 		return await this.refreshEchartsCacheByKey(c, cacheKey);
 	},
 
-	async refreshEchartsCacheByKey(c, cacheKey) {
+	// 刷新指定时区的图表缓存。
+	async refreshEchartsCacheByKey(c: ServiceContext, cacheKey: string): Promise<AnalysisVo> {
 		const params = this.echartsParamsByCacheKey(cacheKey);
 		const data = await this.queryEcharts(c, params);
 		await c.env.kv.put(cacheKey, JSON.stringify(data));
 		return data;
 	},
 
-	async refreshEchartsCache(c) {
+	// 刷新所有已缓存的时区。
+	async refreshEchartsCache(c: ServiceContext): Promise<void> {
 		if (!this.analysisCacheEnabled(c)) {
 			return;
 		}
 
 		const { keys } = await c.env.kv.list({ prefix: kvConst.ANALYSIS_ECHARTS });
 
-		await Promise.all(keys.map(key => this.refreshEchartsCacheByKey(c, key.name)));
+		await Promise.all(keys.map((key: { name: string }) => this.refreshEchartsCacheByKey(c, key.name)));
 	},
 
-	async queryEcharts(c, params) {
+	// 汇总图表数据。
+	async queryEcharts(c: ServiceContext, params: AnalysisDto): Promise<AnalysisVo> {
 
 		const { timeZone } = params;
 
@@ -103,7 +113,8 @@ const analysisService = {
 		};
 	},
 
-	filterEmptyDay(data, timeZone) {
+	// 补齐没有记录的日期。
+	filterEmptyDay(data: DayCountVo[], timeZone: string): DayCountVo[] {
 		const today = toUtc().tz(timeZone).subtract(1, 'day');
 		const previousDays = Array.from({ length: 15 }, (_, i) => {
 			return today.subtract(i, 'day').format('YYYY-MM-DD');
@@ -117,17 +128,20 @@ const analysisService = {
 
 	},
 
-	echartsCacheKey(params = {}) {
+	// 按时区生成缓存键。
+	echartsCacheKey(params: AnalysisDto = {}): string {
 		return kvConst.ANALYSIS_ECHARTS + encodeURIComponent(params.timeZone || 'UTC');
 	},
 
-	echartsParamsByCacheKey(cacheKey) {
+	// 从缓存键还原时区。
+	echartsParamsByCacheKey(cacheKey: string): AnalysisDto {
 		return {
 			timeZone: decodeURIComponent(cacheKey.replace(kvConst.ANALYSIS_ECHARTS, ''))
 		};
 	},
 
-	analysisCacheEnabled(c) {
+	// 检查统计缓存开关。
+	analysisCacheEnabled(c: ServiceContext): boolean {
 		return c.env.analysis_cache === true || c.env.analysis_cache === 'true';
 	}
 }

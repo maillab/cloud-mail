@@ -31,7 +31,7 @@ export function isDangerousAttType(contentType) {
 	return /svg|html|xml|javascript|ecmascript/.test(type);
 }
 
-export function publicFileHeaders({ contentType, contentDisposition } = {}) {
+export function publicFileHeaders({ contentType, contentDisposition }: R2HTTPMetadata = {}) {
 	const type = mimeTypeOf(contentType);
 	const safeInline = SAFE_INLINE_TYPES.has(type);
 	return {

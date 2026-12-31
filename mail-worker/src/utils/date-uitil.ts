@@ -8,6 +8,6 @@ export function formatDetailDate(time) {
 	return dayjs(time).format('YYYY-MM-DD HH:mm:ss')
 }
 
-export function toUtc(time) {
+export function toUtc(time?: dayjs.ConfigType) {
 	return dayjs.utc(time || dayjs())
 }

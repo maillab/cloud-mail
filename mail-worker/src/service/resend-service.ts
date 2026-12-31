@@ -1,11 +1,16 @@
+import type { EmailStatusDto, ResendWebhookDto } from '../entity/dto/email';
+import type { ServiceContext } from '../hono/context';
 import emailService from './email-service';
 import { emailConst } from '../const/entity-const';
 
+// Resend 投递回调。
+
 const resendService = {
 
-	async webhooks(c, body) {
+	// 根据邮件事件更新投递状态。
+	async webhooks(c: ServiceContext, body: ResendWebhookDto): Promise<void> {
 
-		const params = {
+		const params: EmailStatusDto = {
 			resendEmailId: body.data.email_id,
 			status: emailConst.status.SENT
 		}
@@ -21,8 +26,7 @@ const resendService = {
 		}
 
 		if (body.type === 'email.bounced') {
-			let bounce = body.data.bounce
-			bounce = JSON.stringify(bounce);
+			const bounce = JSON.stringify(body.data.bounce);
 			params.status = emailConst.status.BOUNCED
 			params.message = bounce
 		}

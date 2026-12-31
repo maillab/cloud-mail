@@ -13,3 +13,6 @@ export const account = sqliteTable('account', {
 	isDel: integer('is_del').default(0).notNull(),
 });
 export default account
+
+export type Account = typeof account.$inferSelect;
+export type AccountInto = typeof account.$inferInsert;

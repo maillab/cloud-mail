@@ -1,3 +1,6 @@
+import type { StarListDto, EmailIdDto } from '../entity/dto/email';
+import type { EmailListVo } from '../entity/vo/email';
+import type { ServiceContext } from '../hono/context';
 import orm from '../entity/orm';
 import { star } from '../entity/star';
 import emailService from './email-service';
@@ -7,9 +10,13 @@ import email from '../entity/email';
 import { emailListColumns } from '../lib/email-list-columns';
 import { emailConst, isDel } from '../const/entity-const';
 import { t } from '../i18n/i18n'
+
+// 星标邮件。
+
 const starService = {
 
-	async add(c, params, userId) {
+	// 为邮件加星。
+	async add(c: ServiceContext, params: EmailIdDto, userId: number): Promise<void> {
 		const { emailId } = params;
 		// 回收站允许编辑星标，恢复邮件后沿用该星标。
 		const owned = await orm(c).select({ emailId: email.emailId }).from(email)
@@ -34,7 +41,8 @@ const starService = {
 		await orm(c).insert(star).values({ userId, emailId }).run();
 	},
 
-	async cancel(c, params, userId) {
+	// 移除星标。
+	async cancel(c: ServiceContext, params: EmailIdDto, userId: number): Promise<void> {
 		const { emailId } = params;
 		await orm(c).delete(star).where(
 			and(
@@ -43,13 +51,14 @@ const starService = {
 			.run();
 	},
 
-	async list(c, params, userId) {
+	// 列出星标邮件。
+	async list(c: ServiceContext, params: StarListDto, userId: number): Promise<EmailListVo> {
 		let { emailId, size } = params;
 		emailId = Number(emailId) || 0;
 		size = Number(size);
 
 		const list = await orm(c).select({
-			isStar: sql`1`.as('isStar'),
+			isStar: sql<number>`1`.as('isStar'),
 			starId: star.starId,
 			...emailListColumns
 		}).from(star)
@@ -67,11 +76,13 @@ const starService = {
 		await emailService.fillMissingSummaries(c, list);
 		return { list };
 	},
-	async removeByEmailIds(c, emailIds) {
+	// 清理指定邮件的星标。
+	async removeByEmailIds(c: ServiceContext, emailIds: number[]): Promise<void> {
 		await orm(c).delete(star).where(inArray(star.emailId, emailIds)).run();
 	},
 
-	async removeByUserIds(c, userIds) {
+	// 按用户清理星标。
+	async removeByUserIds(c: ServiceContext, userIds: number[]): Promise<void> {
 		await orm(c).delete(star).where(inArray(star.userId, userIds)).run();
 	}
 };

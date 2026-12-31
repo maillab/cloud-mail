@@ -73,3 +73,6 @@ export const setting = sqliteTable('setting', {
 	webhookSecret: text('webhook_secret').default('').notNull()
 });
 export default setting
+
+export type Setting = typeof setting.$inferSelect;
+export type SettingInto = typeof setting.$inferInsert;

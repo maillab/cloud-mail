@@ -3,6 +3,7 @@
 	"version": "0.0.0",
 	"private": true,
 	"scripts": {
+		"typecheck": "tsc --noEmit",
 		"dev": "wrangler dev --config wrangler-dev.toml",
 		"test": "wrangler deploy --config wrangler-test.toml",
 		"deploy": "wrangler deploy",
@@ -10,6 +11,7 @@
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-plugin": "^1.10.3",
+		"@cloudflare/workers-types": "5.20261207.1",
 		"@types/node": "^24.19.5",
 		"typescript": "^7.1.2",
 		"vite": "~6.4.4",

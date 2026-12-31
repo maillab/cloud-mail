@@ -34,7 +34,7 @@ const fileUtils = {
 	 * @param {string} [customFilename] 可选，传入自定义文件名（不含扩展名）
 	 * @returns {File} File 对象
 	 */
-	base64ToFile(base64Data, customFilename) {
+	base64ToFile(base64Data: string, customFilename?: string) {
 		const match = base64Data.match(/^data:(image|jpeg|video)\/([a-zA-Z0-9.+-]+);base64,/);
 		if (!match) {
 			throw new Error('Invalid base64 data format');

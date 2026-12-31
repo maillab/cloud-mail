@@ -45,6 +45,9 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: ^1.10.3
         version: 1.11.1(@types/node@24.19.5)(vitest@4.1.12(@types/node@24.19.5)(vite@6.4.6(@types/node@24.19.5)))
+      '@cloudflare/workers-types':
+        specifier: 5.20261207.1
+        version: 5.20261207.1
       '@types/node':
         specifier: ^24.19.5
         version: 24.19.5

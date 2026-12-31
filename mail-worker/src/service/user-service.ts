@@ -1,3 +1,20 @@
+import type { Role } from '../entity/role';
+import type { BatchItem } from 'drizzle-orm/batch';
+import type { OAuth } from '../entity/oauth';
+import type { User, UserInto } from '../entity/user';
+import type {
+	UserAddDto,
+	UserPasswordDto,
+	UserSetPasswordDto,
+	UserStatusDto,
+	UserTypeDto,
+	UserIdDto,
+	UserDeleteDto,
+	UserListDto
+} from '../entity/dto/user';
+import type { PageVo } from '../entity/vo/common';
+import type { UserInfoVo, UserVo } from '../entity/vo/user';
+import type { ServiceContext } from '../hono/context';
 import cache from '../infra/cache';
 import BizError from '../error/biz-error';
 import accountService from './account-service';
@@ -25,23 +42,26 @@ import settingService from './setting-service';
 import starService from './star-service';
 import userContext from '../security/user-context';
 
+// 用户资料与账号管理。
+
 const userService = {
 
-	async loginUserInfo(c, userId) {
+	// 查询当前用户、主邮箱和角色。
+	async loginUserInfo(c: ServiceContext, userId: number): Promise<UserInfoVo> {
 		const db = orm(c);
 		// D1 batch 按列名返回结果，关联查询中的同名字段需要不同的别名。
 		const profile = db.select({
-			userId: sql`${user.userId}`.as('profile_id'),
-			email: sql`${user.email}`.as('profile_email'),
-			sendCount: sql`${user.sendCount}`.as('profile_send_count'),
+			userId: sql<User['userId']>`${user.userId}`.as('profile_id'),
+			email: sql<User['email']>`${user.email}`.as('profile_email'),
+			sendCount: sql<User['sendCount']>`${user.sendCount}`.as('profile_send_count'),
 			type: user.type,
 			account,
 			role: {
 				...getTableColumns(role),
-				name: sql`${role.name}`.as('role_name'),
-				createTime: sql`${role.createTime}`.as('role_create_time'),
-				sort: sql`${role.sort}`.as('role_sort'),
-				userId: sql`${role.userId}`.as('role_user_id')
+				name: sql<Role['name']>`${role.name}`.as('role_name'),
+				createTime: sql<Role['createTime']>`${role.createTime}`.as('role_create_time'),
+				sort: sql<Role['sort']>`${role.sort}`.as('role_sort'),
+				userId: sql<Role['userId']>`${role.userId}`.as('role_user_id')
 			}
 		}).from(user)
 			.leftJoin(account, sql`${account.email} COLLATE NOCASE = ${user.email}`)
@@ -58,13 +78,14 @@ const userService = {
 		return {
 			...info,
 			name: info.account.name,
-			permKeys: isAdmin ? ['*'] : perms.map(perm => perm.permKey),
+			permKeys: isAdmin ? ['*'] : perms.map((perm: { permKey: string }) => perm.permKey),
 			role: isAdmin ? constant.ADMIN_ROLE : info.role,
 			type: isAdmin ? 0 : info.type
 		};
 	},
 
-	async resetPassword(c, params, userId) {
+	// 修改登录密码并清理其他会话。
+	async resetPassword(c: ServiceContext, params: UserPasswordDto, userId: number): Promise<void> {
 
 		const { password } = params;
 
@@ -88,7 +109,8 @@ const userService = {
 		await cache(c).put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 	},
 
-	selectByEmail(c, email) {
+	// 按登录邮箱查找用户。
+	selectByEmail(c: ServiceContext, email: string): Promise<User | undefined> {
 		return orm(c).select().from(user).where(
 			and(
 				sql`${user.email} COLLATE NOCASE = ${email}`,
@@ -97,11 +119,11 @@ const userService = {
 	},
 
 	// 用户、可选的 OAuth 绑定和主邮箱在同一个 D1 批次中提交。
-	async createUserAccount(c, params, binding = null) {
+	async createUserAccount(c: ServiceContext, params: UserInto, binding: OAuth | null = null): Promise<number> {
 		const db = orm(c);
 		const ip = reqUtils.getIp(c);
 		const userId = sql`last_insert_rowid()`;
-		const statements = [
+		const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
 			db.insert(user).values({
 				...params, ...reqUtils.getUserAgent(c),
 				createIp: ip, activeIp: ip, activeTime: sql`CURRENT_TIMESTAMP`
@@ -135,15 +157,18 @@ const userService = {
 		}
 	},
 
-	selectByEmailIncludeDel(c, email) {
+	// 按邮箱查找用户，包含已删除项。
+	selectByEmailIncludeDel(c: ServiceContext, email: string): Promise<User | undefined> {
 		return orm(c).select().from(user).where(sql`${user.email} COLLATE NOCASE = ${email}`).get();
 	},
 
-	selectByIdIncludeDel(c, userId) {
+	// 按 ID 查询用户，包含已删除项。
+	selectByIdIncludeDel(c: ServiceContext, userId: number): Promise<User | undefined> {
 		return orm(c).select().from(user).where(eq(user.userId, userId)).get();
 	},
 
-	selectById(c, userId) {
+	// 按 ID 查询可用用户。
+	selectById(c: ServiceContext, userId: number): Promise<User | undefined> {
 		return orm(c).select().from(user).where(
 			and(
 				eq(user.userId, userId),
@@ -151,7 +176,8 @@ const userService = {
 			.get();
 	},
 
-	async delete(c, userId) {
+	// 停用并删除个人账号。
+	async delete(c: ServiceContext, userId: number): Promise<void> {
 		const { syncDelete } = await settingService.query(c);
 		if (syncDelete === settingConst.syncDelete.OPEN) {
 			await this.physicsDelete(c, { userIds: String(userId) });
@@ -162,9 +188,9 @@ const userService = {
 		await cache(c).delete(KvConst.AUTH_INFO + userId)
 	},
 
-	async physicsDelete(c, params) {
-		let { userIds } = params;
-		userIds = userIds.split(',').map(Number);
+	// 批量彻底删除用户。
+	async physicsDelete(c: ServiceContext, params: UserDeleteDto): Promise<void> {
+		const userIds = params.userIds.split(',').map(Number);
 		await starService.removeByUserIds(c, userIds);
 		await emailService.physicsDeleteUserIds(c, userIds);
 		const db = orm(c);
@@ -178,13 +204,15 @@ const userService = {
 		]);
 	},
 
-	async list(c, params) {
+	// 分页查询用户和使用统计。
+	async list(c: ServiceContext, params: UserListDto): Promise<PageVo<UserVo>> {
 
 		let { num, size, email, timeSort, status } = params;
 
 		size = Number(size);
 		num = Number(num);
 		timeSort = Number(timeSort);
+		status = Number(status);
 		params.isDel = Number(params.isDel);
 
 		if (isNaN(size)) {
@@ -220,8 +248,9 @@ const userService = {
 
 
 		const db = orm(c);
+		const { password, salt, ...profileColumns } = getTableColumns(user);
 		const query = db.select({
-			...user,
+			...profileColumns,
 			username: oauth.username,
 			trustLevel: oauth.trustLevel,
 			avatar: oauth.avatar,
@@ -237,15 +266,15 @@ const userService = {
 			query.orderBy(desc(user.userId));
 		}
 
-		const [list, [{ total }]] = await db.batch([
+		const [rows, [{ total }]] = await db.batch([
 			query.limit(size).offset(num),
 			db.select({ total: count() }).from(user).where(and(...conditions))
 		]);
-		if (!list.length) return { list, total };
+		if (!rows.length) return { list: [], total };
 
-		const userIds = list.map(user => user.userId);
+		const userIds = rows.map(user => user.userId);
 
-		const types = [...new Set(list.map(user => user.type))];
+		const types = [...new Set(rows.map(user => user.type))];
 
 		const [emailCounts, delEmailCounts, sendCounts, delSendCounts, accountCounts, delAccountCounts, roleList] = await db.batch([
 			emailService.userEmailCountQuery(db, userIds, emailConst.type.RECEIVE),
@@ -265,27 +294,15 @@ const userService = {
 		const delSendMap = Object.fromEntries(delSendCounts.map(item => [item.userId, item.count]));
 		const delAccountMap = Object.fromEntries(delAccountCounts.map(item => [item.userId, item.count]));
 
-		for (const user of list) {
-
-			const userId = user.userId;
-
-			user.receiveEmailCount = receiveMap[userId] || 0;
-			user.sendEmailCount = sendMap[userId] || 0;
-			user.accountCount = accountMap[userId] || 0;
-
-			user.delReceiveEmailCount = delReceiveMap[userId] || 0;
-			user.delSendEmailCount = delSendMap[userId] || 0;
-			user.delAccountCount = delAccountMap[userId] || 0;
-
+		const list = rows.map((user): UserVo => {
+			const { userId } = user;
 			const roleIndex = roleList.findIndex(roleRow => user.type === roleRow.roleId);
-			let sendAction = {};
+			const sendAction: UserVo['sendAction'] = { hasPerm: false };
 
 			if (roleIndex > -1) {
 				sendAction.sendType = roleList[roleIndex].sendType;
 				sendAction.sendCount = roleList[roleIndex].sendCount;
 				sendAction.hasPerm = true;
-			} else {
-				sendAction.hasPerm = false;
 			}
 
 			if (user.email === c.env.admin) {
@@ -295,13 +312,22 @@ const userService = {
 				user.type = 0
 			}
 
-			user.sendAction = sendAction;
-		}
+			return {
+				...user, sendAction,
+				receiveEmailCount: receiveMap[userId] || 0,
+				sendEmailCount: sendMap[userId] || 0,
+				accountCount: accountMap[userId] || 0,
+				delReceiveEmailCount: delReceiveMap[userId] || 0,
+				delSendEmailCount: delSendMap[userId] || 0,
+				delAccountCount: delAccountMap[userId] || 0
+			};
+		});
 
 		return { list, total };
 	},
 
-	async updateUserInfo(c, userId) {
+	// 记录最近登录环境。
+	async updateUserInfo(c: ServiceContext, userId: number): Promise<void> {
 		const activeIp = reqUtils.getIp(c);
 
 		const {os, browser, device} = reqUtils.getUserAgent(c);
@@ -321,14 +347,16 @@ const userService = {
 			.run();
 	},
 
-	async setPwd(c, params) {
+	// 管理员重置密码。
+	async setPwd(c: ServiceContext, params: UserSetPasswordDto): Promise<void> {
 
 		const { password, userId } = params;
 		await this.resetPassword(c, { password }, userId);
 		await cache(c).delete(KvConst.AUTH_INFO + userId);
 	},
 
-	async setStatus(c, params) {
+	// 设置用户状态。
+	async setStatus(c: ServiceContext, params: UserStatusDto): Promise<void> {
 
 		const { status, userId } = params;
 
@@ -343,7 +371,8 @@ const userService = {
 		}
 	},
 
-	async setType(c, params) {
+	// 修改用户角色。
+	async setType(c: ServiceContext, params: UserTypeDto): Promise<void> {
 
 		const { type, userId } = params;
 
@@ -361,15 +390,17 @@ const userService = {
 
 	},
 
-	async incrUserSendCount(c, quantity, userId) {
+	// 增加已发送邮件数量。
+	async incrUserSendCount(c: ServiceContext, quantity: number, userId: number): Promise<void> {
 		await orm(c).update(user).set({
-			sendCount: sql`${user.sendCount}
+			sendCount: sql<User['sendCount']>`${user.sendCount}
 	  +
 	  ${quantity}`
 		}).where(eq(user.userId, userId)).run();
 	},
 
-	async updateAllUserType(c, type, curType) {
+	// 批量替换角色。
+	async updateAllUserType(c: ServiceContext, type: number, curType: number): Promise<void> {
 		await orm(c)
 			.update(user)
 			.set({ type })
@@ -377,7 +408,8 @@ const userService = {
 			.run();
 	},
 
-	async initAdmin(c) {
+	// 初始化管理员和主邮箱。
+	async initAdmin(c: ServiceContext): Promise<string | undefined> {
 		const email = c.env.admin;
 		const password = c.env.password;
 
@@ -407,23 +439,17 @@ const userService = {
 				browser,
 				device
 			}).onConflictDoNothing(),
-			orm(c).insert(account).select(orm(c).select({
-				accountId: sql`NULL`,
-				email: sql`${email}`,
-				name: sql`${emailUtils.getName(email)}`,
-				status: sql`${account.status.default}`,
-				latestEmailTime: sql`NULL`,
-				createTime: account.createTime.default,
-				userId: sql`last_insert_rowid()`,
-				allReceive: sql`${account.allReceive.default}`,
-				sort: sql`${account.sort.default}`,
-				isDel: sql`${account.isDel.default}`
-			}).from(sql`(SELECT 1)`).where(sql`changes() = 1`))
+			orm(c).insert(account).select(sql`
+				SELECT NULL, ${email}, ${emailUtils.getName(email)}, ${account.status.default}, NULL,
+					${account.createTime.default}, last_insert_rowid(), ${account.allReceive.default},
+					${account.sort.default}, ${account.isDel.default}
+				WHERE changes() = 1`)
 		]);
 		return email;
 	},
 
-	async add(c, params) {
+	// 管理员创建用户。
+	async add(c: ServiceContext, params: UserAddDto): Promise<void> {
 
 		let { email, type, password } = params;
 
@@ -462,21 +488,24 @@ const userService = {
 		await userService.createUserAccount(c, { email, password: hash, salt, type });
 	},
 
-	async resetDaySendCount(c) {
+	// 重置每日发件计数。
+	async resetDaySendCount(c: ServiceContext): Promise<void> {
 		// 仅 UTC 0 点执行，便于配合每小时 cron
 		if (new Date().getUTCHours() !== 0) {
 			return;
 		}
 		const roleList = await roleService.selectByIdsAndSendType(c, 'email:send', roleConst.sendType.DAY);
 		const roleIds = roleList.map(action => action.roleId);
-		await orm(c).update(user).set({ sendCount: 0 }).where(inArray(user.type, roleIds)).run();
+		await orm(c).update(user).set({ sendCount: '0' }).where(inArray(user.type, roleIds)).run();
 	},
 
-	async resetSendCount(c, params) {
-		await orm(c).update(user).set({ sendCount: 0 }).where(eq(user.userId, params.userId)).run();
+	// 重置指定用户发件计数。
+	async resetSendCount(c: ServiceContext, params: UserIdDto): Promise<void> {
+		await orm(c).update(user).set({ sendCount: '0' }).where(eq(user.userId, params.userId)).run();
 	},
 
-	async restore(c, params) {
+	// 恢复用户和邮箱。
+	async restore(c: ServiceContext, params: UserTypeDto): Promise<void> {
 		const { userId, type } = params
 		await orm(c)
 			.update(user)
@@ -493,7 +522,8 @@ const userService = {
 
 	},
 
-	listByRegKeyId(c, regKeyId) {
+	// 查询使用指定注册码的用户。
+	listByRegKeyId(c: ServiceContext, regKeyId: number): Promise<Pick<User, 'email' | 'createTime'>[]> {
 		return orm(c)
 			.select({email: user.email,createTime: user.createTime})
 			.from(user)

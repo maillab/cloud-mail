@@ -9,3 +9,6 @@ export const star = sqliteTable('star', {
 		.notNull()
 		.default(sql`CURRENT_TIMESTAMP`),
 });
+
+export type Star = typeof star.$inferSelect;
+export type StarInto = typeof star.$inferInsert;
