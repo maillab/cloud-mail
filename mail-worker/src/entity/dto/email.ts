@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { emailConst, timeSortConst } from '../../const/entity-const';
 import type { CloudflareAttachmentVo } from '../vo/att';
 import type { Role } from '../role';
 import type { Email } from '../email';
@@ -34,8 +35,8 @@ export const starListDto = mailSearchDto.extend({
 export const emailListDto = starListDto.extend({
 	accountId: cursor.default(0),
 	allReceive: flag.optional(),
-	type: flag.default(0),
-	timeSort: flag.default(0),
+	type: flag.default(emailConst.type.RECEIVE),
+	timeSort: flag.default(timeSortConst.DESC),
 	folder: z.string().optional(),
 	folderId: cursor.default(0),
 	createTime: z.string().optional()
@@ -47,7 +48,7 @@ export const allEmailListDto = starListDto.extend({
 	accountEmail: z.string().optional(),
 	userEmail: z.string().optional(),
 	type: z.enum(['all', 'receive', 'send', 'delete', 'noone']).default('receive'),
-	timeSort: flag.default(0)
+	timeSort: flag.default(timeSortConst.DESC)
 });
 
 export const emailBatchDeleteDto = z.object({

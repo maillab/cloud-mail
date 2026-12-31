@@ -58,9 +58,6 @@
                 </template>
               </el-skeleton>
             </div>
-            <div class="del-status" v-if="item.isDel">
-              <el-tag type="danger" size="small">{{ $t('deleted') }}</el-tag>
-            </div>
           </div>
         </div>
       </div>
@@ -74,7 +71,7 @@
     </div>
   </div>
 </template>
-<script setup>
+<script setup lang="ts">
 const props = defineProps({
   rows: {
     type: Number,

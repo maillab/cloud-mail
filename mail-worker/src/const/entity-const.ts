@@ -1,16 +1,28 @@
+export const timeSortConst = {
+	DESC: 0,
+	ASC: 1
+} as const
+
 export const userConst = {
+	type: {
+		ADMIN: 0
+	},
+	restoreType: {
+		USER_ONLY: 0,
+		WITH_MAIL: 1
+	},
 	status: {
 		NORMAL: 0,
 		BAN: 1
 	}
-}
+} as const
 
 export const accountConst = {
 	allReceive: {
 		CLOSE: 0,
 		OPEN: 1
 	}
-}
+} as const
 
 export const roleConst = {
 	isDefault: {
@@ -23,15 +35,17 @@ export const roleConst = {
 	},
 	sendType: {
 		COUNT: 'count',
-		DAY: 'day'
+		DAY: 'day',
+		INTERNAL: 'internal',
+		BAN: 'ban'
 	}
-}
+} as const
 
 export const permConst = {
 	type: {
 		BUTTON: 2,
 	}
-}
+} as const
 
 export const emailConst = {
 	TRASH: 2,
@@ -39,7 +53,7 @@ export const emailConst = {
 		SEND: 1,
 		RECEIVE: 0
 	},
-	status:  {
+	status: {
 		RECEIVE: 0,
 		SENT: 1,
 		DELIVERED: 2,
@@ -49,11 +63,15 @@ export const emailConst = {
 		NOONE: 7,
 		FAILED: 8
 	},
+	isStar: {
+		NO: 0,
+		YES: 1
+	},
 	unread: {
 		UNREAD: 0,
 		READ: 1
 	}
-}
+} as const
 
 export const attConst = {
 	status: {
@@ -64,9 +82,31 @@ export const attConst = {
 		ATT: 0,
 		EMBED: 1
 	}
-}
+} as const
+
+export const verifyMode = {
+	OPEN: 0,
+	CLOSE: 1,
+	COUNT: 2
+} as const
 
 export const settingConst = {
+	autoRefresh: {
+		OPEN: 2,
+		CLOSE: 1
+	},
+	loginDomain: {
+		SHOW: 0,
+		HIDE: 1
+	},
+	notice: {
+		OPEN: 0,
+		CLOSE: 1
+	},
+	oauthSwitch: {
+		OPEN: 0,
+		CLOSE: 1
+	},
 	register: {
 		OPEN: 0,
 		CLOSE: 1,
@@ -92,21 +132,9 @@ export const settingConst = {
 		OPEN: 0,
 		CLOSE: 1,
 	},
-	registerVerify: {
-		OPEN: 0,
-		CLOSE: 1,
-		COUNT: 2,
-	},
-	loginVerify: {
-		OPEN: 0,
-		CLOSE: 1,
-		COUNT: 2,
-	},
-	addEmailVerify: {
-		OPEN: 0,
-		CLOSE: 1,
-		COUNT: 2,
-	},
+	registerVerify: verifyMode,
+	loginVerify: verifyMode,
+	addEmailVerify: verifyMode,
 	forwardStatus: {
 		OPEN: 0,
 		CLOSE: 1,
@@ -147,16 +175,16 @@ export const settingConst = {
 		OPEN: 1,
 		CLOSE: 0
 	}
-}
+} as const
 
 export const verifyRecordType = {
 	REG: 0,
 	ADD: 1,
 	LOGIN: 2,
-}
+} as const
 
 
 export const isDel = {
 	DELETE: 1,
 	NORMAL: 0
-}
+} as const

@@ -27,7 +27,7 @@ import account from '../entity/account';
 import role from '../entity/role';
 import folder from '../entity/folder';
 import { and, asc, count, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
-import { emailConst, isDel, roleConst, settingConst, userConst } from '../const/entity-const';
+import { emailConst, isDel, roleConst, settingConst, timeSortConst, userConst } from '../const/entity-const';
 import KvConst from '../const/kv-const';
 import cryptoUtils from '../utils/crypto-utils';
 import emailService from './email-service';
@@ -84,7 +84,7 @@ const userService = {
 			name: info.account.name,
 			permKeys: isAdmin ? ['*'] : perms.map((perm: { permKey: string }) => perm.permKey),
 			role: isAdmin ? constant.ADMIN_ROLE : info.role,
-			type: isAdmin ? 0 : info.type
+			type: isAdmin ? userConst.type.ADMIN : info.type
 		};
 	},
 
@@ -240,7 +240,7 @@ const userService = {
 			.where(and(...conditions));
 
 
-		if (timeSort) {
+		if (timeSort === timeSortConst.ASC) {
 			query.orderBy(asc(user.userId));
 		} else {
 			query.orderBy(desc(user.userId));
@@ -289,7 +289,7 @@ const userService = {
 				sendAction.sendType = constant.ADMIN_ROLE.sendType;
 				sendAction.sendCount = constant.ADMIN_ROLE.sendCount;
 				sendAction.hasPerm = true;
-				user.type = 0
+				user.type = userConst.type.ADMIN
 			}
 
 			return {
@@ -497,7 +497,7 @@ const userService = {
 		}
 		await accountService.restoreByEmail(c, userRow.email);
 
-		if (type) {
+		if (type === userConst.restoreType.WITH_MAIL) {
 			await emailService.restoreByUserId(c, userId);
 			await accountService.restoreByUserId(c, userId);
 		}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { timeSortConst, userConst } from '../../const/entity-const';
 import { flag, id, ids, integer, pageDto } from './common';
 
 // 管理员设置角色与恢复用户使用不同的 type 取值。
@@ -25,7 +26,7 @@ export const userTypeDto = userIdDto.extend({
 });
 
 export const userRestoreDto = userIdDto.extend({
-	type: flag.default(0)
+	type: flag.default(userConst.restoreType.USER_ONLY)
 });
 
 export const userDeleteDto = z.object({
@@ -34,7 +35,7 @@ export const userDeleteDto = z.object({
 
 export const userListDto = pageDto.extend({
 	email: z.string().optional(),
-	timeSort: flag.default(0),
+	timeSort: flag.default(timeSortConst.DESC),
 	status: integer.pipe(z.int().min(-1).max(1)).default(-1),
 	isDel: flag.optional()
 });

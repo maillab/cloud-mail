@@ -56,7 +56,7 @@ const starService = {
 		const { emailId, size } = params;
 
 		const list = await orm(c).select({
-			isStar: sql<number>`1`.as('isStar'),
+			isStar: sql<number>`${emailConst.isStar.YES}`.as('isStar'),
 			starId: star.starId,
 			...emailListRow
 		}).from(star)

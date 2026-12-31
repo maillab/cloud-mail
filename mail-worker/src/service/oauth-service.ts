@@ -1,3 +1,4 @@
+import { settingConst } from '../const/entity-const';
 import type { OAuthTokenVo, OAuthProfileVo, OAuthLoginVo } from '../entity/vo/login';
 import type { OAuth, OAuthInto } from '../entity/oauth';
 import type { Setting } from '../entity/setting';
@@ -228,7 +229,7 @@ const oauthService = {
 
 	// 检查授权渠道开关。
 	assertEnabled(setting: RuntimeSettingVo, switchKey: keyof Setting): void {
-		if (setting[switchKey] !== 0) {
+		if (setting[switchKey] !== settingConst.oauthSwitch.OPEN) {
 			throw new BizError(t('oauthDisabled'));
 		}
 	},

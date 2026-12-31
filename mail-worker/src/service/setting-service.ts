@@ -103,7 +103,8 @@ const settingService = {
 		setting.loginVerifyCount ??= 1;
 
 		const runtime: RuntimeSettingVo = { ...setting, domainList, projectLink, emailPrefixFilter: setting.emailPrefixFilter.split(',').filter(Boolean) };
-		runtime.autoRefresh = Number(setting.autoRefresh) === 1 ? 1 : 2; // 1 关闭，2 开启
+		runtime.autoRefresh = Number(setting.autoRefresh) === settingConst.autoRefresh.CLOSE
+			? settingConst.autoRefresh.CLOSE : settingConst.autoRefresh.OPEN;
 
 		c.set?.('setting', runtime);
 		return runtime;
@@ -245,7 +246,7 @@ const settingService = {
 			siteKey: settingRow.siteKey,
 			background: settingRow.background,
 			loginOpacity: settingRow.loginOpacity,
-			domainList: settingRow.loginDomain === 1 && !token ? [] : settingRow.domainList,
+			domainList: settingRow.loginDomain === settingConst.loginDomain.HIDE && !token ? [] : settingRow.domainList,
 			regKey: settingRow.regKey,
 			regVerifyOpen: settingRow.regVerifyOpen,
 			addVerifyOpen: settingRow.addVerifyOpen,
