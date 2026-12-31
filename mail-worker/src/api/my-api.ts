@@ -1,4 +1,5 @@
-import type { UserPasswordDto } from '../entity/dto/user';
+import { zValidator } from '../hono/validator';
+import { userPasswordDto } from '../entity/dto/user';
 import app from '../hono/hono';
 import userService from '../service/user-service';
 import result from '../model/result';
@@ -13,8 +14,8 @@ app.get('/my/loginUserInfo', async (c) => {
 });
 
 // 修改个人密码。
-app.put('/my/resetPassword', async (c) => {
-	await userService.resetPassword(c, await c.req.json<UserPasswordDto>(), userContext.getUserId(c));
+app.put('/my/resetPassword', zValidator('json', userPasswordDto), async (c) => {
+	await userService.resetPassword(c, c.req.valid('json'), userContext.getUserId(c));
 	return c.json(result.ok());
 });
 

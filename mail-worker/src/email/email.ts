@@ -1,5 +1,5 @@
+import type { WorkerEnv } from '../hono/context';
 import type { User } from '../entity/user';
-import { errorDetails } from '../error/error-details';
 import PostalMime from 'postal-mime';
 import emailService from '../service/email-service';
 import accountService from '../service/account-service';
@@ -13,7 +13,7 @@ import aiService from '../service/ai-service';
 import webhookService from '../service/webhook-service';
 import { notifyMailWs } from '../websocket/notify';
 
-export async function email(message, env, ctx) {
+export async function email(message: ForwardableEmailMessage, env: WorkerEnv, ctx: ExecutionContext) {
 
 	try {
 
@@ -75,14 +75,19 @@ export async function email(message, env, ctx) {
 
 		if (account && userRow?.email !== env.admin) {
 
-			let { banEmail, availDomain } = await roleService.selectByUserId({ env: env }, account.userId);
+			const role = await roleService.selectByUserId({ env }, account.userId);
+			if (!role) {
+				message.setReject('Recipient role not found');
+				return;
+			}
+			const { banEmail, availDomain } = role;
 
 			if (!roleService.hasAvailDomainPerm(availDomain, message.to)) {
 				message.setReject('The recipient is not authorized to use this domain.');
 				return;
 			}
 
-			if(roleService.isBanEmail(banEmail, email.from.address)) {
+			if(roleService.isBanEmail(banEmail, (email.from?.address ?? ''))) {
 				message.setReject('The recipient is disabled from receiving emails.');
 				return;
 			}
@@ -120,7 +125,7 @@ export async function email(message, env, ctx) {
 			status: account ? emailConst.status.RECEIVE : emailConst.status.NOONE
 		};
 
-		const emailRow = await emailService.receive({ env }, params, email.attachments, r2Domain);
+		const emailRow = await emailService.receive({ env }, params, email.attachments, r2Domain ?? '');
 
 		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。
 		notifyMailWs(env, ctx, emailRow);
@@ -149,7 +154,7 @@ export async function email(message, env, ctx) {
 				try {
 					await message.forward(email);
 				} catch (e) {
-					console.error({ operation: 'email.forward', ...errorDetails(e) });
+					console.error({ operation: 'email.forward' }, e);
 				}
 
 			}));
@@ -162,12 +167,12 @@ export async function email(message, env, ctx) {
 		}
 
 	} catch (e) {
-		console.error({ operation: 'email.receive', ...errorDetails(e) });
+		console.error({ operation: 'email.receive' }, e);
 		throw e
 	}
 }
 
-function checkBlock(blackSubjectStr, blackContentStr, blackFromStr, email) {
+function checkBlock(blackSubjectStr: string, blackContentStr: string, blackFromStr: string, email: import('postal-mime').Email) {
 
 	const blackFromList = blackFromStr ? blackFromStr.split(',') : []
 	const blackContentList = blackContentStr ? blackContentStr.split(',') : []
@@ -186,7 +191,7 @@ function checkBlock(blackSubjectStr, blackContentStr, blackFromStr, email) {
 	}
 
 	for (const blackFrom of blackFromList) {
-		if (email.from.address === blackFrom || emailUtils.getDomain(email.from.address) === blackFrom) {
+		if ((email.from?.address ?? '') === blackFrom || emailUtils.getDomain((email.from?.address ?? '')) === blackFrom) {
 			return true
 		}
 	}

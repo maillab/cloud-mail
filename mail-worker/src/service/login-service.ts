@@ -53,7 +53,7 @@ const loginService = {
 	// 创建用户并按需绑定第三方账号。
 	async register(c: ServiceContext, params: RegisterDto, oauthRow: OAuth | null = null): Promise<RegisterVo | Pick<User, 'userId'>> {
 
-		const { email, password, token, code } = params;
+		const { email, password, token, code = '' } = params;
 
 		let { regKey, register, registerVerify, regVerifyCount, minEmailPrefix, emailPrefixFilter } = await settingService.query(c)
 
@@ -100,13 +100,13 @@ const loginService = {
 		if (regKey === settingConst.regKey.OPEN) {
 			const result = await this.handleOpenRegKey(c, regKey, code)
 			type = result?.type
-			regKeyId = result?.regKeyId
+			regKeyId = result.regKeyId
 		}
 
 		if (regKey === settingConst.regKey.OPTIONAL) {
 			const result = await this.handleOpenOptional(c, regKey, code)
 			type = result?.type
-			regKeyId = result?.regKeyId
+			regKeyId = result?.regKeyId ?? 0
 		}
 
 		const accountRow = await accountService.selectByEmailIncludeDel(c, email);
@@ -119,26 +119,15 @@ const loginService = {
 			throw new BizError(t('isRegAccount'));
 		}
 
-		let defType = null
-
-		if (!type) {
-			const roleRow = await roleService.selectDefaultRole(c);
-			defType = roleRow.roleId
-		}
-
-
-		const roleRow = await roleService.selectById(c, type || defType);
-
-		if(!roleService.hasAvailDomainPerm(roleRow.availDomain, email)) {
-
-			if (type) {
-				throw new BizError(t('noDomainPermRegKey'),403)
+		let selectedRole = type || await this.useDefaultRole(c, email);
+		if (type) {
+			const role = await roleService.selectById(c, type);
+			if (!role) {
+				throw new BizError(t('roleNotExist'));
 			}
-
-			if (defType) {
-				throw new BizError(t('noDomainPermReg'),403)
+			if (!roleService.hasAvailDomainPerm(role.availDomain, email)) {
+				throw new BizError(t('noDomainPermRegKey'), 403);
 			}
-
 		}
 
 		let regVerifyOpen = false
@@ -166,7 +155,7 @@ const loginService = {
 			}
 			type = null
 			regKeyId = 0
-			defType = await this.useDefaultRole(c, email)
+			selectedRole = await this.useDefaultRole(c, email)
 		}
 
 		if (usingRegKey && type) {
@@ -176,7 +165,7 @@ const loginService = {
 		let userId
 
 		try {
-			userId = await userService.createUserAccount(c, { email, regKeyId, password: hash, salt, type: type || defType }, oauthRow);
+			userId = await userService.createUserAccount(c, { email, regKeyId, password: hash, salt, type: selectedRole }, oauthRow);
 		} catch (error) {
 			if (consumedCode) {
 				await regKeyService.restoreCount(c, consumedCode)
@@ -226,7 +215,10 @@ const loginService = {
 
 	// 查询默认角色。
 	async useDefaultRole(c: ServiceContext, email: string): Promise<number> {
-		const defaultRole = await roleService.selectDefaultRole(c)
+		const defaultRole = await roleService.selectDefaultRole(c);
+		if (!defaultRole) {
+			throw new BizError(t('roleNotExist'));
+		}
 		if (!roleService.hasAvailDomainPerm(defaultRole.availDomain, email)) {
 			throw new BizError(t('noDomainPermReg'), 403)
 		}
@@ -284,7 +276,7 @@ const loginService = {
 			throw new BizError(t('isBanUser'));
 		}
 
-		if (!await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password) && !noVerifyPwd) {
+		if (!noVerifyPwd && (password == null || !await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password))) {
 			throw new BizError(t('IncorrectPwd'));
 		}
 

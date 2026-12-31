@@ -58,7 +58,7 @@ const aiService = {
 	},
 
 	// 检查是否允许提取验证码。
-	shouldExtractCode(aiCode: number, aiCodeFilterStr: string, email: Pick<import('postal-mime').Email, 'subject' | 'text' | 'html' | 'from'>): boolean {
+	shouldExtractCode(aiCode: number | undefined, aiCodeFilterStr: string | undefined, email: Pick<import('postal-mime').Email, 'subject' | 'text' | 'html' | 'from'>): boolean {
 		if (aiCode !== settingConst.aiCode.OPEN) {
 			return false;
 		}

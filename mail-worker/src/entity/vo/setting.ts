@@ -13,7 +13,10 @@ export interface RuntimeSettingVo extends Omit<CachedSettingVo, 'emailPrefixFilt
 	domainList: string[];
 }
 
-export interface SettingVo extends RuntimeSettingVo {
+export interface SettingVo extends Omit<RuntimeSettingVo, 's3AccessKey' | 's3SecretKey' | 'tgBotToken'> {
+	s3AccessKey: string | null;
+	s3SecretKey: string | null;
+	tgBotToken: string | null;
 	hasR2: boolean;
 	hasCfEmail: boolean;
 	regVerifyOpen: boolean;

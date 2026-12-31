@@ -1,7 +1,7 @@
 import type { Perm } from '../perm';
 import type { Role } from '../role';
 
-// 角色权限与可选角色。
+// 角色权限与权限树。
 export interface RoleVo extends Omit<Role, 'banEmail' | 'availDomain'> {
 	banEmail: string[];
 	availDomain: string[];
@@ -11,6 +11,3 @@ export interface RoleVo extends Omit<Role, 'banEmail' | 'availDomain'> {
 export interface PermVo extends Perm {
 	children: Perm[];
 }
-
-export type RoleOptionVo = Pick<Role, 'name' | 'roleId' | 'isDefault'>;
-export type RoleSendVo = Pick<Role, 'roleId' | 'sendType' | 'sendCount'>;

@@ -1,5 +1,6 @@
 import type { AnalysisDto } from '../entity/dto/analysis';
-import type { DayCountVo, AnalysisVo } from '../entity/vo/analysis';
+import type { DayCountRow } from '../entity/row/analysis';
+import type { AnalysisVo } from '../entity/vo/analysis';
 import type { ServiceContext } from '../hono/context';
 import analysisDao from '../dao/analysis-dao';
 import orm from '../entity/orm';
@@ -52,7 +53,7 @@ const analysisService = {
 	// 汇总图表数据。
 	async queryEcharts(c: ServiceContext, params: AnalysisDto): Promise<AnalysisVo> {
 
-		const { timeZone } = params;
+		const { timeZone = 'UTC' } = params;
 
 		let utcDate = toUtc().startOf('day');
 
@@ -103,7 +104,7 @@ const analysisService = {
 			numberCount,
 			userDayCount,
 			receiveRatio: {
-				nameRatio
+				nameRatio: nameRatio.map(row => ({ ...row, name: row.name ?? '' }))
 			},
 			emailDayCount: {
 				receiveDayCount,
@@ -114,7 +115,7 @@ const analysisService = {
 	},
 
 	// 补齐没有记录的日期。
-	filterEmptyDay(data: DayCountVo[], timeZone: string): DayCountVo[] {
+	filterEmptyDay(data: DayCountRow[], timeZone: string): DayCountRow[] {
 		const today = toUtc().tz(timeZone).subtract(1, 'day');
 		const previousDays = Array.from({ length: 15 }, (_, i) => {
 			return today.subtract(i, 'day').format('YYYY-MM-DD');

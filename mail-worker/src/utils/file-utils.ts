@@ -1,5 +1,6 @@
 const fileUtils = {
-	getExtFileName(filename) {
+	getExtFileName(filename?: string | null) {
+		if (!filename) return '';
 		try {
 			const index = filename.lastIndexOf('.');
 			return index !== -1 ? filename.slice(index) : '';
@@ -8,17 +9,17 @@ const fileUtils = {
 		}
 	},
 
-	async getBuffHash(buff) {
+	async getBuffHash(buff: BufferSource) {
 		const hashBuffer = await crypto.subtle.digest('SHA-256', buff);
 		const hashArray = Array.from(new Uint8Array(hashBuffer));
 		return hashArray.slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
 	},
 
-	base64ToDataStr(base64) {
+	base64ToDataStr(base64: string) {
 		return base64.split(',')[1] || base64;
 	},
 
-	base64ToUint8Array(base64) {
+	base64ToUint8Array(base64: string) {
 		const binaryStr = atob(base64);
 		const len = binaryStr.length;
 		const bytes = new Uint8Array(len);

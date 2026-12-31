@@ -1,9 +1,27 @@
-import type { RegKey, RegKeyInto } from '../reg-key';
+import { z } from 'zod';
+import { id, ids } from './common';
 
-// 注册码创建、筛选与批量删除。
-export type RegKeyAddDto = Pick<RegKeyInto, 'code' | 'roleId' | 'count' | 'expireTime'>;
-export type RegKeyListDto = Partial<Pick<RegKey, 'code'>>;
-export type RegKeyHistoryDto = Pick<RegKey, 'regKeyId'>;
-export interface RegKeyDeleteDto {
-	regKeyIds: string;
-}
+// 注册码。
+export const regKeyAddDto = z.object({
+	code: z.string().min(1),
+	roleId: id,
+	count: id,
+	expireTime: z.string().min(1)
+});
+
+export const regKeyListDto = z.object({
+	code: z.string().optional()
+});
+
+export const regKeyHistoryDto = z.object({
+	regKeyId: id
+});
+
+export const regKeyDeleteDto = z.object({
+	regKeyIds: ids
+});
+
+export type RegKeyAddDto = z.infer<typeof regKeyAddDto>;
+export type RegKeyListDto = z.infer<typeof regKeyListDto>;
+export type RegKeyHistoryDto = z.infer<typeof regKeyHistoryDto>;
+export type RegKeyDeleteDto = z.infer<typeof regKeyDeleteDto>;

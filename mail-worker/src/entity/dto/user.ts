@@ -1,21 +1,50 @@
-import type { User } from '../user';
-import type { QueryNumber, PageDto } from './common';
+import { z } from 'zod';
+import { flag, id, ids, integer, pageDto } from './common';
 
-// 用户管理与密码变更。
-export type UserAddDto = Pick<User, 'email' | 'password' | 'type'>;
-export type UserPasswordDto = Pick<User, 'password'>;
-export type UserSetPasswordDto = Pick<User, 'userId' | 'password'>;
-export type UserStatusDto = Pick<User, 'userId' | 'status'>;
-export type UserTypeDto = Pick<User, 'userId' | 'type'>;
-export type UserIdDto = Pick<User, 'userId'>;
+// 管理员设置角色与恢复用户使用不同的 type 取值。
+export const userIdDto = z.object({
+	userId: id
+});
 
-export interface UserDeleteDto {
-	userIds: string;
-}
+export const userPasswordDto = z.object({
+	password: z.string().min(1)
+});
 
-export interface UserListDto extends PageDto {
-	email?: string;
-	timeSort?: QueryNumber;
-	status?: QueryNumber;
-	isDel?: QueryNumber;
-}
+export const userAddDto = userPasswordDto.extend({
+	email: z.string().min(1),
+	type: id.optional()
+});
+
+export const userSetPasswordDto = userIdDto.extend(userPasswordDto.shape);
+export const userStatusDto = userIdDto.extend({
+	status: flag
+});
+
+export const userTypeDto = userIdDto.extend({
+	type: id
+});
+
+export const userRestoreDto = userIdDto.extend({
+	type: flag.default(0)
+});
+
+export const userDeleteDto = z.object({
+	userIds: ids
+});
+
+export const userListDto = pageDto.extend({
+	email: z.string().optional(),
+	timeSort: flag.default(0),
+	status: integer.pipe(z.int().min(-1).max(1)).default(-1),
+	isDel: flag.optional()
+});
+
+export type UserIdDto = z.infer<typeof userIdDto>;
+export type UserPasswordDto = z.infer<typeof userPasswordDto>;
+export type UserAddDto = z.infer<typeof userAddDto>;
+export type UserSetPasswordDto = z.infer<typeof userSetPasswordDto>;
+export type UserStatusDto = z.infer<typeof userStatusDto>;
+export type UserTypeDto = z.infer<typeof userTypeDto>;
+export type UserRestoreDto = z.infer<typeof userRestoreDto>;
+export type UserDeleteDto = z.infer<typeof userDeleteDto>;
+export type UserListDto = z.infer<typeof userListDto>;

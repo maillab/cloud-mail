@@ -1,5 +1,6 @@
+import type { ServiceContext } from '../hono/context';
 const dbInit = {
-	async init(c) {
+	async init(c: ServiceContext) {
 		// 初始配置的 INSERT 需要使用新列名。
 		await this.v2_7DB(c);
 		await this.intDB(c);
@@ -19,7 +20,7 @@ const dbInit = {
 	},
 
 	// 3.7 记录邮件移入回收站的时间，并初始化文件夹、回收站清理和文件夹权限。
-	async v3_7DB(c) {
+	async v3_7DB(c: ServiceContext) {
 
 		const db = c.env.db;
 		try {
@@ -94,7 +95,7 @@ const dbInit = {
 		}
 	},
 
-	async v3_6DB(c) {
+	async v3_6DB(c: ServiceContext) {
 		try {
 			// 保留当前的 1（关闭）和 2（开启），只转换旧版的关闭值和刷新间隔。
 			await c.env.db.prepare(`
@@ -115,11 +116,11 @@ const dbInit = {
 		}
 	},
 
-	async v3_5DB(c) {
+	async v3_5DB(c: ServiceContext) {
 		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_create_time ON email(user_id, create_time)`).run();
 	},
 
-	async v3_4DB(c) {
+	async v3_4DB(c: ServiceContext) {
 		try {
 			await c.env.db.prepare("ALTER TABLE email ADD COLUMN sender_email TEXT NOT NULL DEFAULT ''").run();
 		} catch (error) {
@@ -127,7 +128,7 @@ const dbInit = {
 		}
 	},
 
-	async v3_3DB(c) {
+	async v3_3DB(c: ServiceContext) {
 		try {
 			await c.env.db.batch([
 				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN auto_clean_days INTEGER NOT NULL DEFAULT 0;`),
@@ -150,7 +151,7 @@ const dbInit = {
 		}
 	},
 
-	async v3_2DB(c) {
+	async v3_2DB(c: ServiceContext) {
 		try {
 			await c.env.db.batch([
 				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN linuxdo_client_id TEXT NOT NULL DEFAULT '';`),
@@ -192,7 +193,7 @@ const dbInit = {
 		}
 	},
 
-	async v3_1DB(c) {
+	async v3_1DB(c: ServiceContext) {
 		try {
 			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN sync_delete INTEGER NOT NULL DEFAULT 0;`).run();
 		} catch (error) {
@@ -201,7 +202,7 @@ const dbInit = {
 	},
 
 
-	async v3_0DB(c) {
+	async v3_0DB(c: ServiceContext) {
 		try {
 			await c.env.db.prepare("ALTER TABLE email ADD COLUMN code TEXT NOT NULL DEFAULT ''").run();
 		} catch (error) {
@@ -228,7 +229,7 @@ const dbInit = {
 
 	},
 
-	async v2_8DB(c) {
+	async v2_8DB(c: ServiceContext) {
 		try {
 			await c.env.db.batch([
 				c.env.db.prepare(`ALTER TABLE account ADD COLUMN sort INTEGER NOT NULL DEFAULT 0;`)
@@ -238,15 +239,15 @@ const dbInit = {
 		}
 	},
 
-	async v2_7DB(c) {
+	async v2_7DB(c: ServiceContext) {
 		const db = c.env.db;
 		const { results } = await db.prepare('PRAGMA table_info(setting)').all();
-		if (results.some(column => column.name === 'auto_refresh_time')) {
+		if (results.some((column: { name: string }) => column.name === 'auto_refresh_time')) {
 			await db.prepare('ALTER TABLE setting RENAME COLUMN auto_refresh_time TO auto_refresh').run();
 		}
 	},
 
-	async v2_6DB(c) {
+	async v2_6DB(c: ServiceContext) {
 		try {
 			await c.env.db.prepare(`ALTER TABLE account ADD COLUMN all_receive INTEGER NOT NULL DEFAULT 0;`).run();
 		} catch (error) {
@@ -254,7 +255,7 @@ const dbInit = {
 		}
 	},
 
-	async v2_5DB(c) {
+	async v2_5DB(c: ServiceContext) {
 
 		try {
 			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN email_prefix_filter text NOT NULL DEFAULT '';`).run();
@@ -273,7 +274,7 @@ const dbInit = {
 
 	},
 
-	async v2_4DB(c) {
+	async v2_4DB(c: ServiceContext) {
 		try {
 			await c.env.db.prepare(`
 				CREATE TABLE IF NOT EXISTS oauth (
@@ -302,7 +303,7 @@ const dbInit = {
 
 	},
 
-	async v2_3DB(c) {
+	async v2_3DB(c: ServiceContext) {
 		try {
 			await c.env.db.batch([
 				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN force_path_style	INTEGER NOT NULL DEFAULT 1;`),
@@ -323,7 +324,7 @@ const dbInit = {
 	},
 
 	// 2.0 及之前：最终表结构一次 batch 建好，不再逐步 ALTER
-	async intDB(c) {
+	async intDB(c: ServiceContext) {
 		const noticeContent = 'This project is for learning and communication only. Illegal use is prohibited.<br>Please comply with local laws. The author assumes no legal liability.' +
 			'<br><br>' +
 			'本项目仅供学习交流，禁止用于违法业务。<br>请遵守当地法规，作者不承担任何法律责任。';
@@ -604,8 +605,11 @@ const dbInit = {
 		}
 	},
 
-	handleMigrationError(error) {
-		const message = error.cause?.message || error.message;
+	handleMigrationError(error: unknown) {
+		if (!(error instanceof Error)) {
+			throw error;
+		}
+		const message = error.cause instanceof Error ? error.cause.message : error.message;
 		if (/duplicate column name/i.test(message)) return;
 		throw error;
 	}

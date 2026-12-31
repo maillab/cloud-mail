@@ -1,5 +1,7 @@
+import type { SelectResultFields as InferRow } from 'drizzle-orm/query-builders/select.types';
 import type { RunnableQuery } from 'drizzle-orm/runnable-query';
-import type { RoleSendVo, RoleVo, RoleOptionVo } from '../entity/vo/role';
+import { roleOptionRow, roleSendRow } from '../entity/row/role';
+import type { RoleVo } from '../entity/vo/role';
 import type { Role } from '../entity/role';
 import type { RoleAddDto, RoleSetDto, RoleIdDto } from '../entity/dto/role';
 import type { ServiceContext } from '../hono/context';
@@ -64,13 +66,13 @@ const roleService = {
 
 		const roleList = await orm(c).select().from(role).orderBy(asc(role.sort)).all();
 		const permList = await orm(c).select({ permId: perm.permId, roleId: rolePerm.roleId }).from(rolePerm)
-			.leftJoin(perm, eq(perm.permId, rolePerm.permId))
+			.innerJoin(perm, eq(perm.permId, rolePerm.permId))
 			.where(eq(perm.type, permConst.type.BUTTON)).all();
 
 		return roleList.map(role => ({
 			...role,
 			banEmail: role.banEmail.split(',').filter(Boolean),
-			availDomain: role.availDomain.split(',').filter(Boolean),
+			availDomain: (role.availDomain ?? '').split(',').filter(Boolean),
 			permIds: permList.filter(perm => perm.roleId === role.roleId).map(perm => perm.permId)
 		}));
 	},
@@ -80,7 +82,9 @@ const roleService = {
 		validateFolderCount(params.folderCount);
 
 		const { name, permIds, roleId, banEmail, availDomain, isDefault, ...fields } = params;
-		if (!name) throw new BizError(t('emptyRoleName'));
+		if (!name) {
+			throw new BizError(t('emptyRoleName'));
+		}
 		if (banEmail.some(item => item !== '*' && !verifyUtils.isEmail(item) && !verifyUtils.isDomain(item))) {
 			throw new BizError(t('notEmail'));
 		}
@@ -102,7 +106,9 @@ const roleService = {
 		}
 
 		const [updated] = await db.batch(statements);
-		if (!updated.length) throw new BizError(t('roleNotExist'));
+		if (!updated.length) {
+			throw new BizError(t('roleNotExist'));
+		}
 	},
 
 	// 删除角色并迁移关联用户。
@@ -124,14 +130,20 @@ const roleService = {
 		]);
 
 		const [current] = results[0];
-		if (!current) throw new BizError(t('notExist'));
-		if (current.isDefault) throw new BizError(t('delDefRole'));
-		if (!results[4].length) throw new BizError(t('roleNotExist'));
+		if (!current) {
+			throw new BizError(t('notExist'));
+		}
+		if (current.isDefault) {
+			throw new BizError(t('delDefRole'));
+		}
+		if (!results[4].length) {
+			throw new BizError(t('roleNotExist'));
+		}
 	},
 
 	// 列出可选角色。
-	roleSelectUse(c: ServiceContext): Promise<RoleOptionVo[]> {
-		return orm(c).select({ name: role.name, roleId: role.roleId, isDefault: role.isDefault }).from(role).orderBy(asc(role.sort)).all();
+	roleSelectUse(c: ServiceContext): Promise<InferRow<typeof roleOptionRow>[]> {
+		return orm(c).select(roleOptionRow).from(role).orderBy(asc(role.sort)).all();
 	},
 
 	// 查询默认角色。
@@ -153,7 +165,9 @@ const roleService = {
 			exists(db.select({ id: role.roleId }).from(role).where(target))
 		)).returning({ id: role.roleId });
 
-		if (!updated.length) throw new BizError(t('roleNotExist'));
+		if (!updated.length) {
+			throw new BizError(t('roleNotExist'));
+		}
 	},
 
 	// 按 ID 查询角色。
@@ -162,30 +176,30 @@ const roleService = {
 	},
 
 	// 构建具有指定权限的角色查询。
-	rolesWithPermissionQuery(db: ReturnType<typeof orm>, types: number[], permKey: string): RunnableQuery<RoleSendVo[], 'sqlite'> {
-		return db.select({ roleId: role.roleId, sendType: role.sendType, sendCount: role.sendCount }).from(perm)
-			.leftJoin(rolePerm, eq(perm.permId, rolePerm.permId))
-			.leftJoin(role, eq(role.roleId, rolePerm.roleId))
+	rolesWithPermissionQuery(db: ReturnType<typeof orm>, types: number[], permKey: string): RunnableQuery<InferRow<typeof roleSendRow>[], 'sqlite'> {
+		return db.select(roleSendRow).from(perm)
+			.innerJoin(rolePerm, eq(perm.permId, rolePerm.permId))
+			.innerJoin(role, eq(role.roleId, rolePerm.roleId))
 			.where(and(eq(perm.permKey, permKey), inArray(role.roleId, types)));
 	},
 
 	// 按权限和发件类型查询角色。
 	selectByIdsAndSendType(c: ServiceContext, permKey: string, sendType: string): Promise<RoleIdDto[]> {
 		return orm(c).select({ roleId: role.roleId }).from(perm)
-			.leftJoin(rolePerm, eq(perm.permId, rolePerm.permId))
-			.leftJoin(role, eq(role.roleId, rolePerm.roleId))
+			.innerJoin(rolePerm, eq(perm.permId, rolePerm.permId))
+			.innerJoin(role, eq(role.roleId, rolePerm.roleId))
 			.where(and(eq(perm.permKey, permKey), eq(role.sendType, sendType))).all();
 	},
 
 	// 查询用户角色。
 	selectByUserId(c: ServiceContext, userId: number): Promise<Role | undefined> {
-		return orm(c).select(getTableColumns(role)).from(user).leftJoin(role, eq(role.roleId, user.type)).where(eq(user.userId, userId)).get();
+		return orm(c).select(getTableColumns(role)).from(user).innerJoin(role, eq(role.roleId, user.type)).where(eq(user.userId, userId)).get();
 	},
 
 	// 检查域名是否可用。
-	hasAvailDomainPerm(availDomain: string, email: string): boolean {
+	hasAvailDomainPerm(availDomain: string | null, email: string): boolean {
 
-		const domains = availDomain.split(',').filter(item => item !== '');
+		const domains = (availDomain ?? '').split(',').filter(item => item !== '');
 
 		if (domains.length === 0) {
 			return true
@@ -212,7 +226,7 @@ const roleService = {
 			return [];
 		}
 
-		return orm(c).select({ ...getTableColumns(role), userId: user.userId }).from(user).leftJoin(role, eq(role.roleId, user.type)).where(inArray(user.userId, userIds)).all();
+		return orm(c).select({ ...getTableColumns(role), userId: user.userId }).from(user).innerJoin(role, eq(role.roleId, user.type)).where(inArray(user.userId, userIds)).all();
 
 	},
 

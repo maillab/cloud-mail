@@ -1,14 +1,34 @@
-import type { Role, RoleInto } from '../role';
+import { z } from 'zod';
+import { cursor, flag, id, integer } from './common';
 
-// 角色表单以数组提交域名、邮箱规则与权限。
-export interface RoleAddDto extends Omit<RoleInto, 'banEmail' | 'availDomain'> {
-	banEmail: string[];
-	availDomain: string[];
-	permIds: number[];
-}
+// 表单只接受可编辑字段，角色归属由后端决定。
+export const roleIdDto = z.object({
+	roleId: id
+});
+const roleFields = z.object({
+	name: z.string().min(1),
+	description: z.string().nullish(),
+	banEmail: z.array(z.string()),
+	banEmailType: flag.optional(),
+	availDomain: z.array(z.string()),
+	permIds: z.array(id),
+	sort: integer.nullish(),
+	sendCount: cursor.nullish(),
+	sendType: z.string().nullish(),
+	accountCount: cursor.nullish(),
+	folderCount: cursor.optional()
+});
 
-export interface RoleSetDto extends RoleAddDto {
-	roleId: number;
-}
+export const roleAddDto = roleFields.extend({
+	key: z.string().default(''),
+	isDefault: flag.optional()
+});
 
-export type RoleIdDto = Pick<Role, 'roleId'>;
+export const roleSetDto = roleFields.extend({
+	roleId: id,
+	isDefault: flag.optional()
+});
+
+export type RoleIdDto = z.infer<typeof roleIdDto>;
+export type RoleAddDto = z.infer<typeof roleAddDto>;
+export type RoleSetDto = z.infer<typeof roleSetDto>;

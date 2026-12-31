@@ -1,102 +1,119 @@
+import { z } from 'zod';
 import type { CloudflareAttachmentVo } from '../vo/att';
 import type { Role } from '../role';
 import type { Email } from '../email';
 import type { AttachmentDto } from './att';
-import type { QueryNumber } from './common';
+import { cursor, flag, id, ids, pageSize } from './common';
 
-// 邮件筛选、批量操作及发送表单。
-export interface MailSearchDto {
-	text?: string;
-	searchType?: string;
-	startDate?: string;
-	endDate?: string;
-}
+// 列表首屏和增量查询允许游标为 0，详情必须提供有效邮件 ID。
+export const emailIdDto = z.object({
+	emailId: id
+});
 
-export interface StarListDto extends MailSearchDto {
-	emailId?: QueryNumber;
-	size?: QueryNumber;
-}
+export const allEmailLatestDto = z.object({
+	emailId: cursor
+});
 
-export interface EmailLatestDto {
-	emailId: QueryNumber;
-	accountId: QueryNumber;
-	allReceive?: QueryNumber;
-}
+export const emailLatestDto = allEmailLatestDto.extend({
+	accountId: id,
+	allReceive: flag.optional()
+});
 
-export interface EmailListDto extends StarListDto, Partial<Omit<EmailLatestDto, 'emailId'>> {
-	type?: QueryNumber;
-	timeSort?: QueryNumber;
-	folder?: string;
-	folderId?: QueryNumber;
-	createTime?: string;
-}
+export const mailSearchDto = z.object({
+	text: z.string().optional(),
+	searchType: z.string().optional(),
+	startDate: z.string().optional(),
+	endDate: z.string().optional()
+});
 
-export interface AllEmailListDto extends StarListDto {
-	name?: string;
-	subject?: string;
-	accountEmail?: string;
-	userEmail?: string;
-	type?: QueryNumber;
-	timeSort?: QueryNumber;
-}
+export const starListDto = mailSearchDto.extend({
+	emailId: cursor.default(0),
+	size: pageSize(50, 10)
+});
 
-export interface EmailBatchDeleteDto {
-	sendName?: string;
-	sendEmail?: string;
-	toEmail?: string;
-	subject?: string;
-	startTime?: string;
-	endTime?: string;
-	type?: QueryNumber;
-}
+export const emailListDto = starListDto.extend({
+	accountId: cursor.default(0),
+	allReceive: flag.optional(),
+	type: flag.default(0),
+	timeSort: flag.default(0),
+	folder: z.string().optional(),
+	folderId: cursor.default(0),
+	createTime: z.string().optional()
+}).refine(data => data.folder === 'trash' || data.folderId > 0 || data.accountId > 0, { path: ['accountId'] });
 
-export type EmailIdDto = Pick<Email, 'emailId'>;
+export const allEmailListDto = starListDto.extend({
+	name: z.string().optional(),
+	subject: z.string().optional(),
+	accountEmail: z.string().optional(),
+	userEmail: z.string().optional(),
+	type: z.enum(['all', 'receive', 'send', 'delete', 'noone']).default('receive'),
+	timeSort: flag.default(0)
+});
 
-export interface EmailDeleteDto {
-	emailIds: string;
-}
+export const emailBatchDeleteDto = z.object({
+	sendName: z.string().optional(),
+	sendEmail: z.string().optional(),
+	toEmail: z.string().optional(),
+	subject: z.string().optional(),
+	startTime: z.string().optional(),
+	endTime: z.string().optional(),
+	type: z.enum(['eq', 'left', 'include']).optional()
+});
 
-export interface EmailIdsDto {
-	emailIds: string | number[];
-}
+export const emailIdsDto = z.object({
+	emailIds: ids
+});
 
-export interface EmailReadDto {
-	emailIds: number[];
-	unread?: Email['unread'];
-}
+export const emailReadDto = emailIdsDto.extend({
+	unread: flag.optional()
+});
 
-export interface EmailAccessDto {
-	userId?: number;
-	admin?: boolean;
-}
+const copies = z.union([z.string().transform(address => [address]), z.array(z.string())]).optional();
+const attachment = z.object({
+	filename: z.string(),
+	content: z.string(),
+	size: cursor.optional(),
+	contentType: z.string().optional(),
+	type: z.string().optional(),
+	mimeType: z.string().optional()
+});
 
-export interface EmailSendDto extends Pick<Email, 'accountId' | 'name' | 'subject' | 'text' | 'content'> {
-	emailId?: number;
-	sendType: string;
-	manyType?: string;
-	receiveEmail: string[];
-	ccEmail?: string[];
-	bccEmail?: string[];
-	attachments?: AttachmentDto[];
-}
+export const emailSendDto = z.object({
+	accountId: id,
+	name: z.string().optional(),
+	subject: z.string().default(''),
+	text: z.string().default(''),
+	content: z.string().default(''),
+	emailId: cursor.optional(),
+	sendType: z.string().default(''),
+	manyType: z.enum(['together', 'divide']).optional(),
+	receiveEmail: z.array(z.string().min(1)).min(1),
+	ccEmail: copies,
+	bccEmail: copies,
+	attachments: z.array(attachment).optional()
+});
 
-export interface ResendWebhookDto {
-	type: string;
-	data: {
-		email_id: string;
-		bounce?: unknown;
-		failed?: { reason: string };
-	};
-}
+export const telegramDto = z.object({
+	token: z.string().min(1)
+});
 
-export type EmailStatusDto = Pick<Email, 'status' | 'resendEmailId'> & Partial<Pick<Email, 'message'>>;
+export const resendWebhookDto = z.object({
+	type: z.string().min(1),
+	data: z.object({
+		email_id: z.string().min(1),
+		bounce: z.unknown().optional(),
+		failed: z.object({
+			reason: z.string()
+		}).optional()
+	})
+});
 
-export interface TelegramDto {
-	token: string;
-}
+export type EmailAccessDto = { userId: number; admin?: false } | { admin: true; userId?: never };
+export type EmailStatusDto = Pick<Email, 'status'> & { resendEmailId: string } & Partial<Pick<Email, 'message'>>;
 
 // 发送渠道和本地落库共用整理后的收件人与附件。
-export interface DeliveryDto extends Pick<EmailSendDto, 'name' | 'receiveEmail' | 'subject' | 'text' | 'sendType'> {
+export interface DeliveryDto extends Pick<EmailSendDto, 'receiveEmail' | 'subject' | 'text' | 'sendType'> {
+	name: string;
 	accountEmail: string;
 	html: string;
 	messageId: string | null;
@@ -135,3 +152,17 @@ export interface CloudflareEmailDto {
 	attachments?: CloudflareAttachmentVo[];
 	headers?: Record<string, string>;
 }
+
+export type EmailIdDto = z.infer<typeof emailIdDto>;
+export type AllEmailLatestDto = z.infer<typeof allEmailLatestDto>;
+export type EmailLatestDto = z.infer<typeof emailLatestDto>;
+export type MailSearchDto = z.infer<typeof mailSearchDto>;
+export type StarListDto = z.infer<typeof starListDto>;
+export type EmailListDto = z.infer<typeof emailListDto>;
+export type AllEmailListDto = z.infer<typeof allEmailListDto>;
+export type EmailBatchDeleteDto = z.infer<typeof emailBatchDeleteDto>;
+export type EmailIdsDto = z.infer<typeof emailIdsDto>;
+export type EmailReadDto = z.infer<typeof emailReadDto>;
+export type EmailSendDto = z.infer<typeof emailSendDto>;
+export type TelegramDto = z.infer<typeof telegramDto>;
+export type ResendWebhookDto = z.infer<typeof resendWebhookDto>;

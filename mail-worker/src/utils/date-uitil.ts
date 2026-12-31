@@ -4,7 +4,7 @@ import timezone from 'dayjs/plugin/timezone'
 dayjs.extend(utc)
 dayjs.extend(timezone)
 
-export function formatDetailDate(time) {
+export function formatDetailDate(time: dayjs.ConfigType) {
 	return dayjs(time).format('YYYY-MM-DD HH:mm:ss')
 }
 

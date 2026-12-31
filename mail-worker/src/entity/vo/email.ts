@@ -1,23 +1,18 @@
+import type { SelectResultFields as InferRow } from 'drizzle-orm/query-builders/select.types';
 import type { Att } from '../att';
 import type { Email } from '../email';
-import type { emailListColumns } from '../../lib/email-list-columns';
+import type { emailListRow, latestEmailRow } from '../row/email';
 
-// 与列表查询保持同一字段范围，不包含正文。
-export type EmailHeaderVo = Pick<Email, keyof typeof emailListColumns>;
-
-export interface EmailListItemVo extends EmailHeaderVo {
+// 邮件列表项在查询结果上补充星标状态。
+export interface EmailListItemVo extends InferRow<typeof emailListRow> {
 	starId: number | null;
 	isStar: number;
-}
-
-export interface AllEmailItemVo extends EmailHeaderVo {
-	userEmail: string | null;
 }
 
 export interface EmailListVo<T = EmailListItemVo> {
 	list: T[];
 	total?: number;
-	latestEmail?: Pick<Email, 'emailId' | 'accountId' | 'userId'>;
+	latestEmail?: InferRow<typeof latestEmailRow>;
 }
 
 export interface EmailDetailVo extends Email {

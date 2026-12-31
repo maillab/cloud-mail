@@ -1,5 +1,6 @@
+import type { SelectResultFields as InferRow } from 'drizzle-orm/query-builders/select.types';
 import type { Account } from '../account';
-import type { OAuth } from '../oauth';
+import type { userListRow } from '../row/user';
 import type { Role } from '../role';
 import type { User } from '../user';
 
@@ -8,10 +9,10 @@ export interface UserInfoVo extends Pick<User, 'userId' | 'email' | 'sendCount' 
 	name: Account['name'];
 	account: Account;
 	permKeys: string[];
-	role: Role | Pick<Role, 'name' | 'sendCount' | 'sendType' | 'accountCount' | 'folderCount'>;
+	role: Role | null | Pick<Role, 'name' | 'sendCount' | 'sendType' | 'accountCount' | 'folderCount'>;
 }
 
-export interface UserVo extends Omit<User, 'password' | 'salt'>, Pick<OAuth, 'username' | 'trustLevel' | 'avatar' | 'name' | 'platform'> {
+export interface UserVo extends InferRow<typeof userListRow> {
 	receiveEmailCount: number;
 	sendEmailCount: number;
 	accountCount: number;

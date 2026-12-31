@@ -50,7 +50,7 @@ export function scanTags(html: string, select: (name: string, tail: string, clos
 	return tags;
 }
 
-export function renderTags(html, tags) {
+export function renderTags(html: string, tags: HtmlTag[]) {
 	const chunks = [];
 	let offset = 0;
 	for (const tag of tags) {
@@ -75,6 +75,6 @@ export function renderTags(html, tags) {
 	return chunks.join('');
 }
 
-export function imageTags(html) {
+export function imageTags(html: string) {
 	return scanTags(html, (name, _, closing) => !closing && name === 'img');
 }

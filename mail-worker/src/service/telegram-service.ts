@@ -98,7 +98,7 @@ const telegramService = {
 					console.error(`转发 Telegram 失败 status: ${res.status} response: ${await res.text()}`);
 				}
 			} catch (e) {
-				console.error(`转发 Telegram 失败:`, e.message);
+				console.error(`转发 Telegram 失败:`, e instanceof Error ? e.message : String(e));
 			}
 		}));
 

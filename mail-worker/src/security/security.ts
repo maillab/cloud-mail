@@ -13,7 +13,6 @@ import app from '../hono/hono';
 const exclude = [
 	'/login',
 	'/register',
-	'/oss',
 	'/setting/websiteConfig',
 	'/webhooks',
 	'/telegram',
@@ -63,7 +62,7 @@ const requirePerms = [
 	'/regKey/history'
 ];
 
-const premKey = {
+const premKey: Record<string, string[]> = {
 	'email:delete': ['/email/delete', '/email/trashDelete'],
 	'email:send': ['/email/send'],
 	'account:add': ['/account/add'],
@@ -153,7 +152,7 @@ app.use('*', async (c, next) => {
 	return await next();
 });
 
-function permKeyToPaths(permKeys) {
+function permKeyToPaths(permKeys: string[] = []) {
 
 	const paths = [];
 

@@ -15,18 +15,18 @@ const SAFE_INLINE_TYPES = new Set([
 	'image/vnd.microsoft.icon'
 ]);
 
-export function mimeTypeOf(contentType) {
+export function mimeTypeOf(contentType: unknown) {
 	if (!contentType) {
 		return '';
 	}
 	return String(contentType).split(';')[0].trim().toLowerCase();
 }
 
-export function isSafeInlineAtt(contentType) {
+export function isSafeInlineAtt(contentType: unknown) {
 	return SAFE_INLINE_TYPES.has(mimeTypeOf(contentType));
 }
 
-export function isDangerousAttType(contentType) {
+export function isDangerousAttType(contentType: unknown) {
 	const type = mimeTypeOf(contentType);
 	return /svg|html|xml|javascript|ecmascript/.test(type);
 }
@@ -35,7 +35,7 @@ export function publicFileHeaders({ contentType, contentDisposition }: R2HTTPMet
 	const type = mimeTypeOf(contentType);
 	const safeInline = SAFE_INLINE_TYPES.has(type);
 	return {
-		'Content-Type': isDangerousAttType(type) || !type
+		'Content-Type': isDangerousAttType(type) || !type || !contentType
 			? 'application/octet-stream'
 			: contentType,
 		'Content-Disposition': safeInline
@@ -47,7 +47,7 @@ export function publicFileHeaders({ contentType, contentDisposition }: R2HTTPMet
 	};
 }
 
-function toAttachmentDisposition(disposition) {
+function toAttachmentDisposition(disposition?: string) {
 	if (!disposition) {
 		return 'attachment';
 	}

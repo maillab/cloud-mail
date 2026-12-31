@@ -1,6 +1,11 @@
+import type { NumberCountRow, DayCountRow } from '../entity/row/analysis';
+
+// 统计查询仅依赖 D1 绑定。
+type AnalysisContext = { env: { db: D1Database } };
+
 const analysisDao = {
 	// 统计口径与管理员「全部邮件」一致：正常数包含回收站（2），已删除数只计逻辑删除（1）。
-	async numberCount(c) {
+	async numberCount(c: AnalysisContext): Promise<NumberCountRow> {
 		const { results } = await c.env.db.prepare(`
             SELECT
 				COALESCE(e.receiveTotal, 0) AS receiveTotal,
@@ -43,11 +48,11 @@ const analysisDao = {
                 FROM
                     account
             ) a
-        `).all();
+        `).all<NumberCountRow>();
 		return results[0];
 	},
 
-	async userDayCount(c, diffHours) {
+	async userDayCount(c: AnalysisContext, diffHours: number): Promise<DayCountRow[]> {
 		const { tzMod, tzBack } = this.tzModifiers(diffHours);
 		const { results } = await c.env.db.prepare(`
             SELECT
@@ -62,11 +67,11 @@ const analysisDao = {
                 DATE(create_time, '${tzMod}')
             ORDER BY
                 date ASC
-        `).all();
+        `).all<DayCountRow>();
 		return results;
 	},
 
-	async receiveDayCount(c, diffHours) {
+	async receiveDayCount(c: AnalysisContext, diffHours: number): Promise<DayCountRow[]> {
 		const { tzMod, tzBack } = this.tzModifiers(diffHours);
 		const { results } = await c.env.db.prepare(`
             SELECT
@@ -82,11 +87,11 @@ const analysisDao = {
                 DATE(create_time, '${tzMod}')
             ORDER BY
                 date ASC
-        `).all();
+        `).all<DayCountRow>();
 		return results;
 	},
 
-	async sendDayCount(c, diffHours) {
+	async sendDayCount(c: AnalysisContext, diffHours: number): Promise<DayCountRow[]> {
 		const { tzMod, tzBack } = this.tzModifiers(diffHours);
 		const { results } = await c.env.db.prepare(`
             SELECT
@@ -102,11 +107,11 @@ const analysisDao = {
                 DATE(create_time, '${tzMod}')
             ORDER BY
                 date ASC
-        `).all();
+        `).all<DayCountRow>();
 		return results;
 	},
 
-	tzModifiers(diffHours) {
+	tzModifiers(diffHours: number) {
 		const tzMod = diffHours >= 0 ? `+${diffHours} hours` : `${diffHours} hours`;
 		const tzBack = (-diffHours) >= 0 ? `+${-diffHours} hours` : `${-diffHours} hours`;
 		return { tzMod, tzBack };

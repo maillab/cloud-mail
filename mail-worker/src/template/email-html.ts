@@ -1,6 +1,6 @@
 import { scanTags, renderTags } from '../utils/html-tags';
 
-export default function emailHtmlTemplate(html, nonce) {
+export default function emailHtmlTemplate(html: string, nonce: string) {
 	html = html.replace(/{{domain}}/g, '/');
 	const tags = scanTags(html, (name, tail, closing) => !closing &&
 		(/^(script|iframe|object|embed|base|meta)$/.test(name) || /\b(?:on[\w-]*|srcdoc|href|src|action|formaction|poster|background)\s*=/i.test(tail)));

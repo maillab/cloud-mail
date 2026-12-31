@@ -17,7 +17,6 @@ import settingService from "./setting-service";
 import proxyService from './proxy-service';
 import { ATT_CACHE_CONTROL, isDangerousAttType, isSafeInlineAtt } from '../utils/att-headers';
 import { sleep } from '../utils/time-utils';
-import { errorDetails } from '../error/error-details';
 
 // 邮件附件。
 
@@ -26,7 +25,10 @@ const attService = {
 	// 计算附件存储键与大小。
 	async prepareAttachments(attachments: AttachmentDto[]): Promise<void> {
 		for (const attachment of attachments) {
-			attachment.key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(attachment.content) + fileUtils.getExtFileName(attachment.filename);
+			if (attachment.content == null) {
+				throw new TypeError('Missing attachment content');
+			}
+			attachment.key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(typeof attachment.content === 'string' ? new TextEncoder().encode(attachment.content) : attachment.content) + fileUtils.getExtFileName(attachment.filename);
 			attachment.size = attachment.content instanceof ArrayBuffer ? attachment.content.byteLength : attachment.content.length;
 		}
 	},
@@ -35,10 +37,13 @@ const attService = {
 	async uploadAttachments(c: ServiceContext, attachments: AttachmentDto[], emailId: number): Promise<void> {
 		const maxAttempts = 3;
 		for (const [index, attachment] of attachments.entries()) {
+			if (!attachment.key || attachment.content == null) {
+				throw new TypeError('Unprepared attachment');
+			}
 			const metadata: R2HTTPMetadata = {
 				contentType: isDangerousAttType(attachment.mimeType)
 					? 'application/octet-stream'
-					: attachment.mimeType,
+					: attachment.mimeType ?? 'application/octet-stream',
 			}
 
 			if (attachment.contentId) {
@@ -56,7 +61,7 @@ const attService = {
 					break;
 				} catch (error) {
 					if (attempt === maxAttempts) {
-						console.error({ operation: 'attachment.upload', emailId, index, attempt, ...errorDetails(error) });
+						console.error({ operation: 'attachment.upload', emailId, index, attempt }, error);
 						break;
 					}
 					await sleep(attempt * 1000);
@@ -155,7 +160,7 @@ const attService = {
 		}
 
 		//查询已有内嵌url图片信息
-		const keys = [...new Set(imageDataList.filter(item => !item.content).map(item => item.key))];
+		const keys = [...new Set(imageDataList.filter(item => !item.content).map(item => item.key).filter(key => key !== undefined))];
 		const dbImageList  = await this.selectOneByKeys(c, keys);
 
 		//设置给当前附件
@@ -172,9 +177,9 @@ const attService = {
 			image.size = dbImage.size;
 			image.filename = dbImage.filename;
 			image.mimeType = dbImage.mimeType;
-			image.contentType = dbImage.mimeType;
+			image.contentType = dbImage.mimeType ?? undefined;
 
-			const obj = await r2Service.getObj(c, image.key);
+			const obj = await r2Service.getObj(c, dbImage.key);
 			if (!obj) {
 				return;
 			}
@@ -190,10 +195,13 @@ const attService = {
 	// 准备待发送的附件。
 	async prepareSendAttachments(attachments: AttachmentDto[]): Promise<AttachmentDto[]> {
 		const files = [];
-		for (const { content, filename, type } of attachments) {
+		for (const { content, filename, type, contentType, mimeType } of attachments) {
+			if (typeof content !== 'string') {
+				throw new TypeError('Expected a base64 attachment');
+			}
 			const buff = fileUtils.base64ToUint8Array(content);
 			const key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(buff) + fileUtils.getExtFileName(filename);
-			files.push({ key, filename, mimeType: type, size: buff.length, type: attConst.type.ATT, buff });
+			files.push({ key, filename, mimeType: contentType || mimeType || (typeof type === 'string' ? type : undefined), size: buff.length, type: attConst.type.ATT, buff });
 		}
 		return files;
 	},
@@ -201,13 +209,13 @@ const attService = {
 	// 上传发件图片与文件。
 	async uploadSentAttachments(c: ServiceContext, images: AttachmentDto[], files: AttachmentDto[]): Promise<void> {
 		for (const attData of images) {
-			if (!attData.buff) {
+			if (!attData.buff || !attData.key) {
 				continue;
 			}
 			await r2Service.putObj(c, attData.key, attData.buff, {
 				contentType: isDangerousAttType(attData.mimeType)
 					? 'application/octet-stream'
-					: attData.mimeType,
+					: attData.mimeType ?? 'application/octet-stream',
 				cacheControl: ATT_CACHE_CONTROL,
 				contentDisposition: isSafeInlineAtt(attData.mimeType)
 					? `inline;filename=${attData.filename}`
@@ -215,8 +223,9 @@ const attService = {
 			});
 		}
 		for (const file of files) {
+			if (!file.buff || !file.key) continue;
 			await r2Service.putObj(c, file.key, file.buff, {
-				contentType: file.mimeType,
+				contentType: file.mimeType ?? undefined,
 				contentDisposition: `attachment;filename=${file.filename}`
 			});
 		}
@@ -246,7 +255,7 @@ const attService = {
 	// 按关联字段清理附件记录与文件。
 	async removeAttByField(c: ServiceContext, fieldName: string, fieldValues: number[]): Promise<void> {
 
-		const sqlList = [];
+		const sqlList: D1PreparedStatement[] = [];
 
 		fieldValues.forEach(value => {
 
@@ -309,7 +318,7 @@ const attService = {
 	},
 
 	// attachments/、/attachments/、../attachments/ 都收成存储 key。
-	fromAttSrc(src: string): string | null {
+	fromAttSrc(src?: string): string | null {
 		if (!src) {
 			return null;
 		}

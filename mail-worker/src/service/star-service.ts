@@ -7,7 +7,7 @@ import emailService from './email-service';
 import BizError from '../error/biz-error';
 import { and, desc, eq, lt, sql, inArray } from 'drizzle-orm';
 import email from '../entity/email';
-import { emailListColumns } from '../lib/email-list-columns';
+import { emailListRow } from '../entity/row/email';
 import { emailConst, isDel } from '../const/entity-const';
 import { t } from '../i18n/i18n'
 
@@ -53,16 +53,14 @@ const starService = {
 
 	// 列出星标邮件。
 	async list(c: ServiceContext, params: StarListDto, userId: number): Promise<EmailListVo> {
-		let { emailId, size } = params;
-		emailId = Number(emailId) || 0;
-		size = Number(size);
+		const { emailId, size } = params;
 
 		const list = await orm(c).select({
 			isStar: sql<number>`1`.as('isStar'),
 			starId: star.starId,
-			...emailListColumns
+			...emailListRow
 		}).from(star)
-			.leftJoin(email, eq(email.emailId, star.emailId))
+			.innerJoin(email, eq(email.emailId, star.emailId))
 			.where(
 				and(
 					eq(star.userId, userId),

@@ -1,4 +1,5 @@
 const zh = {
+	invalidParams: '请求参数无效',
 	autoInitNotice: '项目已实现自动初始化，无需手动操作',
 	folderNameRequired: '请输入文件夹名称',
 

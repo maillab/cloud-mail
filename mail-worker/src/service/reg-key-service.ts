@@ -1,5 +1,6 @@
+import type { SelectResultFields as InferRow } from 'drizzle-orm/query-builders/select.types';
 import type { RegKey } from '../entity/reg-key';
-import type { User } from '../entity/user';
+import type { regKeyUserRow } from '../entity/row/user';
 import type { RegKeyAddDto, RegKeyListDto, RegKeyHistoryDto, RegKeyDeleteDto } from '../entity/dto/reg-key';
 import type { RegKeyVo } from '../entity/vo/reg-key';
 import type { ServiceContext } from '../hono/context';
@@ -55,7 +56,7 @@ const regKeyService = {
 
 	// 批量删除注册码。
 	async delete(c: ServiceContext, params: RegKeyDeleteDto): Promise<void> {
-		const regKeyIds = params.regKeyIds.split(',').map(id => Number(id));
+		const regKeyIds = params.regKeyIds;
 		await orm(c).delete(regKey).where(inArray(regKey.regKeyId,regKeyIds)).run();
 	},
 
@@ -110,7 +111,7 @@ const regKeyService = {
 	},
 
 	// 查询注册记录。
-	async history(c: ServiceContext, params: RegKeyHistoryDto): Promise<Pick<User, 'email' | 'createTime'>[]> {
+	async history(c: ServiceContext, params: RegKeyHistoryDto): Promise<InferRow<typeof regKeyUserRow>[]> {
 		const { regKeyId } = params;
 		return userService.listByRegKeyId(c, regKeyId);
 	}

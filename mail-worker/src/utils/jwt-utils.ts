@@ -1,14 +1,15 @@
+import type { ServiceContext } from '../hono/context';
 import BizError from '../error/biz-error';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const base64url = (input) => {
+const base64url = (input: ArrayBuffer | Uint8Array) => {
 	const str = btoa(String.fromCharCode(...new Uint8Array(input)));
 	return str.replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
 };
 
-const base64urlDecode = (str) => {
+const base64urlDecode = (str: string) => {
 	str = str.replace(/-/g, '+').replace(/_/g, '/');
 	while (str.length % 4) str += '=';
 	return Uint8Array.from(atob(str), c => c.charCodeAt(0));
@@ -16,7 +17,7 @@ const base64urlDecode = (str) => {
 
 // importKey 收到空密钥只会抛 "Imported HMAC key length (0)..."，看不出是 jwt_secret
 // 没配；verifyToken 又把这条错误吞成“登录失效”。这里先给出能直接行动的报错。
-const secretOf = (c) => {
+const secretOf = (c: ServiceContext) => {
 	const secret = c?.env?.jwt_secret;
 	if (typeof secret !== 'string' || secret.trim() === '') {
 		throw new BizError('JWT 密钥未配置<br/>JWT secret is not configured', 500);
@@ -25,7 +26,7 @@ const secretOf = (c) => {
 };
 
 const jwtUtils = {
-	async generateToken(c, payload, expiresInSeconds?: number) {
+	async generateToken(c: ServiceContext, payload: Record<string, unknown>, expiresInSeconds?: number) {
 		const secret = secretOf(c);
 
 		const header = {
@@ -60,7 +61,7 @@ const jwtUtils = {
 		return `${data}.${signatureStr}`;
 	},
 
-	async verifyToken(c, token) {
+	async verifyToken(c: ServiceContext, token?: string) {
 		if (!token) return null;
 		const secret = secretOf(c);
 		try {

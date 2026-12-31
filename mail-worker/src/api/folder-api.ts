@@ -1,4 +1,5 @@
-import type { FolderAddDto, FolderUpdateDto, FolderSortDto, FolderMoveDto } from '../entity/dto/folder';
+import { zValidator } from '../hono/validator';
+import { folderAddDto, folderUpdateDto, folderSortDto, folderIdDto, folderMoveDto } from '../entity/dto/folder';
 import app from '../hono/hono';
 import folderService from '../service/folder-service';
 import result from '../model/result';
@@ -12,33 +13,31 @@ app.get('/folder/list', async c => {
 });
 
 // 新增记录。
-app.post('/folder/add', async c => {
-	const { name } = await c.req.json<FolderAddDto>();
-	const folderId = await folderService.save(c, { name }, userContext.getUserId(c));
+app.post('/folder/add', zValidator('json', folderAddDto), async c => {
+	const folderId = await folderService.save(c, c.req.valid('json'), userContext.getUserId(c));
 	return c.json(result.ok(folderId));
 });
 
 // 更新记录。
-app.put('/folder/update', async c => {
-	const { name, folderId } = await c.req.json<FolderUpdateDto>();
-	await folderService.save(c, { name, folderId: Number(folderId) }, userContext.getUserId(c));
+app.put('/folder/update', zValidator('json', folderUpdateDto), async c => {
+	await folderService.save(c, c.req.valid('json'), userContext.getUserId(c));
 	return c.json(result.ok());
 });
 
 // 调整文件夹顺序。
-app.put('/folder/sort', async c => {
-	await folderService.sort(c, await c.req.json<FolderSortDto>(), userContext.getUserId(c));
+app.put('/folder/sort', zValidator('json', folderSortDto), async c => {
+	await folderService.sort(c, c.req.valid('json'), userContext.getUserId(c));
 	return c.json(result.ok());
 });
 
 // 删除记录。
-app.delete('/folder/delete', async c => {
-	await folderService.delete(c, Number(c.req.query('folderId')), userContext.getUserId(c));
+app.delete('/folder/delete', zValidator('query', folderIdDto), async c => {
+	await folderService.delete(c, c.req.valid('query').folderId, userContext.getUserId(c));
 	return c.json(result.ok());
 });
 
 // 移动邮件到目标文件夹。
-app.put('/email/move', async c => {
-	const ids = await folderService.move(c, await c.req.json<FolderMoveDto>(), userContext.getUserId(c));
+app.put('/email/move', zValidator('json', folderMoveDto), async c => {
+	const ids = await folderService.move(c, c.req.valid('json'), userContext.getUserId(c));
 	return c.json(result.ok(ids));
 });

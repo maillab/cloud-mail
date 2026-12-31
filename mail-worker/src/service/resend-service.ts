@@ -38,7 +38,7 @@ const resendService = {
 
 		if (body.type === 'email.failed') {
 			params.status = emailConst.status.FAILED
-			params.message = body.data.failed.reason
+			params.message = body.data.failed?.reason ?? null
 		}
 
 		const emailRow = await emailService.updateEmailStatus(c, params)

@@ -1,11 +1,28 @@
-import type { Setting } from '../setting';
+import { z } from 'zod';
+import { createUpdateSchema } from 'drizzle-zod';
+import { setting } from '../setting';
+import { integer } from './common';
 
-// 后台设置允许按字段更新，过滤规则可由表单数组提交。
-export interface SettingDto extends Partial<Omit<Setting, 'resendTokens' | 'emailPrefixFilter' | 'aiCodeFilter'>> {
-	resendTokens?: Record<string, string>;
-	emailPrefixFilter?: string | string[];
-	aiCodeFilter?: string | string[];
-}
+// 设置支持局部更新。筛选规则在进入 Service 之前转为表中使用的逗号列表。
+const filters = z.union([z.string(), z.array(z.string()).transform(items => items.join(','))]);
+export const settingDto = createUpdateSchema(setting).extend({
+	loginOpacity: z.number().nullable().optional(),
+	resendTokens: z.record(z.string(), z.string()).optional(),
+	emailPrefixFilter: filters.optional(),
+	aiCodeFilter: filters.optional(),
+	autoRefresh: integer.transform(value => value === 1 ? 1 : 2).optional(),
+	loginVerifyCount: integer.transform(value => Math.max(1, value)).optional()
+}).refine(value => Object.keys(value).length > 0);
+export const backgroundDto = z.object({
+	background: z.string().nullable()
+});
 
-export type BackgroundDto = Pick<Setting, 'background'>;
-export type BlacklistDto = Pick<Setting, 'blackSubject' | 'blackContent' | 'blackFrom'>;
+export const blacklistDto = z.object({
+	blackSubject: filters,
+	blackContent: filters,
+	blackFrom: filters
+});
+
+export type SettingDto = z.infer<typeof settingDto>;
+export type BackgroundDto = z.infer<typeof backgroundDto>;
+export type BlacklistDto = z.infer<typeof blacklistDto>;

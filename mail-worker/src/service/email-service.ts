@@ -1,17 +1,16 @@
+import type { SelectResultFields as InferRow } from 'drizzle-orm/query-builders/select.types';
 import type { RunnableQuery } from 'drizzle-orm/runnable-query';
-import type { UserCountVo } from '../entity/vo/common';
-import type { Att } from '../entity/att';
+import type { UserCountRow } from '../entity/row/user';
+import type { Att, AttInto } from '../entity/att';
 import type { Email, EmailInto } from '../entity/email';
 import type { AttachmentDto } from '../entity/dto/att';
-import type { QueryNumber } from '../entity/dto/common';
 import type {
 	MailSearchDto,
 	EmailLatestDto,
 	EmailListDto,
 	AllEmailListDto,
 	EmailBatchDeleteDto,
-	EmailIdDto,
-	EmailDeleteDto,
+	AllEmailLatestDto,
 	EmailIdsDto,
 	EmailReadDto,
 	EmailAccessDto,
@@ -24,8 +23,6 @@ import type {
 } from '../entity/dto/email';
 import type { BinaryAttachmentVo, CloudflareAttachmentVo } from '../entity/vo/att';
 import type {
-	EmailHeaderVo,
-	AllEmailItemVo,
 	EmailListVo,
 	EmailDetailVo,
 	EmailPartialSendVo,
@@ -38,7 +35,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { CreateEmailOptions, CreateEmailResponse, CreateBatchResponse, Attachment } from 'resend';
 import orm from '../entity/orm';
 import email from '../entity/email';
-import { emailListColumns } from '../lib/email-list-columns';
+import { emailListRow, allEmailListRow, latestEmailRow, type AdminEmailRow } from '../entity/row/email';
 import { attConst, emailConst, isDel, settingConst } from '../const/entity-const';
 import { getTableColumns, isNull, and, desc, eq, gt, inArray, notInArray, lt, count, asc, sql, or, like, lte, gte } from 'drizzle-orm';
 import { star } from '../entity/star';
@@ -96,40 +93,19 @@ const emailService = {
 		} = params;
 
 		const trash = params.folder === 'trash';
-		const folderId = Number(params.folderId ?? 0);
-		if (!Number.isSafeInteger(folderId) || folderId < 0) throw new BizError(t('folderInvalid'));
+		const folderId = params.folderId;
 		const defaultMailbox = !trash && !folderId;
-		size = Number(size);
-		type = Number(type);
-		emailId = Number(emailId) || 0;
-		timeSort = Number(timeSort);
-		accountId = Number(accountId);
-		allReceive = Number(allReceive);
-
-		if (isNaN(type)) {
-			type = 0;
-		}
-
-		if (defaultMailbox && isNaN(accountId)) {
-			throw new BizError(t('emptyAccountId'));
-		}
-
-		if (isNaN(size) || (trash && size < 1)) {
-			size = 10;
-		}
-
-		if (size > 50) {
-			size = 50;
-		}
-
-		if (defaultMailbox && isNaN(allReceive)) {
+		if (defaultMailbox && allReceive === undefined) {
 			let accountRow = await accountService.selectById(c, accountId);
-			allReceive = accountRow.allReceive;
+			if (!accountRow) {
+				throw new BizError(t('noUserAccount'));
+			}
+			allReceive = accountRow.allReceive ? 1 : 0;
 		}
 
 		// 列表和总数共用筛选条件，翻页游标仅限制当前页。
 		const filters = this.emailListFilters({
-			userId, accountId, type, allReceive, trash, folderId, text, searchType, startDate, endDate
+			userId, accountId, type, allReceive: allReceive ?? 0, trash, folderId, text, searchType, startDate, endDate
 		});
 		// 回收站按创建时间倒序翻页，同一秒创建的邮件用 ID 区分。
 		let cursor;
@@ -147,7 +123,7 @@ const emailService = {
 		const db = orm(c);
 		const query = db
 			.select({
-				...emailListColumns,
+				...emailListRow,
 				starId
 			})
 			.from(email)
@@ -170,11 +146,7 @@ const emailService = {
 
 			// 只有默认收发件箱需要增量收信的最新邮件 ID。
 			if (defaultMailbox) {
-				queries.push(db.select({
-					emailId: email.emailId,
-					accountId: email.accountId,
-					userId: email.userId,
-				}).from(email).where(and(
+				queries.push(db.select(latestEmailRow).from(email).where(and(
 					eq(email.userId, userId),
 					eq(email.type, type),
 					eq(email.folderId, 0),
@@ -199,19 +171,34 @@ const emailService = {
 	},
 
 	// 个人详情限制邮件归属和可见状态，管理端由 all-email:query 权限独立授权。
-	async message(c: ServiceContext, id: QueryNumber, { userId, admin = false }: EmailAccessDto): Promise<EmailDetailVo> {
-		const emailId = Number(id);
-		if (!Number.isSafeInteger(emailId) || emailId <= 0) throw new BizError(t('mailNotFound'), 404);
+	async message(c: ServiceContext, emailId: number, { userId, admin = false }: EmailAccessDto): Promise<EmailDetailVo> {
+
+		if (!Number.isSafeInteger(emailId) || emailId <= 0) {
+			throw new BizError(t('mailNotFound'), 404);
+		}
+
 		const db = orm(c);
 		const match = eq(email.emailId, emailId);
-		const item = admin
-			? await db.select().from(email).where(match).get()
-			: await db.select(getTableColumns(email)).from(email)
+		let item: Email | undefined;
+
+		if (admin) {
+			item = await db.select().from(email).where(match).get();
+		} else {
+
+			if (userId === undefined) {
+				throw new BizError(t('authExpired'), 401);
+			}
+			item = await db.select(getTableColumns(email)).from(email)
 				.innerJoin(account, eq(account.accountId, email.accountId))
 				.where(and(match, eq(email.userId, userId), eq(account.userId, userId),
 					eq(account.isDel, isDel.NORMAL), inArray(email.isDel, [isDel.NORMAL, emailConst.TRASH])))
 				.get();
-		if (!item) throw new BizError(t('mailNotFound'), 404);
+		}
+
+		if (!item) {
+			throw new BizError(t('mailNotFound'), 404);
+		}
+
 		return { ...item, attList: await attService.selectByEmailIds(c, [emailId]) };
 	},
 
@@ -299,11 +286,11 @@ const emailService = {
 		const timeCond = this.createTimeCondition({ startDate, endDate, userId });
 		if (timeCond) conditions.push(timeCond);
 
-		return conditions;
+		return conditions.filter(condition => condition !== undefined);
 	},
 
 	// 构建管理端查询条件。
-	allEmailListFilters({ emailId, name, subject, accountEmail, userEmail, type, timeSort, text, searchType, startDate, endDate }: AllEmailListDto & { emailId?: number }): SQL[] {
+	allEmailListFilters({ emailId, name, subject, accountEmail, userEmail, type, timeSort, text, searchType, startDate, endDate }: AllEmailListDto): SQL[] {
 		const conditions = [];
 
 		if (type === 'send') {
@@ -373,7 +360,7 @@ const emailService = {
 	},
 
 	// 首次删除仅将正常邮件移入回收站（0 → 2）。重复删除不会重置移入时间。
-	async delete(c: ServiceContext, { emailIds }: EmailDeleteDto, userId: number): Promise<void> {
+	async delete(c: ServiceContext, { emailIds }: EmailIdsDto, userId: number): Promise<void> {
 		await orm(c).update(email).set({ isDel: emailConst.TRASH, trashTime: sql`CURRENT_TIMESTAMP` })
 			.where(this.userMailFilter(userId, emailIds, isDel.NORMAL)).run();
 	},
@@ -385,7 +372,7 @@ const emailService = {
 	},
 
 	// 从回收站删除时才应用同步删除设置。关闭时标记为逻辑删除（2 → 1），开启时物理删除。
-	async trashDelete(c: ServiceContext, { emailIds }: EmailDeleteDto, userId: number): Promise<void> {
+	async trashDelete(c: ServiceContext, { emailIds }: EmailIdsDto, userId: number): Promise<void> {
 		const { syncDelete } = await settingService.query(c);
 		const filter = this.userMailFilter(userId, emailIds, emailConst.TRASH);
 		await this.deleteFromTrash(c, filter, syncDelete);
@@ -398,9 +385,11 @@ const emailService = {
 			.set({ isDel: isDel.DELETE, trashTime: null })
 			.where(filter)
 			.returning({ emailId: email.emailId }).all();
+
 		if (syncDelete === settingConst.syncDelete.OPEN && deleted.length) {
-			await this.physicsDelete(c, { emailIds: deleted.map(row => row.emailId).join(',') });
+			await this.physicsDelete(c, { emailIds: deleted.map(row => row.emailId) });
 		}
+
 		return deleted.length;
 	},
 
@@ -409,7 +398,7 @@ const emailService = {
 		if (attachments.length) await attService.prepareAttachments(attachments);
 
 		const cidAttList = attachments.filter(item => item.contentId);
-		params.content = this.imgReplace(params.content, cidAttList, r2domain);
+		params.content = this.imgReplace(params.content ?? '', cidAttList, r2domain);
 		const emailRow = await this.insertEmailWithAttachments(c, params, attachments);
 		if (attachments.length) await attService.uploadAttachments(c, attachments, emailRow.emailId);
 		return emailRow;
@@ -433,11 +422,16 @@ const emailService = {
 		// D1 每条 SQL 最多绑定 100 个参数，分组插入但只提交一次。
 		const batchSize = 6;
 		for (let i = 0; i < attachments.length; i += batchSize) {
-			const rows = attachments.slice(i, i + batchSize).map(item => ({
-				...item, key: item.key, type: typeof item.type === 'number' ? item.type : undefined,
-				related: item.related == null ? null : String(item.related),
-				emailId, userId: params.userId, accountId: params.accountId
-			}));
+			const rows = attachments.slice(i, i + batchSize).map(item => {
+				if (!item.key) {
+					throw new TypeError('Missing attachment key');
+				}
+				return {
+					...item, key: item.key, type: typeof item.type === 'number' ? item.type : undefined,
+					related: item.related == null ? null : String(item.related),
+					emailId, userId: params.userId, accountId: params.accountId
+				};
+			});
 			const insert = db.insert(att).values(rows);
 			statements.push(sent ? insert.returning() : insert);
 		}
@@ -506,7 +500,16 @@ const emailService = {
 		}
 
 		const userRow = await userService.selectById(c, userId);
+
+		if (!userRow) {
+			throw new BizError(t('authExpired'), 401);
+		}
+
 		const roleRow = await roleService.selectById(c, userRow.type);
+
+		if (!roleRow) {
+			throw new BizError(t('roleNotExist'));
+		}
 
 		// 分开发送不带抄送和密送。
 		const separate = params.manyType === 'divide';
@@ -541,13 +544,21 @@ const emailService = {
 		if (c.env.admin !== userRow.email && roleRow.sendCount) {
 
 			if (Number(userRow.sendCount) >= roleRow.sendCount) {
-				if (roleRow.sendType === 'day') throw new BizError(t('daySendLimit'), 403);
-				if (roleRow.sendType === 'count') throw new BizError(t('totalSendLimit'), 403);
+				if (roleRow.sendType === 'day') {
+					throw new BizError(t('daySendLimit'), 403);
+				}
+				if (roleRow.sendType === 'count') {
+					throw new BizError(t('totalSendLimit'), 403);
+				}
 			}
 
 			if (Number(userRow.sendCount) + quotaCount > roleRow.sendCount) {
-				if (roleRow.sendType === 'day') throw new BizError(t('daySendLack'), 403);
-				if (roleRow.sendType === 'count') throw new BizError(t('totalSendLack'), 403);
+				if (roleRow.sendType === 'day') {
+					throw new BizError(t('daySendLack'), 403);
+				}
+				if (roleRow.sendType === 'count') {
+					throw new BizError(t('totalSendLack'), 403);
+				}
 			}
 
 		}
@@ -584,18 +595,16 @@ const emailService = {
 			name = emailUtils.getName(accountRow.email);
 		}
 
-		let emailRow = {
-			messageId: null
-		};
+		let emailRow: Pick<Email, 'messageId'> = { messageId: null };
 
 		//如果是回复邮件
 		if (sendType === 'reply') {
 
-			emailRow = await this.selectById(c, emailId);
-
-			if (!emailRow) {
+			const original = emailId && await this.selectById(c, emailId);
+			if (!original) {
 				throw new BizError(t('notExistEmailReply'));
 			}
+			emailRow = original;
 
 		}
 
@@ -636,7 +645,7 @@ const emailService = {
 				sendEmail: accountRow.email,
 				ccEmail, bccEmail, recipientNames,
 				messageId: emailRow.messageId,
-				sendType, useCloudflareEmail, roleRow, r2Domain,
+				sendType, useCloudflareEmail, roleRow, r2Domain: r2Domain ?? '',
 				imageDataList, attachments
 			}
 		};
@@ -665,13 +674,15 @@ const emailService = {
 		}
 
 		if (!separate) {
-			if (sendError) throw new BizError(sendError);
+			if (sendError) {
+				throw new BizError(sendError);
+			}
 			return emailResults;
 		}
 
 		// 分开发送只返回尚未完成的收件人，供前端保留并重试。
 		const sentRecipients = emailResults.flatMap(item =>
-			JSON.parse(item.recipient).map((recipient: { address: string }) => recipient.address)
+			JSON.parse(item.recipient ?? '[]').map((recipient: { address: string }) => recipient.address)
 		);
 		return {
 			emails: emailResults,
@@ -704,9 +715,11 @@ const emailService = {
 			try {
 				result = await this.sendByCloudflareEmail(c, { ...sendParams, receiveEmail });
 			} catch (error) {
-				if (!separate) throw error;
+				if (!separate) {
+					throw error;
+				}
 				// 分开发送遇到渠道错误即停止，已成功的记录由入口汇总。
-				yield { error: { message: error.message } };
+				yield { error: { message: error instanceof Error ? error.message : String(error) } };
 				return;
 			}
 			const emailResult = await this.saveSentEmail(c, {
@@ -731,8 +744,10 @@ const emailService = {
 				? await this.sendBatchByResend(resendToken, sendParams)
 				: await this.sendByResend(resendToken, sendParams);
 		} catch (error) {
-			if (!separate) throw error;
-			yield { error: { message: error.message } };
+			if (!separate) {
+				throw error;
+			}
+			yield { error: { message: error instanceof Error ? error.message : String(error) } };
 			return;
 		}
 		if (result.error) {
@@ -740,11 +755,12 @@ const emailService = {
 			return;
 		}
 		// 严格校验模式下，批量返回的邮件 ID 按提交顺序对应各收件人。
-		const items = separate
+		const response = result.data;
+		const items = 'data' in response
 			? sendParams.receiveEmail.map((address, index) => ({
-				receiveEmail: [address], id: result.data.data[index].id
+				receiveEmail: [address], id: response.data[index].id
 			}))
-			: [{ receiveEmail: sendParams.receiveEmail, id: result.data?.id }];
+			: [{ receiveEmail: sendParams.receiveEmail, id: response.id }];
 		const emails = [];
 		for (const item of items) {
 			emails.push(await this.saveSentEmail(c, {
@@ -775,16 +791,20 @@ const emailService = {
 
 	// 三个渠道共用的发件记录保存：恢复正文图片 URL、保存附件并更新发送计数。
 	async saveSentEmail(c: ServiceContext, params: SentEmailDto): Promise<EmailDetailVo> {
+
 		const toRecipient = (address: string) => ({ address, name: params.recipientNames?.get(address) });
+
 		const {
 			accountId, userId, name, subject, text, html, sendEmail, receiveEmail,
 			ccEmail = [], bccEmail = [],
 			providerId, messageId, sendType, useCloudflareEmail,
 			roleRow, r2Domain, attachments
 		} = params;
+
 		const imageDataList = params.imageDataList.map(item => ({
-			...item, type: attConst.type.EMBED, contentId: `<${item.contentId.replace(/^<|>$/g, '')}>`
+			...item, type: attConst.type.EMBED, contentId: `<${item.contentId?.replace(/^<|>$/g, '')}>`
 		}));
+
 		const emailData: EmailInto = {
 			sendEmail, name, subject, text, accountId, userId,
 			senderEmail: sendEmail,
@@ -914,7 +934,7 @@ const emailService = {
 			sendForm.bcc = [...params.bccEmail];
 		}
 
-		if (params.sendType === 'reply') {
+		if (params.sendType === 'reply' && params.messageId) {
 			sendForm.headers = {
 				'in-reply-to': params.messageId,
 				'references': params.messageId
@@ -931,13 +951,13 @@ const emailService = {
 		return arrayBufferAttachments.map(attachment => {
 			const item: CloudflareAttachmentVo = {
 				content: attachment.content,
-				filename: attachment.filename,
+				filename: attachment.filename ?? 'file',
 				type: attachment.mimeType || attachment.contentType || (typeof attachment.type === 'string' && attachment.type) || 'application/octet-stream',
 				disposition: attachment.contentId ? 'inline' : 'attachment'
 			};
 
 			if (attachment.contentId) {
-				item.contentId = attachment.contentId.replace(/^<|>$/g, '');
+				item.contentId = attachment.contentId?.replace(/^<|>$/g, '');
 			}
 
 			return item;
@@ -955,9 +975,10 @@ const emailService = {
 			}
 
 			result.push({
-				...attachment,
+				filename: attachment.filename ?? 'file',
+				contentId: attachment.contentId ?? undefined,
 				content,
-				contentType: attachment.contentType || attachment.mimeType || attachment.type || 'application/octet-stream'
+				contentType: attachment.contentType || attachment.mimeType || (typeof attachment.type === 'string' && attachment.type) || 'application/octet-stream'
 			});
 		}
 
@@ -1075,14 +1096,14 @@ const emailService = {
 		for (const email of receiveEmail) {
 
 			//把发件人邮件改成收件
-			const emailValues = {...sendEmailData}
+			const emailValues: EmailInto = {...sendEmailData}
 			emailValues.unread = emailConst.unread.UNREAD;
 			emailValues.bcc = '[]';
 			emailValues.status = emailConst.status.RECEIVE;
 			emailValues.type = emailConst.type.RECEIVE;
 			emailValues.toEmail = email;
 			emailValues.toName = emailUtils.getName(email);
-			emailValues.emailId = null;
+			delete emailValues.emailId;
 
 			let accountRow = allAccounts.find(accountRow => accountRow.email.toLowerCase() === email.toLowerCase());
 
@@ -1103,7 +1124,10 @@ const emailService = {
 
 				const roleRow = roleList.find(roleRow => roleRow.userId === accountRow.userId);
 
-				let { banEmail, availDomain } = roleRow;
+				if (!roleRow) {
+					throw new BizError(t('roleNotExist'));
+				}
+				const { banEmail, availDomain } = roleRow;
 
 				//如果收件人没有这个域名的使用权限和有邮件拦截，就把邮件改为拒收状态
 				if (email !== c.env.admin) {
@@ -1111,7 +1135,7 @@ const emailService = {
 					if (!roleService.hasAvailDomainPerm(availDomain, email)) {
 						emailValues.status = emailConst.status.BOUNCED;
 						emailValues.message = `The recipient <${email}> is not authorized to use this domain.`;
-					} else if(roleService.isBanEmail(banEmail, sendEmailData.sendEmail)) {
+					} else if(roleService.isBanEmail(banEmail, sendEmailData.sendEmail ?? '')) {
 						emailValues.status = emailConst.status.BOUNCED;
 						emailValues.message = `The recipient <${email}> is disabled from receiving emails.`;
 					}
@@ -1153,11 +1177,11 @@ const emailService = {
 
 			//设置附件保存
 			for (const attRow of attList) {
-				const attValues = {...attRow};
+				const attValues: AttInto = {...attRow};
 				attValues.emailId = emailRow.emailId;
 				attValues.accountId = emailRow.accountId;
 				attValues.userId = emailRow.userId;
-				attValues.attId = null;
+				delete attValues.attId;
 				await orm(c).insert(att).values(attValues).run();
 			}
 
@@ -1181,7 +1205,7 @@ const emailService = {
 	},
 
 	// 规则转发：只按所属用户登录邮箱匹配，名单仍存在 rule_email。
-	matchForwardRule({ ruleEmail, userEmail }: { ruleEmail: string; userEmail: string }): boolean {
+	matchForwardRule({ ruleEmail, userEmail }: { ruleEmail: string; userEmail?: string }): boolean {
 		const users = String(ruleEmail || '').split(',').map(item => item.trim().toLowerCase()).filter(Boolean);
 		return !!(userEmail && users.includes(String(userEmail).toLowerCase()));
 	},
@@ -1261,7 +1285,7 @@ const emailService = {
 			if (src && src.startsWith('cid:') && cidAttList) {
 
 				const cid = src.replace(/^cid:/, '');
-				const attCidIndex = cidAttList.findIndex(cidAtt => cidAtt.contentId.replace(/^<|>$/g, '') === cid);
+				const attCidIndex = cidAttList.findIndex(cidAtt => cidAtt.contentId?.replace(/^<|>$/g, '') === cid);
 
 				if (attCidIndex > -1) {
 					const cidAtt = cidAttList[attCidIndex];
@@ -1295,18 +1319,19 @@ const emailService = {
 	},
 
 	// 增量拉取收件箱。
-	async latest(c: ServiceContext, params: EmailLatestDto, userId: number): Promise<EmailHeaderVo[]> {
-		let { emailId, accountId, allReceive } = params;
-		emailId = Number(emailId);
-		accountId = Number(accountId);
-		allReceive = Number(allReceive);
+	async latest(c: ServiceContext, params: EmailLatestDto, userId: number): Promise<InferRow<typeof emailListRow>[]> {
 
-		if (isNaN(allReceive)) {
+		let { emailId, accountId, allReceive } = params;
+
+		if (allReceive === undefined) {
 			let accountRow = await accountService.selectById(c, accountId);
-			allReceive = accountRow.allReceive;
+			if (!accountRow) {
+				throw new BizError(t('noUserAccount'));
+			}
+			allReceive = accountRow.allReceive ? 1 : 0;
 		}
 
-		const list = await orm(c).select({ ...emailListColumns }).from(email)
+		const list = await orm(c).select(emailListRow).from(email)
 			.innerJoin(
 				account,
 				eq(account.accountId, email.accountId)
@@ -1329,8 +1354,8 @@ const emailService = {
 	},
 
 	// 按邮件 ID 彻底删除。
-	async physicsDelete(c: ServiceContext, params: EmailDeleteDto): Promise<void> {
-		const emailIds = params.emailIds.split(',').map(Number);
+	async physicsDelete(c: ServiceContext, params: EmailIdsDto): Promise<void> {
+		const emailIds = params.emailIds;
 		await attService.removeByEmailIds(c, emailIds);
 		await starService.removeByEmailIds(c, emailIds);
 		await orm(c).delete(email).where(inArray(email.emailId, emailIds)).run();
@@ -1352,7 +1377,7 @@ const emailService = {
 	},
 
 	// 用户管理页的正常邮件数包含回收站邮件，与分析页的统计口径一致。
-	userEmailCountQuery(db: ReturnType<typeof orm>, userIds: number[], type: number, del: number = isDel.NORMAL): RunnableQuery<UserCountVo[], 'sqlite'> {
+	userEmailCountQuery(db: ReturnType<typeof orm>, userIds: number[], type: number, del: number = isDel.NORMAL): RunnableQuery<UserCountRow[], 'sqlite'> {
 		return db
 			.select({
 				userId: email.userId,
@@ -1368,30 +1393,13 @@ const emailService = {
 	},
 
 	// 查询管理端邮件列表。
-	async allList(c: ServiceContext, params: AllEmailListDto): Promise<EmailListVo<AllEmailItemVo>> {
+	async allList(c: ServiceContext, params: AllEmailListDto): Promise<EmailListVo<AdminEmailRow>> {
 
-		let { emailId, size, name, subject, accountEmail, userEmail, type, timeSort, text, searchType, startDate, endDate } = params;
-
-		size = Number(size);
-		emailId = Number(emailId) || 0;
-		timeSort = Number(timeSort);
-
-		if (type === undefined) {
-			type = 'receive';
-		}
-
-		if (isNaN(size)) {
-			size = 10;
-		}
-
-		if (size > 50) {
-			size = 50;
-		}
-
-		const filters = this.allEmailListFilters({ emailId, name, subject, accountEmail, userEmail, type, timeSort, text, searchType, startDate, endDate });
+		const { emailId, size, userEmail, timeSort, text, searchType } = params;
+		const filters = this.allEmailListFilters(params);
 		const db = orm(c);
 		const listWhere = and(...filters);
-		const query = db.select({ ...emailListColumns, userEmail: user.email })
+		const query = db.select(allEmailListRow)
 			.from(email)
 			.leftJoin(user, eq(email.userId, user.userId))
 			.where(listWhere)
@@ -1409,11 +1417,7 @@ const emailService = {
 			totalQuery.leftJoin(user, eq(email.userId, user.userId));
 		}
 		totalQuery.where(listWhere);
-		const latestEmailQuery = db.select({
-			emailId: email.emailId,
-			accountId: email.accountId,
-			userId: email.userId,
-		}).from(email)
+		const latestEmailQuery = db.select(latestEmailRow).from(email)
 			.where(eq(email.type, emailConst.type.RECEIVE))
 			.orderBy(desc(email.emailId)).limit(1);
 
@@ -1427,11 +1431,11 @@ const emailService = {
 	},
 
 	// 增量拉取管理端邮件。
-	async allEmailLatest(c: ServiceContext, params: EmailIdDto): Promise<AllEmailItemVo[]> {
+	async allEmailLatest(c: ServiceContext, params: AllEmailLatestDto): Promise<AdminEmailRow[]> {
 
 		const { emailId } = params;
 
-		let list = await orm(c).select({ ...emailListColumns, userEmail: user.email }).from(email)
+		let list = await orm(c).select(allEmailListRow).from(email)
 			.leftJoin(user, eq(email.userId, user.userId))
 			.where(
 				and(
@@ -1483,7 +1487,7 @@ const emailService = {
 			.map(item => item.trim())
 			.filter(Boolean);
 
-		let excludeUserIds = [];
+		let excludeUserIds: number[] = [];
 		if (excludeEmails.length) {
 			const rows = await orm(c)
 				.select({ userId: user.userId })
@@ -1514,7 +1518,7 @@ const emailService = {
 			}
 
 			const emailIds = rows.map(row => row.emailId);
-			await this.physicsDelete(c, { emailIds: emailIds.join(',') });
+			await this.physicsDelete(c, { emailIds });
 
 			if (rows.length < batchSize) {
 				break;
@@ -1586,12 +1590,15 @@ const emailService = {
 
 	// 把当前用户和预期的原状态一起写入更新条件，避免重复请求覆盖已完成的操作。
 	userMailFilter(userId: number, emailIds: EmailIdsDto['emailIds'], state: number): SQL {
-		const ids = String(emailIds).split(',').map(Number).filter(Number.isSafeInteger);
-		return and(eq(email.userId, userId), eq(email.isDel, state), inArray(email.emailId, ids));
+		const filter = and(eq(email.userId, userId), eq(email.isDel, state), inArray(email.emailId, emailIds));
+		if (!filter) {
+			throw new BizError(t('mailNotFound'));
+		}
+		return filter;
 	},
 
 	// NULL 表示尚未处理，空字符串表示已处理但没有可显示的内容。
-	async fillMissingSummaries(c: ServiceContext, list: EmailHeaderVo[]): Promise<void> {
+	async fillMissingSummaries(c: ServiceContext, list: InferRow<typeof emailListRow>[]): Promise<void> {
 		const missing = list.filter(item => item.summary === null);
 		if (!missing.length) return;
 

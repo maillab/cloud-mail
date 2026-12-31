@@ -63,7 +63,7 @@ const s3Service = {
 				// 使用 Web Crypto API 计算 MD5 校验和
 				const hashBuffer = await crypto.subtle.digest('MD5', data);
 				const hashArray = new Uint8Array(hashBuffer);
-				const contentMD5 = btoa(String.fromCharCode.apply(null, hashArray));
+				const contentMD5 = btoa(String.fromCharCode(...hashArray));
 
 				request.headers["Content-MD5"] = contentMD5;
 
@@ -106,7 +106,7 @@ const s3Service = {
 		const { region, endpoint, s3AccessKey, s3SecretKey, forcePathStyle } = await settingService.query(c);
 		return new S3Client({
 			region: region || 'auto',
-			endpoint: domainUtils.toOssDomain(endpoint),
+			endpoint: domainUtils.toOssDomain(endpoint) || undefined,
 			forcePathStyle: forcePathStyle === settingConst.forcePathStyle.OPEN,
 			credentials: {
 				accessKeyId: s3AccessKey,

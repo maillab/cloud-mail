@@ -14,12 +14,18 @@ importers:
       '@cloudflare/vite-plugin':
         specifier: 1.6.0
         version: 1.6.0(rollup@4.50.0)(vite@6.4.6(@types/node@24.19.5))(workerd@1.20261207.1)(wrangler@4.172.0(@types/node@24.19.5)(vitest@4.1.12(@types/node@24.19.5)(vite@6.4.6(@types/node@24.19.5))))
+      '@hono/zod-validator':
+        specifier: ^0.9.3
+        version: 0.9.3(hono@4.13.18)(zod@4.6.6)
       dayjs:
         specifier: ^1.11.13
         version: 1.11.23
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.4(@cloudflare/workers-types@5.20261207.1)
+      drizzle-zod:
+        specifier: ^0.8.3
+        version: 0.8.3(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261207.1))(zod@4.6.6)
       entities:
         specifier: 7.0.1
         version: 7.0.1
@@ -41,6 +47,9 @@ importers:
       uuid:
         specifier: ^11.1.0
         version: 11.1.1
+      zod:
+        specifier: ^4.6.6
+        version: 4.6.6
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: ^1.10.3
@@ -567,6 +576,12 @@ packages:
   '@fastify/busboy@2.1.1':
     resolution: {integrity: sha512-vBZP4NlzfOlerQTnba4aqZoMhE/a9HY7HRqoOPaETQcSQuWEIyZMHGfVu6w9wGtGK5fED5qRs2DteVCjOH60sA==}
     engines: {node: '>=14'}
+
+  '@hono/zod-validator@0.9.3':
+    resolution: {integrity: sha512-QSFMEU++rM9Y8RYI1KWR7kvHEgC/uIRHsVDYijJ8I1VIyCz9H4nv/x6gC05WhYJeJ5340cgbS9HqD/cpxBv13Q==}
+    peerDependencies:
+      hono: '>=4.11.2'
+      zod: ^3.25.0 || ^4.0.0
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -1451,6 +1466,12 @@ packages:
         optional: true
       sqlite3:
         optional: true
+
+  drizzle-zod@0.8.3:
+    resolution: {integrity: sha512-66yVOuvGhKJnTdiqj1/Xaaz9/qzOdRJADpDa68enqS6g3t0kpNkwNYjUuaeXgZfO/UWuIM9HIhSlJ6C5ZraMww==}
+    peerDependencies:
+      drizzle-orm: '>=0.36.0'
+      zod: ^3.25.0 || ^4.0.0
 
   dunder-proto@1.0.1:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
@@ -2465,6 +2486,11 @@ snapshots:
 
   '@fastify/busboy@2.1.1': {}
 
+  '@hono/zod-validator@0.9.3(hono@4.13.18)(zod@4.6.6)':
+    dependencies:
+      hono: 4.13.18
+      zod: 4.6.6
+
   '@img/colour@1.1.0': {}
 
   '@img/sharp-darwin-arm64@0.33.5':
@@ -3056,6 +3082,11 @@ snapshots:
   drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261207.1):
     optionalDependencies:
       '@cloudflare/workers-types': 5.20261207.1
+
+  drizzle-zod@0.8.3(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261207.1))(zod@4.6.6):
+    dependencies:
+      drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261207.1)
+      zod: 4.6.6
 
   dunder-proto@1.0.1:
     dependencies:

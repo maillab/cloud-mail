@@ -9,7 +9,7 @@ function escapeHtml(text = '') {
 		.replace(/>/g, '&gt;');
 }
 
-function truncateText(text, maxLength) {
+function truncateText(text: string, maxLength: number) {
 	if (!text || text.length <= maxLength) {
 		return text || '';
 	}
@@ -21,7 +21,7 @@ function truncateText(text, maxLength) {
 	return text.slice(0, maxLength - TRUNCATED_SUFFIX.length) + TRUNCATED_SUFFIX;
 }
 
-export default function emailMsgTemplate(email, tgMsgTo, tgMsgFrom, tgMsgText) {
+export default function emailMsgTemplate(email: import('../entity/email').Email, tgMsgTo: string, tgMsgFrom: string, tgMsgText: string) {
 
 	let template = `<b>${escapeHtml(email.subject || '')}</b>`
 

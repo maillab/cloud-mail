@@ -1,5 +1,6 @@
 import type { RunnableQuery } from 'drizzle-orm/runnable-query';
-import type { UserCountVo, PageVo } from '../entity/vo/common';
+import type { UserCountRow } from '../entity/row/user';
+import type { PageVo } from '../entity/vo/common';
 import type { Account, AccountInto } from '../entity/account';
 import type { AccountAddDto, AccountListDto, UserAccountsDto, AccountIdDto, AccountNameDto } from '../entity/dto/account';
 import type { AccountVo } from '../entity/vo/account';
@@ -75,13 +76,26 @@ const accountService = {
 		}
 
 		const userRow = await userService.selectById(c, userId);
+
+		if (!userRow) {
+			throw new BizError(t('notExist'));
+		}
+
 		const roleRow = await roleService.selectById(c, userRow.type);
 
 		if (userRow.email !== c.env.admin) {
 
-			if (roleRow.accountCount > 0) {
+			if (!roleRow) {
+				throw new BizError(t('roleNotExist'));
+			}
+
+			if (roleRow.accountCount && roleRow.accountCount > 0) {
 				const userAccountCount = await accountService.countUserAccount(c, userId)
-				if(userAccountCount >= roleRow.accountCount) throw new BizError(t('accountLimit'), 403);
+
+				if (userAccountCount >= roleRow.accountCount) {
+					throw new BizError(t('accountLimit'), 403);
+				}
+
 			}
 
 			if(!roleService.hasAvailDomainPerm(roleRow.availDomain, email)) {
@@ -123,24 +137,7 @@ const accountService = {
 	// 按游标列出邮箱。
 	list(c: ServiceContext, params: AccountListDto, userId: number): Promise<Account[]> {
 
-		let { accountId, size, lastSort } = params;
-
-		accountId = Number(accountId);
-		size = Number(size);
-		lastSort = Number(lastSort);
-
-		if (size > 30) {
-			size = 30;
-		}
-
-		if (!accountId) {
-			accountId = 0;
-		}
-
-		if(Number.isNaN(lastSort)) {
-			lastSort = 9999999999;
-		}
-
+		const { accountId, size, lastSort } = params;
 		return orm(c).select().from(account).where(
 			and(
 				eq(account.userId, userId),
@@ -166,6 +163,9 @@ const accountService = {
 		const user = await userService.selectById(c, userId);
 		const accountRow = await this.selectById(c, accountId);
 
+		if (!accountRow || !user) {
+			throw new BizError(t('noUserAccount'));
+		}
 		if (accountRow.email === user.email) {
 			throw new BizError(t('delMyAccount'));
 		}
@@ -205,7 +205,7 @@ const accountService = {
 	},
 
 	// 构建各用户的邮箱数量查询。
-	userAccountCountQuery(db: ReturnType<typeof orm>, userIds: number[], del: number = isDel.NORMAL): RunnableQuery<UserCountVo[], 'sqlite'> {
+	userAccountCountQuery(db: ReturnType<typeof orm>, userIds: number[], del: number = isDel.NORMAL): RunnableQuery<UserCountRow[], 'sqlite'> {
 		return db
 			.select({
 				userId: account.userId,
@@ -221,7 +221,7 @@ const accountService = {
 
 	// 统计用户可用邮箱。
 	async countUserAccount(c: ServiceContext, userId: number): Promise<number> {
-		const { num } = await orm(c).select({num: count()}).from(account).where(and(eq(account.userId, userId),eq(account.isDel, isDel.NORMAL))).get();
+		const [{ num }] = await orm(c).select({num: count()}).from(account).where(and(eq(account.userId, userId),eq(account.isDel, isDel.NORMAL))).all();
 		return num;
 	},
 
@@ -247,23 +247,16 @@ const accountService = {
 	// 分页查询用户的附属邮箱。
 	async allAccount(c: ServiceContext, params: UserAccountsDto): Promise<PageVo<Account>> {
 
-		let { userId, num, size } = params
-
-		userId = Number(userId)
-
-		num = Number(num)
-		size = Number(size)
-
-		if (size > 30) {
-			size = 30;
-		}
-
-		num = (num - 1) * size;
+		const { userId, num, size } = params;
+		const offset = (num - 1) * size;
 
 		const userRow = await userService.selectByIdIncludeDel(c, userId);
+		if (!userRow) {
+			throw new BizError(t('notExist'));
+		}
 
-		const list = await orm(c).select().from(account).where(and(eq(account.userId, userId),ne(account.email,userRow.email))).limit(size).offset(num);
-		const { total } = await orm(c).select({ total: count() }).from(account).where(eq(account.userId, userId)).get();
+		const list = await orm(c).select().from(account).where(and(eq(account.userId, userId),ne(account.email,userRow.email))).limit(size).offset(offset);
+		const [{ total }] = await orm(c).select({ total: count() }).from(account).where(eq(account.userId, userId)).all();
 
 		return { list, total }
 	},
@@ -279,7 +272,7 @@ const accountService = {
 	async setAllReceive(c: ServiceContext, params: AccountIdDto, userId: number): Promise<void> {
 		const { accountId } = params;
 		const accountRow = await this.selectById(c, accountId);
-		if (accountRow.userId !== userId) {
+		if (!accountRow || accountRow.userId !== userId) {
 			return;
 		}
 		await orm(c).update(account).set({ allReceive: accountConst.allReceive.CLOSE }).where(eq(account.userId, userId)).run();
@@ -290,7 +283,13 @@ const accountService = {
 	async setAsTop(c: ServiceContext, params: AccountIdDto, userId: number): Promise<void> {
 		const { accountId } = params;
 		const userRow = await userService.selectById(c, userId);
+		if (!userRow) {
+			throw new BizError(t('notExist'));
+		}
 		const mainAccountRow = await accountService.selectByEmailIncludeDel(c, userRow.email);
+		if (!mainAccountRow) {
+			throw new BizError(t('noUserAccount'));
+		}
 		let mainSort = mainAccountRow.sort === 0 ? 2 : mainAccountRow.sort + 1;
 		await orm(c).update(account).set({ sort: mainSort }).where(eq(account.accountId, mainAccountRow.accountId)).run();
 		await orm(c).update(account).set({ sort: mainSort - 1 }).where(and(eq(account.accountId, accountId),eq(account.userId,userId))).run();

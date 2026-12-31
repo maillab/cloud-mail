@@ -6,5 +6,5 @@ export interface AttachmentDto extends Partial<Omit<AttInto, 'type' | 'related'>
 	related?: boolean | string;
 	contentType?: string;
 	content?: string | ArrayBuffer | Uint8Array;
-	buff?: ArrayBuffer;
+	buff?: ArrayBuffer | Uint8Array;
 }

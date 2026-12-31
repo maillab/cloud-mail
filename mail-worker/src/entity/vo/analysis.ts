@@ -1,26 +1,10 @@
-// 仪表盘的总量、趋势与发件人分布。
-export interface DayCountVo {
-	date: string;
-	total: number;
-}
+import type { DayCountRow, NumberCountRow } from '../row/analysis';
 
+// 仪表盘组合总量、趋势和发件人分布。
 export interface AnalysisVo {
-	numberCount: {
-		receiveTotal: number;
-		sendTotal: number;
-		delReceiveTotal: number;
-		delSendTotal: number;
-		normalReceiveTotal: number;
-		normalSendTotal: number;
-		userTotal: number;
-		normalUserTotal: number;
-		delUserTotal: number;
-		accountTotal: number;
-		normalAccountTotal: number;
-		delAccountTotal: number;
-	};
-	userDayCount: DayCountVo[];
+	numberCount: NumberCountRow;
+	userDayCount: DayCountRow[];
 	receiveRatio: { nameRatio: { name: string; total: number }[] };
-	emailDayCount: { receiveDayCount: DayCountVo[]; sendDayCount: DayCountVo[] };
+	emailDayCount: { receiveDayCount: DayCountRow[]; sendDayCount: DayCountRow[] };
 	daySendTotal: number;
 }

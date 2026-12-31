@@ -1,3 +1,4 @@
+import type { WorkerEnv } from '../hono/context';
 import cache from '../infra/cache';
 import jwtUtils from '../utils/jwt-utils';
 import constant from '../const/constant';
@@ -5,7 +6,7 @@ import KvConst from '../const/kv-const';
 import permService from '../service/perm-service';
 
 // 校验握手 token（query 或 Authorization），确认会话仍然有效。
-export async function getWsUser(env, token) {
+export async function getWsUser(env: WorkerEnv, token: string | null) {
 	if (!token) {
 		return null;
 	}
@@ -29,7 +30,7 @@ export async function getWsUser(env, token) {
 }
 
 // 全部邮件通道：管理员或具备 all-email:query 的用户才能订阅。
-export async function canWatchAllEmail(env, user) {
+export async function canWatchAllEmail(env: WorkerEnv, user: Pick<import('../entity/user').User, 'userId' | 'email'>) {
 	if (!user?.userId) {
 		return false;
 	}
@@ -42,7 +43,7 @@ export async function canWatchAllEmail(env, user) {
 
 // 校验 Origin，防止其它站点拿 token 连上。
 // 生产要求 host 一致；本地允许 localhost / 127.0.0.1 跨端口（Vite + wrangler）。
-export function hasValidWsOrigin(request) {
+export function hasValidWsOrigin(request: Request) {
 	const origin = request.headers.get('Origin');
 	if (!origin) {
 		return true;
@@ -60,6 +61,6 @@ export function hasValidWsOrigin(request) {
 	}
 }
 
-function isLocalHostname(host) {
+function isLocalHostname(host: string) {
 	return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.local');
 }

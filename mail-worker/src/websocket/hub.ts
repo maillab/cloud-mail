@@ -5,7 +5,7 @@ import { DurableObject } from 'cloudflare:workers';
 export class MailHub extends DurableObject {
 
 	// 接受浏览器的 WebSocket 升级，接入当前 hub。
-	async fetch(request) {
+	async fetch(request: Request) {
 		if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
 			return new Response('Expected WebSocket upgrade', { status: 426 });
 		}
@@ -16,7 +16,7 @@ export class MailHub extends DurableObject {
 	}
 
 	// 向本 hub 上所有连接推送新邮件摘要。出站消息不计请求。
-	async notify(payload) {
+	async notify(payload: { type: string; emailId: number; accountId: number; userId: number }) {
 		const message = JSON.stringify(payload);
 		for (const socket of this.ctx.getWebSockets()) {
 			try {
@@ -28,7 +28,7 @@ export class MailHub extends DurableObject {
 	}
 
 	// 处理客户端心跳：ping / { type: 'ping' } 回 pong，避免中间代理掐线。
-	async webSocketMessage(socket, message) {
+	async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
 		if (message === 'ping') {
 			socket.send('pong');
 			return;
@@ -47,7 +47,7 @@ export class MailHub extends DurableObject {
 	}
 
 	// 客户端断开时关闭服务端套接字，便于对象休眠。
-	async webSocketClose(socket) {
+	async webSocketClose(socket: WebSocket) {
 		socket.close();
 	}
 }

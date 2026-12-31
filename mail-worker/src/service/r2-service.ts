@@ -59,9 +59,7 @@ const r2Service = {
 			return await c.env.r2.get(key);
 		}
 
-		if (storageType === 'S3') {
-			return await s3Service.getObj(c, key);
-		}
+		return s3Service.getObj(c, key);
 	},
 
 	/**
@@ -96,8 +94,12 @@ const r2Service = {
 
 			return null;
 		} catch (e) {
-			const status = e?.$metadata?.httpStatusCode;
-			const code = e?.name || e?.Code || e?.code;
+			if (!e || typeof e !== 'object') {
+				throw e;
+			}
+			const failure = e as { $metadata?: { httpStatusCode?: number }; name?: string; Code?: string; code?: string };
+			const status = failure.$metadata?.httpStatusCode;
+			const code = failure.name || failure.Code || failure.code;
 			if (status === 404 || code === 'NoSuchKey' || code === 'NotFound') {
 				return null;
 			}

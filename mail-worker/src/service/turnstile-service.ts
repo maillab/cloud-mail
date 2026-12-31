@@ -8,7 +8,7 @@ import { t } from '../i18n/i18n'
 const turnstileService = {
 
 	// 向验证服务校验令牌。
-	async verify(c: ServiceContext, token: string): Promise<void> {
+	async verify(c: ServiceContext, token?: string): Promise<void> {
 
 		if (!token) {
 			throw new BizError(t('emptyBotToken'),400);
@@ -16,6 +16,10 @@ const turnstileService = {
 
 		const settingRow = await settingService.query(c)
 
+		if (!settingRow.secretKey) {
+			throw new BizError(t('botVerifyFail'), 400);
+		}
+		const ip = c.req?.header('cf-connecting-ip');
 		const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
 			method: 'POST',
 			headers: {
@@ -24,7 +28,7 @@ const turnstileService = {
 			body: new URLSearchParams({
 				secret: settingRow.secretKey,
 				response: token,
-				remoteip: c.req.header('cf-connecting-ip')
+				...(ip ? { remoteip: ip } : {})
 			})
 		});
 

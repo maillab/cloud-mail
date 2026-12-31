@@ -30,7 +30,7 @@ const permService = {
 	},
 
 	// 构建用户权限键查询。
-	userPermKeysQuery(db: ReturnType<typeof orm>, userId: number): BatchItem<'sqlite'> & { all(): Promise<{ permKey: string }[]> } {
+	userPermKeysQuery(db: ReturnType<typeof orm>, userId: number): BatchItem<'sqlite'> & { all(): Promise<{ permKey: string | null }[]> } {
 		return db.select({permKey: perm.permKey}).from(user)
 			.leftJoin(role, eq(role.roleId,user.type))
 			.rightJoin(rolePerm, eq(rolePerm.roleId,role.roleId))
@@ -41,7 +41,7 @@ const permService = {
 	// 列出用户权限键。
 	async userPermKeys(c: ServiceContext, userId: number): Promise<string[]> {
 		const userPerms = await this.userPermKeysQuery(orm(c), userId).all();
-		return userPerms.map(perm => perm.permKey);
+		return userPerms.map(perm => perm.permKey).filter(key => key != null);
 	}
 }
 

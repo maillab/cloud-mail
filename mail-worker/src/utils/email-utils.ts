@@ -2,26 +2,26 @@ import { decodeHTML } from 'entities';
 
 const emailUtils = {
 
-	getDomain(email) {
+	getDomain(email: unknown) {
 		if (typeof email !== 'string') return '';
 		const parts = email.split('@');
 		return parts.length === 2 ? parts[1] : '';
 	},
 
-	getName(email) {
+	getName(email: unknown) {
 		if (typeof email !== 'string') return '';
 		const parts = email.trim().split('@');
 		return parts.length === 2 ? parts[0] : '';
 	},
 
-	getBaseEmail(email) {
+	getBaseEmail(email: string) {
 		const parts = email.split('@');
 		if (parts.length !== 2) return '';
 		const localPart = parts[0].split('+')[0];
 		return localPart + '@' + parts[1];
 	},
 
-	formatText(text) {
+	formatText(text?: string | null) {
 		if (!text) return ''
 		return text
 			.split('\n')
@@ -35,7 +35,7 @@ const emailUtils = {
 			.trim();
 	},
 
-	htmlToText(content, separator = '\n') {
+	htmlToText(content: string | null | undefined, separator = '\n') {
 		if (!content) return '';
 		let text = String(content)
 			.replace(/<!--[\s\S]*?-->/g, ' ')
@@ -48,7 +48,7 @@ const emailUtils = {
 		return this.formatText(decodeHTML(text).replace(/\u00a0/g, ' '));
 	},
 
-	htmlToListText(content) {
+	htmlToListText(content?: string | null) {
 		return this.htmlToText(content, ' ');
 	}
 };

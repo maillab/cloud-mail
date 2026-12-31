@@ -9,20 +9,20 @@ const saltHashUtils = {
 	},
 
 
-	async hashPassword(password) {
+	async hashPassword(password: string) {
 		const salt = this.generateSalt();
 		const hash = await this.genHashPassword(password, salt);
 		return { salt, hash };
 	},
 
-	async genHashPassword(password, salt) {
+	async genHashPassword(password: string, salt: string) {
 		const data = encoder.encode(salt + password);
 		const hashBuffer = await crypto.subtle.digest('SHA-256', data);
 		const hashArray = Array.from(new Uint8Array(hashBuffer));
 		return btoa(String.fromCharCode(...hashArray));
 	},
 
-	async verifyPassword(inputPassword, salt, storedHash) {
+	async verifyPassword(inputPassword: string, salt: string, storedHash: string) {
 		const hash = await this.genHashPassword(inputPassword, salt);
 		return hash === storedHash;
 	},

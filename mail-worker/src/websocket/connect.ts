@@ -1,3 +1,5 @@
+import type { RealtimeDto } from '../entity/dto/public';
+import type { WorkerEnv } from '../hono/context';
 import { canWatchAllEmail, getWsUser, hasValidWsOrigin } from './auth';
 import { ALL_EMAIL_HUB } from './notify';
 import constant from '../const/constant';
@@ -8,7 +10,7 @@ const CLOSE_UNAUTHORIZED = 4401;
 // Worker 入口：先完成 Upgrade，再校验 Origin / 登录态 / 全部邮件权限。
 // 失败则发错误信息并以 4401 关闭；成功则转到对应 Durable Object。
 // scope=inbox（默认）→ 用户自己的 hub；scope=all-email → 全部邮件共享 hub。
-export async function handleWsUpgrade(request, env) {
+export async function handleWsUpgrade(request: Request, env: WorkerEnv, params: RealtimeDto) {
 	if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
 		return new Response('Expected WebSocket upgrade', { status: 426 });
 	}
@@ -17,10 +19,9 @@ export async function handleWsUpgrade(request, env) {
 		return new Response('WebSocket unavailable', { status: 503 });
 	}
 
-	const url = new URL(request.url);
-	const token = url.searchParams.get('token') || request.headers.get(constant.TOKEN_HEADER);
+	const token = params.token || request.headers.get(constant.TOKEN_HEADER);
 	const user = await getWsUser(env, token);
-	const scope = url.searchParams.get('scope') || 'inbox';
+	const scope = params.scope || 'inbox';
 
 	// Origin 不合法、未登录、无全部邮件权限，一律按 401 用 4401 关掉。
 	if (!hasValidWsOrigin(request) || !user?.userId) {

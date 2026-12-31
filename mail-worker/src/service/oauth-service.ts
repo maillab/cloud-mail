@@ -23,13 +23,22 @@ const oauthService = {
 
 		const { email, oauthUserId, code } = params;
 
+		if (!oauthUserId) {
+			throw new BizError(t('authExpired'));
+		}
 		const oauthRow = await this.getById(c, oauthUserId);
 
-		if (!oauthRow) throw new BizError(t('authExpired'));
-		if (oauthRow.userId !== 0) throw new BizError('用户已绑定有邮箱');
+		if (!oauthRow) {
+			throw new BizError(t('authExpired'));
+		}
+		if (oauthRow.userId !== 0) {
+			throw new BizError('用户已绑定有邮箱');
+		}
 
 		const registration = await loginService.register(c, { email, password: cryptoUtils.genRandomPwd(), code }, oauthRow);
-		if (!('userId' in registration)) throw new BizError(t('authExpired'));
+		if (!('userId' in registration)) {
+			throw new BizError(t('authExpired'));
+		}
 		const { userId } = registration;
 
 		const jwtToken = await loginService.login(c, { email, password: null }, true);
@@ -204,6 +213,9 @@ const oauthService = {
 	// 新增或更新授权资料。
 	async saveUser(c: ServiceContext, userInfo: OAuthInto): Promise<OAuth> {
 
+		if (!userInfo.oauthUserId) {
+			throw new BizError(t('authExpired'));
+		}
 		const userInfoRow = await this.getById(c, userInfo.oauthUserId);
 
 		if (!userInfoRow) {

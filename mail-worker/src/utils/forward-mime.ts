@@ -1,3 +1,12 @@
+import type { DeliveryDto } from '../entity/dto/email';
+import type { CloudflareAttachmentVo } from '../entity/vo/att';
+
+type Mailbox = string | { address?: string; email?: string; name?: string };
+type ForwardMail = Omit<DeliveryDto, 'receiveEmail' | 'attachments'> & {
+	receiveEmail: Mailbox[];
+	attachments: CloudflareAttachmentVo[];
+};
+
 function encodeMimeWord(value = '') {
 	const text = String(value).replace(/[\r\n]+/g, ' ');
 	if (!text || /^[\x20-\x7E]*$/.test(text)) {
@@ -11,7 +20,7 @@ function encodeMimeWord(value = '') {
 	return `=?UTF-8?B?${btoa(binary)}?=`;
 }
 
-function formatAddressList(list) {
+function formatAddressList(list: Mailbox[]) {
 	return (list || []).map(item => {
 		if (typeof item === 'string') {
 			return item;
@@ -20,7 +29,7 @@ function formatAddressList(list) {
 	}).filter(Boolean);
 }
 
-function formatMailbox(address, name) {
+function formatMailbox(address?: string, name?: string) {
 	if (!address) {
 		return '';
 	}
@@ -37,7 +46,7 @@ function formatMailbox(address, name) {
 	return `${encoded} <${address}>`;
 }
 
-function toBase64Body(content) {
+function toBase64Body(content: string | ArrayBuffer) {
 	const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : new Uint8Array(content);
 	let binary = '';
 	for (let i = 0; i < bytes.length; i += 0x8000) {
@@ -46,7 +55,7 @@ function toBase64Body(content) {
 	return btoa(binary).replace(/.{1,76}/g, '$&\r\n').replace(/\r\n$/, '');
 }
 
-function mimePart(contentType, body, extraHeaders = []) {
+function mimePart(contentType: string, body: string | ArrayBuffer, extraHeaders: string[] = []) {
 	return [
 		`Content-Type: ${contentType}`,
 		'Content-Transfer-Encoding: base64',
@@ -66,7 +75,7 @@ function filenameParam(filename = 'file') {
 const forwardMime = {
 
 	// 信头 To 用 params.receiveEmail，调用方把已验证地址作为信封收件人传入。
-	build(params) {
+	build(params: ForwardMail) {
 		const recipients = formatAddressList(params.receiveEmail);
 		const cc = formatAddressList(params.ccEmail);
 		const headers = [
@@ -114,7 +123,7 @@ const forwardMime = {
 		return `${headers.join('\r\n')}\r\n\r\n${parts.join('\r\n')}`;
 	},
 
-	async send(binding, params, envelopeTo): Promise<{ data: { id: string }; error?: { message: string } }> {
+	async send(binding: SendEmail, params: ForwardMail, envelopeTo: string): Promise<{ data: { id: string }; error?: { message: string } }> {
 		const { EmailMessage } = await import('cloudflare:email');
 		const message = new EmailMessage(params.accountEmail, envelopeTo, this.build(params));
 		const result = await binding.send(message);

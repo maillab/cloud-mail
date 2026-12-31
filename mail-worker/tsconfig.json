@@ -11,8 +11,7 @@
 		],
 		"skipLibCheck": true,
 		"noEmit": true,
-		"strict": false,
-		"noImplicitThis": true
+		"strict": true
 	},
 	"include": [
 		"src/**/*.ts"

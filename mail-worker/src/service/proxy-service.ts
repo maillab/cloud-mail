@@ -1,3 +1,4 @@
+import type { ProxyDto } from '../entity/dto/public';
 import type { HtmlTag } from '../utils/html-tags';
 import type { ServiceContext } from '../hono/context';
 import { scanTags, renderTags } from '../utils/html-tags';
@@ -39,7 +40,7 @@ const proxyService = {
 			return html;
 		}
 		const { r2Domain } = await settingService.query(c);
-		return this.applyRewrite(html, this.rewriter(emailId, r2Domain), r2Domain);
+		return this.applyRewrite(html, this.rewriter(emailId, r2Domain ?? ''), r2Domain ?? '');
 	},
 
 	// 发出邮件前把 /proxy?url= 还原成原始外链，避免引用正文把代理地址带给收件人。
@@ -51,17 +52,15 @@ const proxyService = {
 	},
 
 	// Worker 入口 /proxy：邮件正文包含目标 URL 时，代拉图片。
-	async fetchImage(c: ServiceContext, params: URLSearchParams): Promise<Response> {
-		const rawUrl = params.get('url');
-		const emailId = params.get('emailId');
-		if (!rawUrl || !/^[1-9]\d{0,12}$/.test(emailId || '')) return new Response(null, { status: 403 });
+	async fetchImage(c: ServiceContext, { url: rawUrl, emailId }: ProxyDto): Promise<Response> {
+
 		try {
 			const target = this.proxyTarget(rawUrl);
 			if (!target) return new Response(null, { status: 400 });
 			const sourceForms = [rawUrl, rawUrl.replace(/&/g, '&amp;'), rawUrl.replace(/^https:/i, '')];
 			const match = await orm(c).select({ emailId: email.emailId }).from(email)
 				.where(and(
-					eq(email.emailId, Number(emailId)),
+					eq(email.emailId, emailId),
 					or(...sourceForms.map(source => sql`instr(${email.content}, ${source}) > 0`))
 				))
 				.limit(1)
@@ -99,10 +98,11 @@ const proxyService = {
 				if (redirects >= PROXY_MAX_REDIRECTS) {
 					return new Response(null, { status: 502 });
 				}
-				target = this.proxyTarget(location, target);
-				if (!target) {
+				const next = location && this.proxyTarget(location, target);
+				if (!next) {
 					return new Response(null, { status: 502 });
 				}
+				target = next;
 				res = await fetch(target.href, requestOptions);
 			}
 
@@ -116,7 +116,7 @@ const proxyService = {
 				// 从最终 URL 去掉查询参数和片段后，按结尾扩展名推断图片类型。
 				const urlWithoutQuery = target.href.split(/[?#]/, 1)[0];
 				const extension = urlWithoutQuery.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase();
-				type = PROXY_IMAGE_EXTENSIONS.get(extension) || 'application/octet-stream';
+				type = PROXY_IMAGE_EXTENSIONS.get(extension ?? '') || 'application/octet-stream';
 			}
 
 			if (!res.body || (type !== 'image/svg+xml' && (PROXY_BLOCKED_MEDIA_TYPES.has(type) || type.endsWith('+xml')))) {
@@ -232,7 +232,7 @@ const proxyService = {
 	// 检查普通、懒加载和响应式图片来源，也识别已经改写过的代理链接。
 	removeTrackingImages(tags: HtmlTag[], r2Domain: string): void {
 		const external = (url: string) => this.fromProxyPath(url) || this.shouldProxyUrl(url, r2Domain);
-		const hasExternal = (tag: HtmlTag) => ATTRS.some(key => external(tag.attrs.get(key))) ||
+		const hasExternal = (tag: HtmlTag) => ATTRS.some(key => external(tag.attrs.get(key) ?? '')) ||
 			tag.attrs.get('srcset')?.split(',').some(part => external(part.trim().split(/\s+/, 1)[0]));
 		const tiny = (tag: HtmlTag) => {
 			const width = this.imageDimension(tag, 'width');
@@ -267,7 +267,7 @@ const proxyService = {
 	// 优先读取内联样式，再回退到对应的 HTML 属性。
 	// 仅识别过滤规则所需的 0 和 1px，其余值返回 undefined。
 	imageDimension(img: HtmlTag, name: string): number | undefined {
-		const style = img.attrs.get('style') || '';
+		const style = img.attrs.get('style') ?? '';
 		const dimension = style.split(';').reverse().find(rule => rule.split(':', 1)[0].trim().toLowerCase() === name);
 		const value = (dimension?.split(':')[1] || img.attrs.get(name) || '').replace(/\s*!important$/i, '').trim();
 		if (/^(?:0+(?:\.0+)?|\.0+)(?:px|%)?$/i.test(value)) {
@@ -288,15 +288,15 @@ const proxyService = {
 			const { attrs } = tag;
 			for (const key of ATTRS) {
 				if (!attrs.has(key)) continue;
-				updates.push(Promise.resolve(rewriteUrl(attrs.get(key))).then(path => {
+				updates.push(Promise.resolve(rewriteUrl(attrs.get(key) ?? '')).then(path => {
 					if (path) attrs.set(key, path);
 				}));
 			}
 			if (attrs.has('srcset')) {
-				updates.push(this.rewriteSrcset(attrs.get('srcset'), rewriteUrl).then(value => attrs.set('srcset', value)));
+				updates.push(this.rewriteSrcset(attrs.get('srcset') ?? '', rewriteUrl).then(value => attrs.set('srcset', value)));
 			}
 			if (attrs.has('style')) {
-				updates.push(this.rewriteCssUrls(attrs.get('style'), rewriteUrl).then(value => attrs.set('style', value)));
+				updates.push(this.rewriteCssUrls(attrs.get('style') ?? '', rewriteUrl).then(value => attrs.set('style', value)));
 			}
 			if (tag.name === 'style') {
 				updates.push(this.rewriteCssUrls(tag.body, rewriteUrl).then(value => { tag.body = value; }));
@@ -312,18 +312,18 @@ const proxyService = {
 		for (const tag of tags) {
 			const { attrs } = tag;
 			for (const key of ATTRS) {
-				const original = this.fromProxyPath(attrs.get(key));
+				const original = this.fromProxyPath(attrs.get(key) ?? '');
 				if (original) attrs.set(key, original);
 			}
-			if (attrs.has('srcset')) attrs.set('srcset', this.restoreSrcset(attrs.get('srcset')));
-			if (attrs.has('style')) attrs.set('style', this.restoreCssUrls(attrs.get('style')));
+			if (attrs.has('srcset')) attrs.set('srcset', this.restoreSrcset(attrs.get('srcset') ?? ''));
+			if (attrs.has('style')) attrs.set('style', this.restoreCssUrls(attrs.get('style') ?? ''));
 			if (tag.name === 'style') tag.body = this.restoreCssUrls(tag.body);
 		}
 		return renderTags(html, tags);
 	},
 
 	// 从新旧代理链接中还原原图地址，兼容编辑器输出的相对地址。
-	fromProxyPath(raw: string): string | null {
+	fromProxyPath(raw?: string): string | null {
 		if (!raw || !String(raw).includes('proxy?')) {
 			return null;
 		}

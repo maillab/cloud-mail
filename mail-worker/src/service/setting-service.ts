@@ -26,6 +26,9 @@ const settingService = {
 			orm(c).select().from(setting).get(),
 			c.env.kv.get(KvConst.SETTING, { type: 'json' })
 		]);
+		if (!row) {
+			throw new BizError(t('notExist'));
+		}
 		const settingRow: CachedSettingVo = { ...row, resendTokens: JSON.parse(row.resendTokens), version: constant.SETTING_VERSION };
 		settingRow.r2Domain = '';
 		settingRow.admin = cached?.admin;
@@ -120,9 +123,9 @@ const settingService = {
 			settingRow.resendTokens[key] = `${settingRow.resendTokens[key].slice(0, 12)}******`;
 		});
 
-		settingRow.s3AccessKey = settingRow.s3AccessKey ? `${settingRow.s3AccessKey.slice(0, 12)}******` : null;
-		settingRow.s3SecretKey = settingRow.s3SecretKey ? `${settingRow.s3SecretKey.slice(0, 12)}******` : null;
-		settingRow.tgBotToken = settingRow.tgBotToken ? `${settingRow.tgBotToken.slice(0, 20)}******` : null;
+		const s3AccessKey = settingRow.s3AccessKey ? `${settingRow.s3AccessKey.slice(0, 12)}******` : null;
+		const s3SecretKey = settingRow.s3SecretKey ? `${settingRow.s3SecretKey.slice(0, 12)}******` : null;
+		const tgBotToken = settingRow.tgBotToken ? `${settingRow.tgBotToken.slice(0, 20)}******` : null;
 
 		let regVerifyOpen = false
 		let addVerifyOpen = false
@@ -141,7 +144,7 @@ const settingService = {
 		})
 
 		return {
-			...settingRow, hasR2: !!c.env.r2, hasCfEmail: !!c.env.email,
+			...settingRow, s3AccessKey, s3SecretKey, tgBotToken, hasR2: !!c.env.r2, hasCfEmail: !!c.env.email,
 			regVerifyOpen, addVerifyOpen, loginVerifyOpen,
 			storageType: await r2Service.storageType(c)
 		};
@@ -159,27 +162,11 @@ const settingService = {
 			if (!resendTokens[domain]) delete resendTokens[domain];
 		});
 
-		if (Array.isArray(params.emailPrefixFilter)) {
-			params.emailPrefixFilter = params.emailPrefixFilter + '';
-		}
-
-		if (Array.isArray(params.aiCodeFilter)) {
-			params.aiCodeFilter = params.aiCodeFilter + '';
-		}
-
 		if (params.webhookUrl !== undefined) {
-			params.webhookUrl = domainUtils.toOssDomain(params.webhookUrl) || '';
+			params.webhookUrl = domainUtils.toOssDomain(params.webhookUrl);
 		}
 
-		if (params.autoRefresh !== undefined) {
-			params.autoRefresh = Number(params.autoRefresh) === 1 ? 1 : 2;
-		}
-
-		if (params.loginVerifyCount !== undefined && (!Number.isSafeInteger(params.loginVerifyCount) || params.loginVerifyCount < 1)) {
-			params.loginVerifyCount = 1;
-		}
-
-		await orm(c).update(setting).set({ ...params, emailPrefixFilter: params.emailPrefixFilter, aiCodeFilter: params.aiCodeFilter, resendTokens: JSON.stringify(resendTokens) }).returning().get();
+		await orm(c).update(setting).set({ ...params, resendTokens: JSON.stringify(resendTokens) }).returning().get();
 		await this.refresh(c);
 	},
 

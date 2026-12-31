@@ -20,7 +20,7 @@ const webhookService = {
 			retry = 0;
 		}
 
-		const headers = {
+		const headers: Record<string, string> = {
 			'Content-Type': 'application/json'
 		};
 
@@ -57,7 +57,7 @@ const webhookService = {
 
 				lastError = `status: ${res.status} response: ${await res.text()}`;
 			} catch (e) {
-				lastError = e.message;
+				lastError = e instanceof Error ? e.message : String(e);
 			}
 		}
 

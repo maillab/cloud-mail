@@ -1,4 +1,4 @@
-export default function emailTextTemplate(text) {
+export default function emailTextTemplate(text: string) {
 	const escapedText = text
 		.replaceAll('&', '&amp;')
 		.replaceAll('<', '&lt;')

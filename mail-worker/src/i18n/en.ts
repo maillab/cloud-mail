@@ -1,4 +1,5 @@
 const en = {
+	invalidParams: 'Invalid request parameters',
 	autoInitNotice: 'The project initializes automatically. No manual action is required.',
 	folderNameRequired: 'Enter a folder name',
 

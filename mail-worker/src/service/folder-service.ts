@@ -1,4 +1,5 @@
-import type { Folder } from '../entity/folder';
+import type { SelectResultFields as InferRow } from 'drizzle-orm/query-builders/select.types';
+import { folderListRow } from '../entity/row/folder';
 import type { FolderSortDto, FolderMoveDto, FolderSaveDto } from '../entity/dto/folder';
 import type { ServiceContext } from '../hono/context';
 import type { SQL } from 'drizzle-orm';
@@ -17,8 +18,8 @@ import { t } from '../i18n/i18n';
 const folderService = {
 
 	// 按排序值列出当前用户的文件夹，排序值相同时按文件夹 ID 升序排列。
-	list(c: ServiceContext, userId: number): Promise<Pick<Folder, 'folderId' | 'name'>[]> {
-		return orm(c).select({ folderId: folder.folderId, name: folder.name }).from(folder)
+	list(c: ServiceContext, userId: number): Promise<InferRow<typeof folderListRow>[]> {
+		return orm(c).select(folderListRow).from(folder)
 			.where(eq(folder.userId, userId)).orderBy(asc(folder.sort), asc(folder.folderId)).all();
 	},
 
@@ -121,7 +122,11 @@ const folderService = {
 		if (!Number.isSafeInteger(folderId) || folderId < 0) {
 			throw new BizError(t('folderInvalid'));
 		}
-		return and(eq(folder.userId, userId), eq(folder.folderId, folderId));
+		const filter = and(eq(folder.userId, userId), eq(folder.folderId, folderId));
+		if (!filter) {
+			throw new BizError(t('folderInvalid'));
+		}
+		return filter;
 	}
 };
 

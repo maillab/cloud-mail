@@ -1,3 +1,5 @@
+import type { SelectResultFields as InferRow } from 'drizzle-orm/query-builders/select.types';
+import { userListRow, regKeyUserRow } from '../entity/row/user';
 import type { Role } from '../entity/role';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { OAuth } from '../entity/oauth';
@@ -8,6 +10,7 @@ import type {
 	UserSetPasswordDto,
 	UserStatusDto,
 	UserTypeDto,
+	UserRestoreDto,
 	UserIdDto,
 	UserDeleteDto,
 	UserListDto
@@ -77,6 +80,7 @@ const userService = {
 		const isAdmin = info.email === c.env.admin;
 		return {
 			...info,
+			account: info.account,
 			name: info.account.name,
 			permKeys: isAdmin ? ['*'] : perms.map((perm: { permKey: string }) => perm.permKey),
 			role: isAdmin ? constant.ADMIN_ROLE : info.role,
@@ -132,6 +136,9 @@ const userService = {
 
 		// UPDATE 保留刚插入的用户 ID，并防止并发请求覆盖已有绑定。
 		if (binding) {
+			if (!binding.oauthUserId) {
+				throw new BizError(t('authExpired'));
+			}
 			statements.push(db.update(oauth).set({ userId }).where(and(
 				eq(oauth.oauthId, binding.oauthId),
 				eq(oauth.oauthUserId, binding.oauthUserId),
@@ -150,7 +157,7 @@ const userService = {
 			const [[created]] = await db.batch(statements);
 			return created.userId;
 		} catch (error) {
-			if (binding && error.message?.includes('NOT NULL constraint failed: account.user_id')) {
+			if (binding && error instanceof Error && error.message?.includes('NOT NULL constraint failed: account.user_id')) {
 				throw new BizError(t('authExpired'));
 			}
 			throw error;
@@ -180,7 +187,7 @@ const userService = {
 	async delete(c: ServiceContext, userId: number): Promise<void> {
 		const { syncDelete } = await settingService.query(c);
 		if (syncDelete === settingConst.syncDelete.OPEN) {
-			await this.physicsDelete(c, { userIds: String(userId) });
+			await this.physicsDelete(c, { userIds: [userId] });
 			await cache(c).delete(KvConst.AUTH_INFO + userId)
 			return;
 		}
@@ -190,7 +197,7 @@ const userService = {
 
 	// 批量彻底删除用户。
 	async physicsDelete(c: ServiceContext, params: UserDeleteDto): Promise<void> {
-		const userIds = params.userIds.split(',').map(Number);
+		const userIds = params.userIds;
 		await starService.removeByUserIds(c, userIds);
 		await emailService.physicsDeleteUserIds(c, userIds);
 		const db = orm(c);
@@ -207,27 +214,8 @@ const userService = {
 	// 分页查询用户和使用统计。
 	async list(c: ServiceContext, params: UserListDto): Promise<PageVo<UserVo>> {
 
-		let { num, size, email, timeSort, status } = params;
-
-		size = Number(size);
-		num = Number(num);
-		timeSort = Number(timeSort);
-		status = Number(status);
-		params.isDel = Number(params.isDel);
-
-		if (isNaN(size)) {
-			size = 50;
-		}
-
-		if (isNaN(num)) {
-			num = 1;
-		}
-
-		if (size > 50) {
-			size = 50;
-		}
-
-		num = (num - 1) * size;
+		const { num, size, email, timeSort, status } = params;
+		const offset = (num - 1) * size;
 
 		const conditions = [];
 
@@ -248,15 +236,7 @@ const userService = {
 
 
 		const db = orm(c);
-		const { password, salt, ...profileColumns } = getTableColumns(user);
-		const query = db.select({
-			...profileColumns,
-			username: oauth.username,
-			trustLevel: oauth.trustLevel,
-			avatar: oauth.avatar,
-			name: oauth.name,
-			platform: oauth.platform
-		}).from(user).leftJoin(oauth, eq(oauth.userId, user.userId))
+		const query = db.select(userListRow).from(user).leftJoin(oauth, eq(oauth.userId, user.userId))
 			.where(and(...conditions));
 
 
@@ -267,7 +247,7 @@ const userService = {
 		}
 
 		const [rows, [{ total }]] = await db.batch([
-			query.limit(size).offset(num),
+			query.limit(size).offset(offset),
 			db.select({ total: count() }).from(user).where(and(...conditions))
 		]);
 		if (!rows.length) return { list: [], total };
@@ -474,7 +454,6 @@ const userService = {
 		let role;
 		if (type === undefined) {
 			role = await roleService.selectDefaultRole(c);
-			type = role?.roleId;
 		} else {
 			role = await roleService.selectById(c, type);
 		}
@@ -485,7 +464,7 @@ const userService = {
 
 		const { salt, hash } = await saltHashUtils.hashPassword(password);
 
-		await userService.createUserAccount(c, { email, password: hash, salt, type });
+		await userService.createUserAccount(c, { email, password: hash, salt, type: role.roleId });
 	},
 
 	// 重置每日发件计数。
@@ -505,7 +484,7 @@ const userService = {
 	},
 
 	// 恢复用户和邮箱。
-	async restore(c: ServiceContext, params: UserTypeDto): Promise<void> {
+	async restore(c: ServiceContext, params: UserRestoreDto): Promise<void> {
 		const { userId, type } = params
 		await orm(c)
 			.update(user)
@@ -513,6 +492,9 @@ const userService = {
 			.where(eq(user.userId, userId))
 			.run();
 		const userRow = await this.selectById(c, userId);
+		if (!userRow) {
+			throw new BizError(t('notExist'));
+		}
 		await accountService.restoreByEmail(c, userRow.email);
 
 		if (type) {
@@ -523,9 +505,9 @@ const userService = {
 	},
 
 	// 查询使用指定注册码的用户。
-	listByRegKeyId(c: ServiceContext, regKeyId: number): Promise<Pick<User, 'email' | 'createTime'>[]> {
+	listByRegKeyId(c: ServiceContext, regKeyId: number): Promise<InferRow<typeof regKeyUserRow>[]> {
 		return orm(c)
-			.select({email: user.email,createTime: user.createTime})
+			.select(regKeyUserRow)
 			.from(user)
 			.where(eq(user.regKeyId, regKeyId))
 			.orderBy(desc(user.userId))
