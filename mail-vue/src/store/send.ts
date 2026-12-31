@@ -1,3 +1,4 @@
+import type { SearchParams } from '@/types/email'
 import { defineStore } from 'pinia'
 
 export const useSendStore = defineStore('send', {
@@ -11,7 +12,7 @@ export const useSendStore = defineStore('send', {
         },
     }),
     actions: {
-        setSearchParams(params) {
+        setSearchParams(params: SearchParams) {
             this.searchParams = {
                 ...this.searchParams,
                 ...params,

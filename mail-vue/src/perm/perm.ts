@@ -1,10 +1,11 @@
 import { useUserStore } from "@/store/user";
+import type { RouteRecordRaw } from "vue-router";
 import type { DirectiveBinding } from "vue";
 
 export default {
   mounted(el: HTMLElement, binding: DirectiveBinding<string | string[]>) {
     const userStore = useUserStore();
-    const permKeys = userStore.user.permKeys;
+    const permKeys = userStore.user?.permKeys ?? [];
     const value = binding.value;
 
     if (permKeys.includes("*")) {
@@ -22,15 +23,15 @@ export default {
 };
 
 export function hasPerm(permKey: string) {
-  const { permKeys } = useUserStore().user;
+  const permKeys = useUserStore().user?.permKeys ?? [];
   return permKeys.includes("*") || permKeys.includes(permKey);
 }
 
 export function permsToRouter(permKeys: string[]) {
-  const routerList = [];
-  Object.keys(routers).forEach((perm) => {
+  const routerList: RouteRecordRaw[] = [];
+  Object.entries(routers).forEach(([perm, routes]) => {
     if (permKeys.includes(perm) || permKeys.includes("*")) {
-      routerList.push(...routers[perm]);
+      routerList.push(...routes);
     }
   });
   return routerList;

@@ -1,6 +1,8 @@
+import type {EmailRow, Recipient} from '@/types/email'
+
 // Sent messages may have only a comma-separated toEmail in older records.
-export function recipients({recipient, toEmail}) {
-  let entries = recipient
+export function recipients({recipient, toEmail}: Pick<EmailRow, "recipient" | "toEmail">): Recipient[] {
+  let entries: unknown = recipient
   if (typeof entries === 'string' && entries) {
     try {
       entries = JSON.parse(entries)
@@ -15,11 +17,11 @@ export function recipients({recipient, toEmail}) {
   return (toEmail || '').split(',').map(value => value.trim()).filter(Boolean).map(address => ({address}))
 }
 
-export function recipientNames(email) {
+export function recipientNames(email: EmailRow) {
   return recipients(email).map(({name, address}) => name?.trim() || address.trim().split('@')[0]).join(', ')
 }
 
-export function replyAddresses(email) {
-  if (email.type !== 1) return [email.sendEmail]
+export function replyAddresses(email: EmailRow) {
+  if (email.type !== 1) return email.sendEmail ? [email.sendEmail] : []
   return [...new Set(recipients(email).map(item => item.address.trim()))]
 }

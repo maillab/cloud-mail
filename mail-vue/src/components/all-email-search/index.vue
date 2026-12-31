@@ -84,7 +84,8 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import type { MailStatus } from '@/types/email'
 import {trimMailSearch} from '@/utils/mail-search'
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {Icon} from '@iconify/vue'
@@ -111,11 +112,11 @@ const statusOptions = computed(() => [
   {label: t('noRecipientTitle'), value: 'noone'},
 ])
 
-const searchRef = ref(null)
-const inputRef = ref(null)
+const searchRef = ref<HTMLElement | null>(null)
+const inputRef = ref<HTMLInputElement | null>(null)
 const searchText = ref('')
 const searchType = ref('subject')
-const mailStatus = ref('all')
+const mailStatus = ref<MailStatus>('all')
 const startDate = ref('')
 const endDate = ref('')
 const visible = ref(false)
@@ -126,7 +127,7 @@ const savedSearchSummary = computed(() => {
   const params = allEmailStore.searchParams
   const parts = []
   const text = params.text?.trim()
-  const fieldKeys = {
+  const fieldKeys: Record<string, string> = {
     subject: 'searchSummarySubject',
     sender: 'searchSummarySender',
     senderAddress: 'searchSummarySenderAddress',
@@ -179,7 +180,7 @@ function focusInputOnDesktop() {
   }
 }
 
-function disableEndDate(date) {
+function disableEndDate(date: Date) {
   if (!startDate.value) return false
 
   const start = new Date(`${startDate.value}T00:00:00`)
@@ -204,7 +205,7 @@ function restoreSavedSearch() {
   endDate.value = toLocalSearchDate(params.endDate)
 }
 
-function toLocalSearchDate(dateValue) {
+function toLocalSearchDate(dateValue: string) {
   if (!dateValue) return ''
 
   const date = new Date(`${dateValue.replace(' ', 'T')}Z`)
@@ -214,18 +215,19 @@ function toLocalSearchDate(dateValue) {
   return `${year}-${month}-${day}`
 }
 
-function formatSummaryDate(dateValue) {
+function formatSummaryDate(dateValue: string) {
   return toLocalSearchDate(dateValue)
 }
 
-function handleDocumentKeydown(event) {
+function handleDocumentKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && visible.value) {
     closeSearch()
   }
 }
 
-function handleDocumentClick(event) {
+function handleDocumentClick(event: MouseEvent) {
   const target = event.target
+  if (!(target instanceof Element)) return
   const isDatePickerPopup = target?.closest?.(
     '.el-picker__popper, .el-picker-panel'
   )
@@ -243,7 +245,7 @@ function handleDocumentClick(event) {
   closeSearch()
 }
 
-function formatSearchDate(dateValue, endOfDay = false) {
+function formatSearchDate(dateValue: string, endOfDay = false) {
   if (!dateValue) return ''
 
   const [year, month, day] = dateValue.split('-').map(Number)

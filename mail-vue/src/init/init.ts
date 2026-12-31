@@ -27,8 +27,8 @@ export async function init() {
     token ? initUser().catch((error) => console.error(error)) : null,
   ]);
   settingStore.settings = setting;
-  settingStore.domainList = setting.domainList;
-  document.title = setting.title;
+  settingStore.domainList = setting.domainList ?? [];
+  document.title = setting.title ?? "";
 }
 
 export async function initUser() {

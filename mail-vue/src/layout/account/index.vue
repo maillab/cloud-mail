@@ -23,8 +23,8 @@
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item @click="openSetName(item)">{{ $t('changeSender') }}</el-dropdown-item>
-                    <el-dropdown-item v-if="item.accountId !== userStore.user.account.accountId" @click="setAsTop(item, index)">{{ $t('pin') }}</el-dropdown-item>
-                    <el-dropdown-item v-if="item.accountId !== userStore.user.account.accountId && hasPerm('account:delete')"
+                    <el-dropdown-item v-if="item.accountId !== userStore.user?.account.accountId" @click="setAsTop(item, index)">{{ $t('pin') }}</el-dropdown-item>
+                    <el-dropdown-item v-if="item.accountId !== userStore.user?.account.accountId && hasPerm('account:delete')"
                                       @click="remove(item)">{{ $t('delete') }}
                     </el-dropdown-item>
                   </el-dropdown-menu>
@@ -125,7 +125,10 @@
     </el-dialog>
   </div>
 </template>
-<script setup>
+<script setup lang="ts">
+import type { Account } from '@entity/account'
+import type { ScrollbarInstance } from 'element-plus'
+import {getTurnstile} from '@/utils/turnstile-script'
 import {Icon} from "@iconify/vue";
 import {computed, nextTick, reactive, ref, watch} from "vue";
 import {
@@ -155,23 +158,23 @@ const emailStore = useEmailStore();
 const showAdd = ref(false)
 const addLoading = ref(false);
 const domainList = computed(() => settingStore.domainList)
-const accounts = reactive([])
+const accounts = reactive<Account[]>([])
 const noLoading = ref(false)
 const loading = ref(false)
 const followLoading = ref(false);
 const verifyShow = ref(false)
 const setNameShow = ref(false)
 const setNameLoading = ref(false)
-const accountName = ref(null)
-const addRef = ref({})
-const scrollbarRef = ref({})
-let account = null
-let turnstileId = null
+const accountName = ref('')
+const addRef = ref<HTMLInputElement | null>(null)
+const scrollbarRef = ref<ScrollbarInstance | null>(null)
+let selectedAccount: Account | null = null
+let turnstileId: string | null = null
 const botJsError = ref(false)
 let verifyToken = ''
 let verifyErrorCount = 0
 let turnstileRecoveryAttempted = false
-const turnstileContainer = ref(null)
+const turnstileContainer = ref<HTMLElement | null>(null)
 const turnstileContainerKey = ref(0)
 let first = true
 const addForm = reactive({
@@ -183,7 +186,7 @@ const queryParams = {
   size: 30
 }
 
-const mySelect = ref()
+const mySelect = ref<{toggleMenu(): void} | null>(null)
 
 if (hasPerm('account:query')) {
   getAccountList()
@@ -197,7 +200,7 @@ watch(() => settingStore.domainList, (list) => {
 
 
 const openSelect = () => {
-  mySelect.value.toggleMenu()
+  mySelect.value?.toggleMenu()
 }
 
 async function recoverTurnstile() {
@@ -229,9 +232,9 @@ window.onTurnstileError = (e) => {
   setTimeout(() => {
     nextTick(() => {
       if (!turnstileId) {
-        turnstileId = window.turnstile.render('.add-email-turnstile')
+        turnstileId = getTurnstile().render('.add-email-turnstile')
       } else {
-        window.turnstile.reset(turnstileId);
+        getTurnstile().reset(turnstileId);
       }
     })
   }, 1500)
@@ -249,9 +252,10 @@ function getSkeletonRows() {
 
 function setName() {
 
-  if (setNameLoading.value) return
+  const account = selectedAccount
+  if (!account || setNameLoading.value) return
 
-  let name = accountName.value
+  const name = accountName.value
 
   if (name === account.name) {
     setNameShow.value = false
@@ -272,7 +276,7 @@ function setName() {
     account.name = name
     setNameShow.value = false
 
-    if (account.accountId === userStore.user.account.accountId) {
+    if (account.accountId === userStore.user?.account.accountId) {
       userStore.user.name = name
     }
 
@@ -286,13 +290,13 @@ function setName() {
   })
 }
 
-function openSetName(accountItem) {
-  accountName.value = accountItem.name
-  account = accountItem
+function openSetName(accountItem: Account) {
+  accountName.value = accountItem.name ?? ''
+  selectedAccount = accountItem
   setNameShow.value = true
 }
 
-function setAllReceive(account) {
+function setAllReceive(account: Account) {
   let allReceiveAccount = accounts.find(account => account.allReceive === AccountAllReceiveEnum.ENABLED);
   if (allReceiveAccount && allReceiveAccount.accountId !== account.accountId) allReceiveAccount.allReceive = AccountAllReceiveEnum.DISABLED;
   account.allReceive = account.allReceive === AccountAllReceiveEnum.DISABLED ? AccountAllReceiveEnum.ENABLED : AccountAllReceiveEnum.DISABLED;
@@ -307,13 +311,13 @@ function setAllReceive(account) {
 }
 
 
-function itemBg(accountId) {
+function itemBg(accountId: number) {
   return accountStore.currentAccountId === accountId ? 'item-choose' : ''
 }
 
 
 
-function remove(account) {
+function remove(account: Account) {
   ElMessageBox.confirm(t('delConfirm', {msg: account.email}), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),
@@ -341,15 +345,13 @@ function refresh() {
   loading.value = false
   followLoading.value = false
   noLoading.value = false
-  queryParams.accountId = 0
-  queryParams.lastSort = null
   getSkeletonRows();
-  scrollbarRef.value.setScrollTop(0)
+  scrollbarRef.value?.setScrollTop(0)
   accounts.splice(0, accounts.length)
   getAccountList()
 }
 
-function changeAccount(account) {
+function changeAccount(account: Account) {
   accountStore.currentAccountId = account.accountId
   accountStore.currentAccount = account
 }
@@ -358,11 +360,11 @@ function add() {
   addForm.suffix = addForm.suffix || settingStore.domainList[0]
   showAdd.value = true
   setTimeout(() => {
-    addRef.value.focus()
+    addRef.value?.focus()
   }, 100)
 }
 
-function setAsTop(account, index) {
+function setAsTop(account: Account, index: number) {
   accountSetAsTop(account.accountId).then(() => {
     ElMessage({
       message: t('setSuccess'),
@@ -376,7 +378,7 @@ function setAsTop(account, index) {
   });
 }
 
-async function copyAccount(account) {
+async function copyAccount(account: string) {
   try {
     await navigator.clipboard.writeText(account);
     ElMessage({
@@ -406,8 +408,8 @@ function getAccountList() {
 
   let start = Date.now();
 
-  const accountId = accounts.length > 0 ? accounts.at(-1).accountId : 0;
-  const lastSort = accounts.length > 0 ? accounts.at(-1).sort : null;
+  const accountId = accounts.at(-1)?.accountId ?? 0;
+  const lastSort = accounts.at(-1)?.sort;
 
   accountList(accountId, queryParams.size, lastSort).then(async list => {
 
@@ -449,7 +451,7 @@ function submit() {
     return
   }
 
-  if (addForm.email.length < settingStore.settings.minEmailPrefix) {
+  if (addForm.email.length < (settingStore.settings.minEmailPrefix ?? 0)) {
     ElMessage({
       message: t('minEmailPrefix', {msg: settingStore.settings.minEmailPrefix}),
       type: 'error',
@@ -474,14 +476,14 @@ function submit() {
       nextTick(() => {
         if (!turnstileId) {
           try {
-            turnstileId = window.turnstile.render('.add-email-turnstile')
+            turnstileId = getTurnstile().render('.add-email-turnstile')
           } catch (e) {
             botJsError.value = true
             console.log('人机验证js加载失败')
             recoverTurnstile()
           }
         } else {
-          window.turnstile.reset('.add-email-turnstile')
+          getTurnstile().reset('.add-email-turnstile')
         }
       })
     } else if (botJsError.value) {
@@ -515,10 +517,10 @@ function submit() {
     if (res.code === 400) {
       verifyToken = ''
       if (turnstileId) {
-        window.turnstile.reset(turnstileId)
+        getTurnstile().reset(turnstileId)
       } else {
         nextTick(() => {
-          turnstileId = window.turnstile.render('.add-email-turnstile')
+          turnstileId = getTurnstile().render('.add-email-turnstile')
         })
       }
       verifyShow.value = true

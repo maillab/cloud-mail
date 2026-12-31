@@ -5,9 +5,9 @@ import {useEmailStore} from '@/store/email'
 export function useMailDetail() {
     const store = useEmailStore()
     let version = 0
-    let message
-    let loadingTimer
-    let observer
+    let message: ReturnType<typeof ElMessage> | null = null
+    let loadingTimer: ReturnType<typeof setTimeout> | undefined
+    let observer: ResizeObserver | null = null
 
     function alignMessage() {
         const main = document.querySelector('.layout > .main-container')
@@ -39,7 +39,7 @@ export function useMailDetail() {
     onUnmounted(reset)
 
     // Only the most recent click in the active list can open a message.
-    return async function readDetail(id, admin = false) {
+    return async function readDetail(id: number, admin = false) {
         const current = ++version
         closeMessage()
         if (!store.cachedDetail(id, admin)) {

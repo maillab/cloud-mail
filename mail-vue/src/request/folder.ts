@@ -1,21 +1,24 @@
+import type { Folder } from '@entity/folder'
+import type { FolderAddDto, FolderUpdateDto, FolderIdDto, FolderSortDto } from '@entity/dto/folder'
+import type { FolderRow } from '@/types/folder'
 import http from '@/axios/index'
 
 export function folderList() {
-    return http.get('/folder/list')
+    return http.get<FolderRow[]>('/folder/list')
 }
 
-export function folderAdd(name) {
-    return http.post('/folder/add', {name})
+export function folderAdd(name: string) {
+    return http.post<Folder['folderId']>('/folder/add', {name} satisfies FolderAddDto)
 }
 
-export function folderUpdate(folderId, name) {
-    return http.put('/folder/update', {folderId, name})
+export function folderUpdate(folderId: number, name: string) {
+    return http.put('/folder/update', {folderId, name} satisfies FolderUpdateDto)
 }
 
-export function folderSort(folderId, direction) {
-    return http.put('/folder/sort', {folderId, direction})
+export function folderSort(folderId: number, direction: FolderSortDto['direction']) {
+    return http.put('/folder/sort', {folderId, direction} satisfies FolderSortDto)
 }
 
-export function folderDelete(folderId) {
-    return http.delete('/folder/delete', {params: {folderId}})
+export function folderDelete(folderId: number) {
+    return http.delete('/folder/delete', {params: {folderId} satisfies FolderIdDto})
 }

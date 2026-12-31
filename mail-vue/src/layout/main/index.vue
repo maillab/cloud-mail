@@ -12,7 +12,8 @@
     </router-view>
   </div>
 </template>
-<script setup>
+<script setup lang="ts">
+import type { NoticeSettings } from '@/types/setting'
 import account from '@/layout/account/index.vue'
 import {useUiStore} from "@/store/ui";
 import {useSettingStore} from "@/store/setting";
@@ -27,7 +28,7 @@ const uiStore = useUiStore();
 const route = useRoute()
 const emailStore = useEmailStore()
 const currentFolder = useCurrentFolder()
-const cachedFolderIds = ref([])
+const cachedFolderIds = ref<number[]>([])
 const folderCacheLimit = 8
 
 // 每个文件夹独立缓存，删除或淘汰时只卸载对应的 KeepAlive。
@@ -39,7 +40,7 @@ watch([() => currentFolder.value?.folderId, () => emailStore.folders], ([id, fol
 }, {immediate: true})
 let  innerWidth =  window.innerWidth
 
-let elNotification = null
+let elNotification: ReturnType<typeof ElNotification> | null = null
 
 const accountShow = computed(() => {
   return uiStore.accountShow && settingStore.settings.manyEmail === 0
@@ -67,7 +68,7 @@ watch(() => uiStore.changePreview, () => {
   showNotice(uiStore.previewData)
 })
 
-function showNotice(data) {
+function showNotice(data: Partial<NoticeSettings>) {
 
   if (data.notice === 1) {
     return;
@@ -86,12 +87,14 @@ function showNotice(data) {
 
   document.head.appendChild(style);
 
+  const type = (['primary', 'success', 'warning', 'info', 'error'] as const).find(value => value === data.noticeType)
+  const position = (['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).find(value => value === data.noticePosition)
   elNotification = ElNotification({
     title: data.noticeTitle,
     message: `<div style="width: 100%;height: 100%;">${data.noticeContent}</div>`,
-    type: data.noticeType === 'none' ? '' : data.noticeType,
+    type: type ?? '',
     duration: data.noticeDuration,
-    position: data.noticePosition,
+    position,
     offset: data.noticeOffset,
     dangerouslyUseHTMLString: true,
     customClass: 'custom-notice'
@@ -108,7 +111,7 @@ onBeforeUnmount(() => {
 })
 
 const handleResize = () => {
-  if (['content','email','send'].includes(route.meta.name)) {
+  if (['content','email','send'].includes(String(route.meta.name))) {
     if (innerWidth !==  window.innerWidth) {
       innerWidth = window.innerWidth;
       uiStore.accountShow = window.innerWidth >= 767;

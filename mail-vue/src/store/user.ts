@@ -1,8 +1,8 @@
 import { defineStore } from "pinia";
 import { loginUserInfo } from "@/request/my";
-import type { UserInfo } from "@/types/user";
+import type { UserInfoVo } from "@entity/vo/user";
 export const useUserStore = defineStore("user", {
-  state: () => ({ user: null as UserInfo | null, refreshList: 0 }),
+  state: () => ({ user: null as UserInfoVo | null, refreshList: 0 }),
   getters: {
     canSendEmail: (state) => {
       const keys = state.user?.permKeys ?? [];

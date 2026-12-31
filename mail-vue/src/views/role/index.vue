@@ -148,7 +148,10 @@
     </el-dialog>
   </div>
 </template>
-<script setup>
+<script setup lang="ts">
+import type { TreeInstance } from 'element-plus'
+import type { RoleVo, PermVo } from '@entity/vo/role'
+import type {RoleForm} from '@/types/role'
 import {Icon} from "@iconify/vue";
 import {defineOptions, nextTick, reactive, ref} from "vue";
 import {roleAdd, roleDelete, rolePermTree, roleRoleList, roleSet, roleSetDef} from "@/request/role";
@@ -168,14 +171,14 @@ const {t, locale} = useI18n();
 const userStore = useUserStore();
 const roleStore = useRoleStore();
 const roleFormShow = ref(false)
-const treeList = reactive([])
-const roles = ref([])
-const tree = ref({})
+const treeList = reactive<PermVo[]>([])
+const roles = ref<RoleVo[]>([])
+const tree = ref<TreeInstance | null>(null)
 const permLoading = ref(false)
 const tableLoading = ref(false)
 const desShow = ref(true)
-const settingWidth = ref(null)
-const sortWidth = ref(null)
+const settingWidth = ref<number>()
+const sortWidth = ref<number>()
 const roleWidth = ref(200)
 const first = ref(true)
 
@@ -184,8 +187,8 @@ const dialogType = reactive({
   type: ''
 })
 
-const form = reactive({
-  name: null,
+const form = reactive<RoleForm>({
+  name: '',
   description: null,
   banEmail: [],
   sendType: 'count',
@@ -197,11 +200,10 @@ const form = reactive({
   availDomain: []
 })
 
-let domainOptions = []
 
 const expand = ref(false)
 
-let chooseRole = {}
+let chooseRole: RoleVo | undefined
 
 refresh()
 
@@ -209,7 +211,7 @@ rolePermTree().then(tree => {
   treeList.push(...tree)
 })
 
-domainOptions = domainList.map(domain => {
+const domainOptions = domainList.map(domain => {
   const cleanDomain = domain.replace(/^@/, '');
   return {label: cleanDomain, value: cleanDomain};
 });
@@ -224,9 +226,9 @@ function availDomainChange() {
   }
 }
 
-function banEmailAddTag(val) {
+function banEmailAddTag(val: string | string[]) {
   const emails = Array.from(new Set(
-      val.split(/[,，]/).map(item => item.trim()).filter(item => item)
+      String(val).split(/[,，]/).map(item => item.trim()).filter(item => item)
   ));
 
   form.banEmail.splice(form.banEmail.length - 1, 1)
@@ -248,7 +250,7 @@ function roleFormClick() {
   }
 }
 
-function setDef(role) {
+function setDef(role: RoleVo) {
   roleSetDef(role.roleId).then(() => {
     ElMessage({
       message: t('saveSuccessMsg'),
@@ -259,7 +261,7 @@ function setDef(role) {
   })
 }
 
-function delRole(role) {
+function delRole(role: RoleVo) {
   ElMessageBox.confirm(t('delConfirm', {msg: role.name}), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('confirm'),
@@ -278,7 +280,7 @@ function delRole(role) {
   });
 }
 
-function expandChange(e) {
+function expandChange(e?: boolean | string | number) {
   if (e) {
     const nodes = tree.value?.store.nodesMap;
     for (const key in nodes) {
@@ -304,10 +306,10 @@ function setRole() {
     return
   }
 
-  const params = {...form, roleId: chooseRole.roleId}
+  if (!chooseRole || !tree.value) return
   const checkedId = tree.value.getCheckedKeys()
   const halfId = tree.value.getHalfCheckedKeys()
-  params.permIds = [...checkedId, ...halfId]
+  const params = {...form, roleId: chooseRole.roleId, permIds: [...checkedId, ...halfId].map(Number)}
 
   permLoading.value = true
   roleSet(params).then(() => {
@@ -331,7 +333,7 @@ function setRole() {
 }
 
 function resetForm() {
-  form.name = null
+  form.name = ''
   form.description = null
   form.sort = 0
   form.sendType = 'count'
@@ -340,10 +342,10 @@ function resetForm() {
   form.folderCount = 0
   form.banEmail = []
   form.availDomain = []
-  tree.value.setCheckedKeys([])
+  tree.value?.setCheckedKeys([])
 }
 
-function openRoleSet(role) {
+function openRoleSet(role: RoleVo) {
   chooseRole = role
   dialogType.title = t('changeRoleTitle')
   dialogType.type = 'set'
@@ -358,7 +360,7 @@ function openRoleSet(role) {
   form.banEmail = role.banEmail
   form.availDomain = role.availDomain
   nextTick(() => {
-    tree.value.setCheckedKeys(role.permIds)
+    tree.value?.setCheckedKeys(role.permIds)
   })
 }
 
@@ -370,10 +372,10 @@ function openAddRole() {
 }
 
 function addRole() {
-  const params = {...form}
+  if (!tree.value) return
   const checkedId = tree.value.getCheckedKeys()
   const halfId = tree.value.getHalfCheckedKeys()
-  params.permIds = [...checkedId, ...halfId]
+  const params = {...form, permIds: [...checkedId, ...halfId].map(Number)}
 
   permLoading.value = true
   roleAdd(params).then(() => {
@@ -393,7 +395,7 @@ function addRole() {
 
 function refresh() {
   tableLoading.value = true
-  roles.length = 0
+  roles.value.length = 0
   getRoleList()
 }
 
@@ -410,8 +412,8 @@ function getRoleList() {
 
 function adjustWidth() {
   desShow.value = window.innerWidth > 767
-  settingWidth.value = window.innerWidth < 480 ? (locale.value === 'en' ? 85 : 75) : null
-  sortWidth.value = window.innerWidth < 480 ? 75 : null
+  settingWidth.value = window.innerWidth < 480 ? (locale.value === 'en' ? 85 : 75) : undefined
+  sortWidth.value = window.innerWidth < 480 ? 75 : undefined
   roleWidth.value = window.innerWidth < 480 ? 180 : 200
 }
 

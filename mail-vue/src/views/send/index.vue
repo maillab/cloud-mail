@@ -15,14 +15,16 @@
   </emailScroll>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import type {MailScroll} from '@/store/email'
+import type {EmailRow} from '@/types/email'
 import {useAccountStore} from "@/store/account";
 import {useEmailStore} from "@/store/email";
 import {useSendStore} from "@/store/send";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {emailList, emailDelete} from "@/request/email";
 import {starAdd, starCancel} from "@/request/star";
-import {defineOptions, onMounted, ref, watch} from "vue";
+import {defineOptions, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import router from "@/router/index";
 
 defineOptions({
@@ -32,24 +34,27 @@ defineOptions({
 const emailStore = useEmailStore();
 const sendStore = useSendStore();
 const accountStore = useAccountStore();
-const sendScroll = ref({})
+const sendScroll = ref<MailScroll | null>(null)
 onMounted(() => {
-  emailStore.sendScroll = sendScroll;
+  emailStore.sendScroll = sendScroll.value;
+})
+onBeforeUnmount(() => {
+  emailStore.sendScroll = null
 })
 
 watch(() => accountStore.currentAccountId, () => {
-  sendScroll.value.refreshList();
+  sendScroll.value?.refreshList();
 })
 
 watch(
   () => sendStore.searchParams,
   () => {
-    sendScroll.value.refreshList()
+    sendScroll.value?.refreshList()
   },
   {deep: true}
 )
 
-function jumpContent(email) {
+function jumpContent(email: EmailRow) {
   emailStore.contentData.email = { ...email }
   emailStore.contentData.delType = 'logic'
   emailStore.contentData.showStar = true
@@ -57,23 +62,20 @@ function jumpContent(email) {
   router.push({name: 'content', params: {mailbox: 'sent'}})
 }
 
-function addStar(email) {
+function addStar(email: EmailRow) {
   emailStore.starScroll?.addItem(email)
 }
 
-function cancelStar(email) {
+function cancelStar(email: EmailRow) {
   emailStore.starScroll?.deleteEmail([email.emailId])
 }
 
-function getEmailList(emailId, size) {
+function getEmailList(emailId: number, size: number) {
   const accountId =  accountStore.currentAccountId;
-  const allReceive = accountStore.currentAccount.allReceive;
+  const allReceive = accountStore.currentAccount?.allReceive;
   return emailList({accountId, allReceive, emailId, timeSort: 0, size, type: 1}, sendStore.searchParams).then(data => {
-    if (data.latestEmail) {
-      data.latestEmail.reqAccountId = accountId;
-      data.latestEmail.allReceive = allReceive;
-    }
-    return data;
+    if (!data.latestEmail) return data
+    return {...data, latestEmail: {...data.latestEmail, reqAccountId: accountId, allReceive}}
   })
 }
 

@@ -1,5 +1,5 @@
 import {useSettingStore} from "@/store/setting";
-export function cvtR2Url(key) {
+export function cvtR2Url(key?: string | null) {
 
     if (!key) {
         return ''
@@ -28,7 +28,7 @@ export function cvtR2Url(key) {
     return domain + '/' + key
 }
 
-export function toOssDomain(domain) {
+export function toOssDomain(domain?: string | null) {
 
     if (!domain) {
         return ''

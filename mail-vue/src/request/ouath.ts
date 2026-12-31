@@ -1,17 +1,19 @@
+import type { OAuthBindDto, OAuthLoginDto } from '@entity/dto/login'
+import type { OAuthLoginVo } from '@entity/vo/login'
 import http from '@/axios/index';
 
-export function oauthLinuxDoLogin(code, redirectUri) {
-    return http.post('/oauth/linuxDo/login',{code, redirectUri})
+export function oauthLinuxDoLogin(code: string, redirectUri: string) {
+    return http.post<OAuthLoginVo>('/oauth/linuxDo/login',{code, redirectUri} satisfies OAuthLoginDto)
 }
 
-export function oauthGithubLogin(code, redirectUri) {
-    return http.post('/oauth/github/login',{code, redirectUri})
+export function oauthGithubLogin(code: string, redirectUri: string) {
+    return http.post<OAuthLoginVo>('/oauth/github/login',{code, redirectUri} satisfies OAuthLoginDto)
 }
 
-export function oauthGoogleLogin(code, redirectUri) {
-    return http.post('/oauth/google/login',{code, redirectUri})
+export function oauthGoogleLogin(code: string, redirectUri: string) {
+    return http.post<OAuthLoginVo>('/oauth/google/login',{code, redirectUri} satisfies OAuthLoginDto)
 }
 
-export function oauthBindUser(form) {
-    return http.put('/oauth/bindUser', form)
+export function oauthBindUser(form: OAuthBindDto) {
+    return http.put<OAuthLoginVo>('/oauth/bindUser', form)
 }

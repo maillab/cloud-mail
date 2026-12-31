@@ -1,13 +1,13 @@
-export function isEmail(email) {
+export function isEmail(email: string) {
     const reg = /^[a-zA-Z0-9!#$%&'*+/=?^_`{|}~.-]+@([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$/;
     return reg.test(email);
 }
 
-export function isDomain(str) {
+export function isDomain(str: string) {
     return /^(?!:\/\/)([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$/.test(str);
 }
 
-export function isIpUrl(url) {
+export function isIpUrl(url: string) {
     if (!url) return false
     try {
         const { hostname } = new URL(url.startsWith('http') ? url : 'https://' + url)

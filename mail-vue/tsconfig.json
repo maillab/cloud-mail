@@ -4,18 +4,26 @@
     "useDefineForClassFields": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "strict": false,
+    "strict": true,
+    "noEmit": true,
     "allowJs": true,
-    "checkJs": false,
+    "checkJs": true,
     "jsx": "preserve",
     "resolveJsonModule": true,
     "isolatedModules": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "baseUrl": ".",
-    "paths": { "@/*": ["src/*"] },
+    "paths": {
+      "@/*": ["src/*"],
+      "@entity/*": ["../mail-worker/src/entity/*"],
+      "drizzle-orm": ["node_modules/drizzle-orm"],
+      "drizzle-orm/*": ["node_modules/drizzle-orm/*"],
+      "drizzle-zod": ["node_modules/drizzle-zod"],
+      "zod": ["node_modules/zod"]
+    },
     "types": ["vite/client", "node"]
   },
-  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "env.d.ts", "vite.config.ts"],
+  "include": ["src/**/*", "*.d.ts", "vite.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

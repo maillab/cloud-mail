@@ -9,15 +9,15 @@ export interface RequestConfig extends AxiosRequestConfig {
 }
 
 export interface HttpClient {
-  get<T = any>(url: string, config?: RequestConfig): Promise<T>;
-  delete<T = any>(url: string, config?: RequestConfig): Promise<T>;
-  post<T = any>(
+  get<T = unknown>(url: string, config?: RequestConfig): Promise<T>;
+  delete<T = unknown>(url: string, config?: RequestConfig): Promise<T>;
+  post<T = unknown>(
     url: string,
     data?: unknown,
     config?: RequestConfig,
   ): Promise<T>;
-  put<T = any>(url: string, data?: unknown, config?: RequestConfig): Promise<T>;
-  patch<T = any>(
+  put<T = unknown>(url: string, data?: unknown, config?: RequestConfig): Promise<T>;
+  patch<T = unknown>(
     url: string,
     data?: unknown,
     config?: RequestConfig,

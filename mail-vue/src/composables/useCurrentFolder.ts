@@ -3,11 +3,11 @@ import {useRoute} from 'vue-router'
 import {useEmailStore} from '@/store/email'
 
 // 浏览器会把单独的 . 和 .. 当作相对路径，给它们和以 ~ 开头的名称加转义前缀。
-function folderParam(name) {
+function folderParam(name: string) {
     return name === '.' || name === '..' || name.startsWith('~') ? '~' + name : name
 }
 
-export function folderRoute(name) {
+export function folderRoute(name: string) {
     return {name: 'folder', params: {folderName: folderParam(name)}}
 }
 

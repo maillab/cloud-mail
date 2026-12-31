@@ -1,11 +1,17 @@
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
 
-let reloadPromise = null
+type Turnstile = NonNullable<Window['turnstile']>
+let reloadPromise: Promise<Turnstile> | null = null
+
+export function getTurnstile(): Turnstile {
+  if (!window.turnstile) throw new Error('Turnstile API is unavailable')
+  return window.turnstile
+}
 
 export function reloadTurnstileScript() {
   if (reloadPromise) return reloadPromise
 
-  reloadPromise = new Promise((resolve, reject) => {
+  reloadPromise = new Promise<Turnstile>((resolve, reject) => {
     document
       .querySelectorAll('script[src*="challenges.cloudflare.com/turnstile/v0/api.js"]')
       .forEach(script => script.remove())

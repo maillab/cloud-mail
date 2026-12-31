@@ -1,6 +1,6 @@
 import {getExtName} from "@/utils/file-utils";
 
-export function getIconByName(filename) {
+export function getIconByName(filename: string) {
     const extName = getExtName(filename)
     if (['zip', 'rar', '7z', 'tar', 'tgz'].includes(extName)) return {
         icon: 'mdi:zip-box',

@@ -1,3 +1,5 @@
+import type {EmailRow, ReadFlag} from '@/types/email'
+import type {RemovalAction} from '@/store/email'
 import {computed, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {ElMessage, ElMessageBox} from 'element-plus'
@@ -15,11 +17,11 @@ const successMessages = {
 export function useMailActions() {
     const store = useEmailStore()
     const {t} = useI18n()
-    const pending = ref(null)
+    const pending = ref<RemovalAction | 'moveToFolder' | null>(null)
     const moving = computed(() => pending.value === 'moveToFolder')
 
     // 传入 confirmKey 时先确认。取消或重复点击返回 false，详情页据此决定是否返回列表。
-    async function changeMail(action, ids, request, confirmKey, onStart) {
+    async function changeMail(action: RemovalAction, ids: number[], request: (ids: number[]) => Promise<unknown>, confirmKey?: string, onStart?: () => void) {
         if (pending.value || !ids.length) return false
         let started = false
         pending.value = action
@@ -56,19 +58,19 @@ export function useMailActions() {
     }
 
     // 单封和批量恢复共用同一接口，列表根据恢复事件重新查询邮件归属。
-    function restoreMail(ids, onStart) {
+    function restoreMail(ids: number[], onStart?: () => void) {
         return changeMail('restore', ids, emailRestore, undefined, onStart)
     }
 
-    function readState(item) {
+    function readState(item: EmailRow) {
         return store.pendingReads.get(item.emailId) ?? item.unread
     }
 
-    function currentFolder(item) {
+    function currentFolder(item: EmailRow) {
         return store.pendingMoves.get(item.emailId) ?? item.folderId
     }
 
-    async function setReadState(ids, unread, request) {
+    async function setReadState(ids: number[], unread: ReadFlag, request: (ids: number[], unread: ReadFlag) => Promise<unknown>) {
         if (!ids.length || ids.some(id => store.pendingReads.has(id))) return false
         for (const id of ids) store.pendingReads.set(id, unread)
         try {
@@ -83,7 +85,7 @@ export function useMailActions() {
         }
     }
 
-    async function moveMessages(folderId, ids, folderName, onStart) {
+    async function moveMessages(folderId: number, ids: number[], folderName?: string, onStart?: () => void) {
         if (pending.value || !ids.length) return false
         if (ids.some(id => store.pendingMoves.has(id) || store.pendingRemovals.has(id))) return false
         pending.value = 'moveToFolder'

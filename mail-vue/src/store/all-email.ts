@@ -1,3 +1,4 @@
+import type { MailStatus, SearchParams } from '@/types/email'
 import { defineStore } from 'pinia'
 
 export const useAllEmailStore = defineStore('all-email', {
@@ -7,11 +8,11 @@ export const useAllEmailStore = defineStore('all-email', {
             type: 'subject',
             startDate: '',
             endDate: '',
-            status: 'all',
+            status: 'all' as MailStatus,
         },
     }),
     actions: {
-        setSearchParams(params) {
+        setSearchParams(params: SearchParams & { status?: MailStatus }) {
             this.searchParams = {
                 ...this.searchParams,
                 ...params,

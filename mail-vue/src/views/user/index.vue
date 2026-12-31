@@ -33,7 +33,7 @@
         </div>
         <el-table
             @filter-change="tableFilter"
-            :empty-text="first ? '' : null"
+            :empty-text="first ? '' : undefined"
             :data="users"
             :preserve-expanded-content="preserveExpanded"
             style="width: 100%;"
@@ -48,12 +48,12 @@
               <div style="display: flex;gap: 5px;align-items: center">
                 <div class="email-row">{{ props.row.email }}</div>
                 <template v-if="oauthPlatform(props.row)">
-                  <el-avatar v-if="oauthPlatform(props.row).iconType === 'image'"
-                             :src="oauthPlatform(props.row).icon"
+                  <el-avatar v-if="oauthPlatform(props.row)?.iconType === 'image'"
+                             :src="oauthPlatform(props.row)?.icon ?? ''"
                              :size="16"
                              class="oauth-platform-icon"/>
                   <Icon v-else
-                        :icon="oauthPlatform(props.row).icon"
+                        :icon="oauthPlatform(props.row)?.icon ?? ''"
                         width="16"
                         height="16"
                         class="oauth-platform-icon"/>
@@ -93,7 +93,7 @@
           </el-table-column>
           <el-table-column :label="$t('tabSetting')" :width="settingWidth">
             <template #default="props">
-              <el-button size="small" type="primary" v-if="(props.row.type === 0 && userStore.user.type !== 0)" >{{ $t('action') }}</el-button>
+              <el-button size="small" type="primary" v-if="(props.row.type === 0 && userStore.user?.type !== 0)" >{{ $t('action') }}</el-button>
               <el-dropdown v-else >
                 <el-button size="small" type="primary">{{ $t('action') }}</el-button>
                 <template #dropdown>
@@ -200,7 +200,7 @@
       </div>
     </el-dialog>
     <el-dialog class="account-dialog" v-model="accountShow" :title="t('userAccount')" @closed="resetAccountList" >
-      <el-table :data="accountList" style="height: 480px" v-loading="accountLoading" element-loading-background="transparent" :empty-text="accountLoading ? '' : null">
+      <el-table :data="accountList" style="height: 480px" v-loading="accountLoading" element-loading-background="transparent" :empty-text="accountLoading ? '' : undefined">
         <el-table-column property="email" :label="t('emailAccount')" >
           <template #default="props">
             <div class="email-row">{{ props.row.email }}</div>
@@ -237,10 +237,10 @@
         />
       </div>
     </el-dialog>
-    <el-dialog class="account-dialog" v-model="detailsShow" :title="t('userDetails')"  >
+    <el-dialog class="account-dialog" v-if="userDetails" v-model="detailsShow" :title="t('userDetails')"  >
       <div class="details">
         <div v-if="userDetails.platform || userDetails.username" class="oauth-details">
-          <el-avatar :src="userDetails.avatar" :size="30" class="oauth-avatar"/>
+          <el-avatar :src="userDetails.avatar ?? undefined" :size="30" class="oauth-avatar"/>
           <span>{{ $t('username') }}：{{ userDetails.username }}</span>
           <span v-if="userDetails.trustLevel != null">
             {{ $t('trustLevel') }}：<el-tag type="success">{{ userDetails.trustLevel }}</el-tag>
@@ -254,7 +254,7 @@
           }}
         </div>
         <div v-if="!createTimeShow"><span class="details-item-title">{{ $t('tabRegisteredAt') }}:</span>{{
-            tzDayjs(userDetails.createTime).format('YYYY-MM-DD HH:mm')
+            userDetails.createTime ? tzDayjs(userDetails.createTime).format('YYYY-MM-DD HH:mm') : ''
           }}
         </div>
         <div v-if="!typeShow"><span class="details-item-title">{{ $t('perm') }}:</span>
@@ -316,7 +316,7 @@
         placement="bottom-start"
     >
       <template #dropdown>
-        <el-dropdown-menu>
+        <el-dropdown-menu v-if="rightClickUser">
           <el-dropdown-item @click="openSetPwd(rightClickUser)">
             <template #default>
               <div class="right-dropdown-item">
@@ -376,8 +376,13 @@
   </div>
 </template>
 
-<script setup>
-import {defineOptions, h, reactive, ref, watch} from 'vue'
+<script setup lang="ts">
+import type { Account } from '@entity/account'
+import type { DropdownInstance, ScrollbarInstance } from 'element-plus'
+import type { UserVo } from '@entity/vo/user'
+import type {UserQuery} from '@/types/user'
+import type {RoleOption} from '@/types/role'
+import {defineOptions, reactive, ref, watch} from 'vue'
 import {
   userList,
   userDelete,
@@ -400,6 +405,8 @@ import {useRoleStore} from "@/store/role";
 import {useUserStore} from "@/store/user";
 import {useI18n} from 'vue-i18n';
 
+type User = UserVo & {checkedClass: string}
+
 defineOptions({
   name: 'user'
 })
@@ -413,8 +420,8 @@ const oauthPlatformMap = {
   github: { key: 'github', label: 'GitHub', icon: 'codicon:github-inverted', iconType: 'iconify' },
   linuxdo: { key: 'linuxdo', label: 'LinuxDo', icon: '/image/linuxdo.webp', iconType: 'image' },
 }
-function oauthPlatform(row) {
-  if (row?.platform && oauthPlatformMap[row.platform]) {
+function oauthPlatform(row: User) {
+  if (row.platform === 'google' || row.platform === 'github' || row.platform === 'linuxdo') {
     return oauthPlatformMap[row.platform]
   }
   // 旧数据可能只有 username、无 platform
@@ -424,29 +431,29 @@ function oauthPlatform(row) {
 const filteredValue = ['normal', 'del']
 const filters = [{text: t('active'), value: 'normal'}, {text: t('deleted'), value: 'del'}]
 const preserveExpanded = ref(false)
-const emailWidth = ref(230)
+const emailWidth = ref<number | undefined>(230)
 const expandWidth = ref(40)
-const settingWidth = ref(null)
+const settingWidth = ref<number>()
 const sendNumShow = ref(true)
 const accountNumShow = ref(true)
 const createTimeShow = ref(true)
 const statusShow = ref(true)
 const typeShow = ref(true)
-const receiveWidth = ref(null)
+const receiveWidth = ref<number>()
 const phonePageShow = ref(false)
 const detailsShow = ref(false);
 const layout = ref('prev, pager, next,  sizes, total')
-const pageSize = ref('')
-const users = ref([])
-const tableRef = ref({})
-const userDetails = ref({})
+const pageSize = ref<'' | 'small'>('')
+const users = ref<User[]>([])
+const tableRef = ref<{getSelectionRows(): User[]} | null>(null)
+const userDetails = ref<User | null>(null)
 const total = ref(0)
 const first = ref(true)
-const scrollbarRef = ref(null)
+const scrollbarRef = ref<ScrollbarInstance | null>(null)
 const accountLoading = ref(false)
-const dropdownRef = ref(null);
+const dropdownRef = ref<DropdownInstance | null>(null);
 const dropdownShow = ref(false);
-const rightClickUser = ref({});
+const rightClickUser = ref<User | null>(null);
 const position = ref(
     DOMRect.fromRect({
       x: 0,
@@ -465,7 +472,7 @@ const addForm = reactive({
   email: '',
   suffix: settingStore.domainList[0],
   password: '',
-  type: null,
+  type: null as number | null,
 })
 
 const params = reactive({
@@ -475,9 +482,9 @@ const params = reactive({
   timeSort: 0,
   status: -1
 })
-let chooseUser = {}
+let chooseUser: User | undefined
 const userForm = reactive({
-  password: null,
+  password: '',
   type: -1,
   userId: 0,
 })
@@ -490,9 +497,9 @@ const setPwdShow = ref(false)
 const pagerCount = ref(10)
 const settingLoading = ref(false)
 const tableLoading = ref(true)
-const roleList = reactive([])
-const mySelect = ref({})
-const accountList = reactive([])
+const roleList = reactive<RoleOption[]>([])
+const mySelect = ref<{toggleMenu(): void} | null>(null)
+const accountList = reactive<Account[]>([])
 const accountParams = reactive({
   size: 10,
   num: 0,
@@ -541,28 +548,26 @@ const filterItem = reactive({
 
 window.addEventListener('wheel', (event) => {
   if (dropdownShow.value) {
-    dropdownRef.value.handleClose();
+    dropdownRef.value?.handleClose();
   }
 })
 
-function visibleChange(e) {
+function visibleChange(e: boolean) {
   dropdownShow.value = e;
-  if (!e) {
-    rightClickUser.value.checkedClass = '';
-  }
+  if (!e && rightClickUser.value) rightClickUser.value.checkedClass = '';
 }
 
-function cellClassName({ row }) {
+function cellClassName({row}: {row: User}) {
   return row.checkedClass;
 }
 
-const handleContextmenu = (row, column, cell, event) => {
+const handleContextmenu = (row: User, column: unknown, cell: unknown, event: MouseEvent) => {
 
-  if (row.type === 0 && userStore.user.type !== 0) {
+  if (row.type === 0 && userStore.user?.type !== 0) {
     return
   }
 
-  rightClickUser.value.checkedClass = '';
+  if (rightClickUser.value) rightClickUser.value.checkedClass = '';
 
   const { clientX, clientY } = event
   position.value = DOMRect.fromRect({
@@ -576,7 +581,7 @@ const handleContextmenu = (row, column, cell, event) => {
   rightClickUser.value = row;
 }
 
-function deleteAccount(account) {
+function deleteAccount(account: Account) {
   ElMessageBox.confirm(t('delConfirm', {msg: account.email}), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),
@@ -592,7 +597,7 @@ function deleteAccount(account) {
     })
   });
 }
-function accountCurChange(e) {
+function accountCurChange(e: number) {
   accountParams.num = e
   getAccountList()
 }
@@ -604,13 +609,13 @@ function resetAccountList() {
   accountParams.total = 0
 }
 
-function openAccountList(userId) {
+function openAccountList(userId: number) {
   accountParams.userId = userId
   getAccountList(true)
   accountShow.value = true
 }
 
-function openDetails(user) {
+function openDetails(user: User) {
   userDetails.value = user;
   detailsShow.value = true;
 }
@@ -625,7 +630,7 @@ function getAccountList(loading = false) {
   })
 }
 
-function tableFilter(e) {
+function tableFilter(e: Partial<typeof filterItem>) {
 
   if (e.send) filterItem.send = e.send
   if (e.account) filterItem.account = e.account
@@ -633,76 +638,76 @@ function tableFilter(e) {
 
 }
 
-function formatterSend(e) {
+function formatterSend(e: User) {
 
   if (filterItem.send.length === 2) {
-    return e.sendEmailCount + e.delSendEmailCount
+    return String(e.sendEmailCount + e.delSendEmailCount)
   }
 
   if (filterItem.send.includes('normal')) {
-    return e.sendEmailCount
+    return String(e.sendEmailCount)
   }
 
   if (filterItem.send.includes('del')) {
-    return e.delSendEmailCount
+    return String(e.delSendEmailCount)
   }
 
-  return 0
+  return '0'
 }
 
-function formatterAccount(e) {
+function formatterAccount(e: User) {
 
   if (filterItem.account.length === 2) {
-    return e.accountCount + e.delAccountCount
+    return String(e.accountCount + e.delAccountCount)
   }
 
   if (filterItem.account.includes('normal')) {
-    return e.accountCount
+    return String(e.accountCount)
   }
 
   if (filterItem.account.includes('del')) {
-    return e.delAccountCount
+    return String(e.delAccountCount)
   }
 
-  return 0
+  return '0'
 }
 
-function formatterReceive(e) {
+function formatterReceive(e: User) {
 
 
   if (filterItem.receive.length === 2) {
-    return e.receiveEmailCount + e.delReceiveEmailCount
+    return String(e.receiveEmailCount + e.delReceiveEmailCount)
   }
 
   if (filterItem.receive.includes('normal')) {
-    return e.receiveEmailCount
+    return String(e.receiveEmailCount)
   }
 
   if (filterItem.receive.includes('del')) {
-    return e.delReceiveEmailCount
+    return String(e.delReceiveEmailCount)
   }
 
-  return 0
+  return '0'
 }
 
-function setStatusName(user) {
+function setStatusName(user: User) {
   if (user.isDel === 1) return t('restore')
   if (user.status === 0) return t('btnBan')
   if (user.status === 1) return t('enable')
 }
 
-function setRightStatusName(user) {
+function setRightStatusName(user: User) {
   if (user.isDel === 1) return t('adminDeleteUser')
   if (user.status === 0) return t('banUser')
   if (user.status === 1) return t('enableUser')
 }
 
-const tableRowFormatter = (data) => {
+const tableRowFormatter = (data: {row: User}) => {
   return data.row.email
 }
 
 const openSelect = () => {
-  mySelect.value.toggleMenu()
+  mySelect.value?.toggleMenu()
 }
 
 function resetAddForm() {
@@ -764,8 +769,7 @@ function submit() {
   }
 
   addLoading.value = true
-  const form = {...addForm}
-  form.email = form.email + form.suffix
+  const form = {email: addForm.email + addForm.suffix, password: addForm.password, type: addForm.type}
   userAdd(form).then(() => {
     addLoading.value = false
     showAdd.value = false
@@ -775,23 +779,23 @@ function submit() {
       plain: true
     })
     getUserList(false)
-  }).finally(res => {
+  }).finally(() => {
     addLoading.value = false
   })
 }
 
 
-function canSend(user) {
+function canSend(user: User) {
   return user.sendAction.hasPerm && user.sendAction.sendType !== 'ban'
 }
 
-function formatSendType(user) {
+function formatSendType(user: User) {
   if (user.sendAction.sendType === 'day') return t('daily')
   if (user.sendAction.sendType === 'count') return t('total')
   if (user.sendAction.sendType === 'internal') return t('sendInternal')
 }
 
-function formatSendCount(user) {
+function formatSendCount(user: User) {
 
   if (!canSend(user)) {
     return t('unauthorized')
@@ -806,7 +810,7 @@ function formatSendCount(user) {
   return count
 }
 
-function toRoleName(type) {
+function toRoleName(type: number) {
 
   if (type === 0) {
     return t('admin')
@@ -819,7 +823,7 @@ function toRoleName(type) {
   return ""
 }
 
-function resetSendCount(user) {
+function resetSendCount(user: User) {
 
   ElMessageBox.confirm(t('reSendConfirm', {msg: user.email}), {
     confirmButtonText: t('confirm'),
@@ -832,13 +836,13 @@ function resetSendCount(user) {
         type: "success",
         plain: true
       })
-      user.sendCount = 0
+      user.sendCount = '0'
     })
   });
 }
 
-function delUser(user) {
-  const rows = tableRef.value.getSelectionRows();
+function delUser() {
+  const rows = tableRef.value?.getSelectionRows() ?? [];
   const userIds = rows.map(row => row.userId);
   if (userIds.length === 0) {
     return;
@@ -859,7 +863,7 @@ function delUser(user) {
   });
 }
 
-function delOneUser(user) {
+function delOneUser(user: User) {
   ElMessageBox.confirm(t('delConfirm', {msg: user.email}), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),
@@ -876,26 +880,14 @@ function delOneUser(user) {
   });
 }
 
-function restore(user) {
+function restore(user: User) {
 
-  const type = ref(0)
-
-  ElMessageBox.confirm(null, {
+  ElMessageBox.confirm(t('restoreConfirm', {msg: user.email}), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),
-    message: () => h('div', [
-      h('div', {class: 'mb-2'}, t('restoreConfirm', {msg: user.email}))
-      // h(ElRadioGroup, {
-      //   modelValue: type.value,
-      //   'onUpdate:modelValue': (val) => (type.value = val),
-      // }, [
-      //   h(ElRadio, {label: 'option1', value: 0}, t('normalRestore')),
-      //   h(ElRadio, {label: 'option2', value: 1}, t('allRestore')),
-      // ])
-    ]),
     type: 'warning'
   }).then(() => {
-    userRestore(user.userId, type.value).then(() => {
+    userRestore(user.userId, 0).then(() => {
       user.isDel = 0
       ElMessage({
         message: t('restoreSuccessMsg'),
@@ -906,12 +898,12 @@ function restore(user) {
   });
 }
 
-function setStatus(user) {
+function setStatus(user: User) {
   httpSetStatus(user);
 }
 
-function httpSetStatus(user) {
-  let status = user.status ? 0 : 1
+function httpSetStatus(user: User) {
+  const status = user.status ? 0 : 1
   userSetStatus({status: status, userId: user.userId}).then(() => {
     user.status = status
     ElMessage({
@@ -926,7 +918,7 @@ function setType() {
   if (settingLoading.value) return
   settingLoading.value = true
   userSetType({type: userForm.type, userId: userForm.userId}).then(() => {
-    chooseUser.type = userForm.type
+    if (chooseUser) chooseUser.type = userForm.type
     setTypeShow.value = false
     ElMessage({
       message: t('saveSuccessMsg'),
@@ -941,7 +933,7 @@ function setType() {
 
 
 function resetUserForm() {
-  userForm.password = null
+  userForm.password = ''
   userForm.userId = 0
 }
 
@@ -985,14 +977,14 @@ function updatePwd() {
   })
 }
 
-function openSetType(user) {
+function openSetType(user: User) {
   chooseUser = user
   userForm.userId = user.userId
   userForm.type = user.type
   setTypeShow.value = true
 }
 
-function openSetPwd(user) {
+function openSetPwd(user: User) {
   userForm.userId = user.userId
   setPwdShow.value = true
 }
@@ -1015,12 +1007,12 @@ function changeTimeSort() {
   getUserList()
 }
 
-function numChange(num) {
+function numChange(num: number) {
   params.num = num
   getUserList(false)
 }
 
-function sizeChange(size) {
+function sizeChange(size: number) {
   params.size = size
   getUserList(false)
 }
@@ -1028,7 +1020,7 @@ function sizeChange(size) {
 function getUserList(loading = true) {
 
   tableLoading.value = loading
-  const newParams = {...params}
+  const newParams: UserQuery = {...params}
 
   if (newParams.status === -2) {
     delete newParams.status
@@ -1059,11 +1051,11 @@ function adjustWidth() {
   accountNumShow.value = width > 650
   sendNumShow.value = width > 685
   typeShow.value = width > 767
-  emailWidth.value = width > 480 ? 230 : null
-  settingWidth.value = width < 480 ? (locale.value === 'en' ? 85 : 75) : null
+  emailWidth.value = width > 480 ? 230 : undefined
+  settingWidth.value = width < 480 ? (locale.value === 'en' ? 85 : 75) : undefined
   expandWidth.value = width < 480 ? 30 : 35
   pagerCount.value = width < 768 ? 7 : 11
-  receiveWidth.value = width < 480 ? 90 : null
+  receiveWidth.value = width < 480 ? 90 : undefined
   layout.value = width < 768 ? 'pager' : 'prev, pager, next,sizes, total'
   phonePageShow.value = width < 768
   pageSize.value = width < 380 ? 'small' : ''

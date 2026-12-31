@@ -17,7 +17,7 @@
       <ActionTip v-if="emailStore.contentData.showReply" :label="t('forward')">
         <Icon class="icon" @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
       </ActionTip>
-      <folder-menu v-if="canMove" :folders="emailStore.folders" :current-id="currentFolder(email)"
+      <folder-menu v-if="canMove" :email-ids="[email.emailId]" :folders="emailStore.folders" :current-id="currentFolder(email)"
                    :moving="moving" @move="handleMove" />
       <ActionTip v-if="emailStore.contentData.delType === 'trash'" :label="t('restore')">
         <el-button link class="restore-button"
@@ -67,7 +67,7 @@
             <ShadowHtml class="shadow-html" :html="formatImage(email.content)" v-if="email.content" />
             <pre v-else class="email-text" >{{email.text}}</pre>
           </el-scrollbar>
-          <div class="att" v-if="email.attList?.length > 0">
+          <div class="att" v-if="email.attList?.length">
             <div class="att-title">
               <span>{{$t('attachments')}}</span>
               <span>{{$t('attCount',{total: email.attList.length})}}</span>
@@ -76,14 +76,14 @@
 
               <div class="att-item" v-for="att in email.attList" :key="att.attId">
                 <div class="att-icon" @click="showImage(att.key)">
-                  <Icon v-bind="getIconByName(att.filename)" />
+                  <Icon v-bind="getIconByName(att.filename ?? '')" />
                 </div>
                 <div class="att-name" @click="showImage(att.key)">
                   {{ att.filename }}
                 </div>
-                <div class="att-size">{{ formatBytes(att.size) }}</div>
+                <div class="att-size">{{ formatBytes(att.size ?? 0) }}</div>
                 <div class="opt-icon att-icon">
-                  <Icon v-if="isImage(att.filename)" icon="hugeicons:view" width="22" height="22" @click="showImage(att.key)"/>
+                  <Icon v-if="isImage(att.filename ?? '')" icon="hugeicons:view" width="22" height="22" @click="showImage(att.key)"/>
                   <a :href="cvtR2Url(att.key)" download>
                     <Icon icon="system-uicons:push-down" width="22" height="22"/>
                   </a>
@@ -102,7 +102,7 @@
     />
   </div>
 </template>
-<script setup>
+<script setup lang="ts">
 import {recipients} from '@/utils/mail-recipients'
 import ActionTip from '@/components/email-scroll/action-tip.vue'
 import {hasPerm} from '@/perm/perm'
@@ -135,17 +135,17 @@ const accountStore = useAccountStore();
 const emailStore = useEmailStore();
 const router = useRouter()
 const route = useRoute()
-const sendNameRef = ref(null)
+const sendNameRef = ref<HTMLElement | null>(null)
 const senderWrapped = ref(false)
-let senderResizeObserver = null
+let senderResizeObserver: ResizeObserver | null = null
 
 const showPreview = ref(false)
-const srcList = reactive([])
+const srcList = reactive<string[]>([])
 
 
 const summary = computed(() => emailStore.contentData.email)
 const admin = route.params.mailbox === 'all-mail'
-const userId = useUserStore().user.userId
+const userId = useUserStore().user?.userId
 const readDetail = useMailDetail()
 const detail = ref(emailStore.openDetail(summary.value?.emailId, admin, userId))
 // 列表提供当前邮件状态，缓存的详情只补充正文和附件。
@@ -176,19 +176,19 @@ onMounted(async () => {
     }
     await nextTick()
   }
-  if (emailStore.contentData.showUnread && !admin && readState(email.value) === EmailUnreadEnum.UNREAD) {
+  if (email.value && emailStore.contentData.showUnread && !admin && readState(email.value) === EmailUnreadEnum.UNREAD) {
     setReadState([email.value.emailId], EmailUnreadEnum.READ, emailRead)
   }
 })
 
-function displayName(name, address) {
+function displayName(name?: string | null, address?: string | null) {
   const label = name?.trim() || ''
   const prefix = address?.trim().split('@')[0]
   return label.toLowerCase() === prefix?.toLowerCase() ? '' : label
 }
 
 const senderName = computed(() => displayName(email.value?.name, email.value?.sendEmail))
-const toRecipients = computed(() => recipients(email.value).map(({name, address}) => ({
+const toRecipients = computed(() => recipients(email.value ?? {}).map(({name, address}) => ({
   name: displayName(name, address),
   address
 })))
@@ -199,7 +199,7 @@ const sentViaEmail = computed(() => {
   if (!raw) return ''
   const matched = raw.match(/<([^>]+)>/)
   const address = (matched ? matched[1] : raw).trim()
-  if (!address || address.toLowerCase() === String(email.value.sendEmail || '').trim().toLowerCase()) return ''
+  if (!address || address.toLowerCase() === String(email.value?.sendEmail || '').trim().toLowerCase()) return ''
   return address
 })
 
@@ -208,7 +208,7 @@ watch(() => accountStore.currentAccountId, () => {
 })
 
 
-function contentWidth(el) {
+function contentWidth(el: Element) {
   const range = document.createRange()
   range.selectNodeContents(el)
   const width = range.getBoundingClientRect().width
@@ -248,36 +248,36 @@ onUnmounted(() => {
   senderResizeObserver?.disconnect()
 })
 
-function handleKeyDown(event) {
+function handleKeyDown(event: KeyboardEvent) {
   if (event.key !== 'Escape') return;
   if (showPreview.value) return;
   if (document.querySelector('.el-message-box')) return;
-  const writeBox = document.querySelector('.write-box');
+  const writeBox = document.querySelector<HTMLElement>('.write-box');
   if (writeBox && writeBox.offsetParent !== null) return;
   handleBack();
 }
 
 function openReply() {
-  if (!detail.value) return
-  uiStore.writerRef.openReply(email.value)
+  if (!detail.value || !email.value) return
+  uiStore.writerRef?.openReply(email.value)
 }
 
 function openForward() {
-  if (!detail.value) return
-  uiStore.writerRef.openForward(email.value)
+  if (!detail.value || !email.value) return
+  uiStore.writerRef?.openForward(email.value)
 }
 
-function toMessage(message) {
+function toMessage(message?: string | null) {
   return  message ? JSON.parse(message).message : '';
 }
 
-function formatImage(content) {
+function formatImage(content: string) {
   content = content || '';
   const domain = settingStore.settings.r2Domain;
   return content.replace(/{{domain}}/g, toOssDomain(domain) + '/');
 }
 
-function showImage(key) {
+function showImage(key: string) {
   if (!isImage(key)) return;
   const url = cvtR2Url(key)
   srcList.length = 0
@@ -285,12 +285,13 @@ function showImage(key) {
   showPreview.value = true
 }
 
-function isImage(filename) {
+function isImage(filename: string) {
   return ['png', 'jpg', 'jpeg', 'bmp', 'gif','jfif'].includes(getExtName(filename))
 }
 
 async function changeStar() {
   const item = summary.value
+  if (!item) return
   const id = item.emailId
   const inTrash = emailStore.contentData.delType === 'trash'
   const next = item.isStar ? 0 : 1
@@ -315,18 +316,21 @@ const handleBack = () => {
 
 const {changeMail, restoreMail, moveMessages, moving, currentFolder, readState, setReadState} = useMailActions()
 const canMove = computed(() => email.value?.emailId
-    && ['inbox', 'sent', 'folder', 'starred'].includes(route.params.mailbox))
+    && ['inbox', 'sent', 'folder', 'starred'].includes(String(route.params.mailbox)))
 
-function handleMove(folderId) {
+function handleMove(folderId: number) {
+  if (!email.value) return
   return moveMessages(folderId, [email.value.emailId], undefined, handleBack)
 }
 
 function handleRestore() {
+  if (!email.value) return
   return restoreMail([email.value.emailId], handleBack)
 }
 
 // 同一封邮件可以从不同列表打开。根据来源选择删除接口和确认流程。
 function handleDelete() {
+  if (!email.value) return
   const ids = [email.value.emailId]
   const type = emailStore.contentData.delType
   if (type === 'physics') {

@@ -2,7 +2,7 @@
   <div class="header" :class="{ 'account-show': accountPanelShow, 'folder-header': currentFolder }">
     <div class="header-btn">
       <hanburger @click="changeAside"></hanburger>
-      <span class="breadcrumb-item">{{ currentFolder?.name || $t(route.meta.title) }}</span>
+      <span class="breadcrumb-item">{{ currentFolder?.name || $t(String(route.meta.title)) }}</span>
     </div>
     <div class="writer-box">
       <el-button
@@ -53,23 +53,23 @@
       >
         <div class="avatar">
           <div class="avatar-text">
-            <div>{{ formatName(userStore.user.email) }}</div>
+            <div>{{ formatName(userStore.user?.email) }}</div>
           </div>
           <Icon class="setting-icon" icon="mingcute:down-small-fill" width="24" height="24"/>
         </div>
         <template #dropdown>
           <div class="user-details">
             <div class="details-avatar">
-              {{ formatName(userStore.user.email) }}
+              {{ formatName(userStore.user?.email) }}
             </div>
             <div class="user-name">
-              {{ userStore.user.name }}
+              {{ userStore.user?.name }}
             </div>
-            <div class="detail-email" @click="copyEmail(userStore.user.email)">
-              {{ userStore.user.email }}
+            <div class="detail-email" @click="copyEmail(userStore.user?.email)">
+              {{ userStore.user?.email }}
             </div>
             <div class="detail-user-type">
-              <el-tag>{{ userStore.user.role.name }}</el-tag>
+              <el-tag>{{ userStore.user?.role?.name }}</el-tag>
             </div>
             <div class="action-info">
               <div>
@@ -102,14 +102,15 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import type { DropdownInstance } from 'element-plus'
 import router from "@/router";
 import hanburger from '@/components/hamburger/index.vue'
 import {logout} from "@/request/login";
 import {Icon} from "@iconify/vue";
 import {useUiStore} from "@/store/ui";
 import {useUserStore} from "@/store/user";
-import {useRoute} from "vue-router";
+import {useRoute, type RouteLocationRaw} from "vue-router";
 import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 import {useSettingStore} from "@/store/setting";
 import {hasPerm} from "@/perm/perm"
@@ -130,7 +131,7 @@ const emailStore = useEmailStore()
 const sendStore = useSendStore()
 const currentFolder = useCurrentFolder()
 const logoutLoading = ref(false)
-const userDropdownRef = ref(null)
+const userDropdownRef = ref<DropdownInstance | null>(null)
 const userCardVisible = ref(false)
 const outsidePointerEvents = ['mousedown', 'pointerup', 'mouseup', 'click', 'pointercancel']
 let blockOutsideClick = false
@@ -173,17 +174,17 @@ const showAllMailSearch = computed(() =>
   route.meta.name === 'all-email' || isMailboxDetail('all-mail')
 )
 
-function isMailboxDetail(mailbox) {
+function isMailboxDetail(mailbox: string) {
   return route.meta.name === 'content' && route.params.mailbox === mailbox
 }
 
-function returnToList(target) {
+function returnToList(target: RouteLocationRaw) {
   if (route.meta.name !== 'content') return
   router.push(typeof target === 'string' ? {name: target} : target)
 }
 
 const accountCount = computed(() => {
-  return userStore.user.role.accountCount
+  return userStore.user?.role?.accountCount
 })
 
 const sendType = computed(() => {
@@ -196,19 +197,19 @@ const sendType = computed(() => {
     return t('disabled')
   }
 
-  if (userStore.user.role.sendType === 'internal') {
+  if (userStore.user?.role?.sendType === 'internal') {
     return t('sendInternal')
   }
 
-  if (!userStore.user.role.sendCount) {
+  if (!userStore.user?.role?.sendCount) {
     return t('unlimited')
   }
 
-  if (userStore.user.role.sendType === 'day') {
+  if (userStore.user?.role?.sendType === 'day') {
     return t('daily')
   }
 
-  if (userStore.user.role.sendType === 'count') {
+  if (userStore.user?.role?.sendType === 'count') {
     return t('total')
   }
 })
@@ -220,11 +221,11 @@ const sendCount = computed(() => {
     return null
   }
 
-  if (userStore.user.role.sendType === 'internal') {
+  if (userStore.user?.role?.sendType === 'internal') {
     return null
   }
 
-  if (!userStore.user.role.sendCount) {
+  if (!userStore.user?.role?.sendCount) {
     return null
   }
 
@@ -232,10 +233,10 @@ const sendCount = computed(() => {
     return null
   }
 
-  return userStore.user.sendCount + '/' + userStore.user.role.sendCount
+  return userStore.user?.sendCount + '/' + userStore.user?.role?.sendCount
 })
 
-async function copyEmail(email) {
+async function copyEmail(email = '') {
   try {
     await navigator.clipboard.writeText(email);
     ElMessage({
@@ -253,13 +254,13 @@ async function copyEmail(email) {
   }
 }
 
-function changeLang(lang) {
+function changeLang(lang: 'zh' | 'en') {
   setExtend(lang === 'en' ? 'en' : 'zh-cn')
   settingStore.lang = lang
 }
 
 function openSend() {
-  uiStore.writerRef.open()
+  uiStore.writerRef?.open()
 }
 
 function changeAside() {
@@ -276,18 +277,18 @@ function clickLogout() {
   })
 }
 
-function formatName(email) {
+function formatName(email = '') {
   return email[0]?.toUpperCase() || ''
 }
 
-function isInsideUserCard(target) {
-  const element = target instanceof Element ? target : target?.parentElement
+function isInsideUserCard(target: EventTarget | null) {
+  const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null
   if (!(element instanceof Element)) return false
   if (userDropdownRef.value?.$el?.contains(element)) return true
   return !!element.closest('.detail-dropdown')
 }
 
-function handleUserCardPointerDown(event) {
+function handleUserCardPointerDown(event: PointerEvent) {
   blockOutsideClick = userCardVisible.value && !isInsideUserCard(event.target)
   if (!blockOutsideClick) return
 
@@ -296,7 +297,7 @@ function handleUserCardPointerDown(event) {
   userDropdownRef.value?.handleClose()
 }
 
-function handleUserCardPointerEvent(event) {
+function handleUserCardPointerEvent(event: Event) {
   if (!blockOutsideClick) return
   event.preventDefault()
   event.stopPropagation()

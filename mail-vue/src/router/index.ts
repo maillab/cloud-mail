@@ -113,7 +113,7 @@ NProgress.configure({
     minimum: 0.1          // 最小百分比
 });
 
-let timer
+let timer: ReturnType<typeof setTimeout> | undefined
 let first = true
 
 router.beforeEach((to, from, next) => {
@@ -148,7 +148,7 @@ router.beforeEach((to, from, next) => {
 
 })
 
-function loadBackground(next) {
+function loadBackground(next: () => void) {
 
     const settingStore = useSettingStore();
 

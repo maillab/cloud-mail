@@ -6,19 +6,32 @@ const PULL_DEBOUNCE_MS = 150;
 // 与 Worker 约定：鉴权 / Origin / 全部邮件权限失败时用此关闭码，不再重连。
 const CLOSE_UNAUTHORIZED = 4401;
 
+export interface MailNotification {
+	type: 'new_message';
+	emailId: number;
+	accountId: number;
+	userId: number;
+}
+
+interface ClientOptions {
+	isEnabled: () => boolean;
+	onMessage?: (event: MailNotification) => void;
+	onReconnect?: () => void;
+}
+
 // autoRefresh：1 关闭，其它（含 2）开启。
-export function isAutoRefreshEnabled(value) {
+export function isAutoRefreshEnabled(value?: number | string) {
 	return Number(value) !== 1;
 }
 
 // 创建一个作用域的实时连接。
 // scope=inbox 连用户 hub；scope=all-email 连共享 hub。
-export function createWsClient(scope) {
-	let options = null;
-	let socket = null;
-	let heartbeatTimer = null;
-	let reconnectTimer = null;
-	let pullTimer = null;
+export function createWsClient(scope: 'inbox' | 'all-email') {
+	let options: ClientOptions | null = null;
+	let socket: WebSocket | null = null;
+	let heartbeatTimer: number | null = null;
+	let reconnectTimer: number | null = null;
+	let pullTimer: number | null = null;
 	let connected = false;
 	let hasConnected = false;
 	let listenersBound = false;
@@ -27,7 +40,7 @@ export function createWsClient(scope) {
 	let reconnectAttempt = 0;
 
 	// 登录后开始连接；opts.isEnabled / onMessage / onReconnect。
-	function start(opts) {
+	function start(opts: ClientOptions) {
 		options = opts;
 		hasConnected = false;
 		authRejected = false;
@@ -210,7 +223,7 @@ export function createWsClient(scope) {
 		}
 	}
 
-	function setConnected(value) {
+	function setConnected(value: boolean) {
 		connected = value;
 	}
 

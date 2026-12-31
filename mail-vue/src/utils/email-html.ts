@@ -8,7 +8,9 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     node.setAttribute('rel', [...rel].join(' '))
 })
 
-export function sanitizeEmailHtml(html, { returnDom = false } = {}) {
+export function sanitizeEmailHtml(html: string, options: { returnDom: true }): HTMLElement
+export function sanitizeEmailHtml(html: string, options?: { returnDom?: false }): string
+export function sanitizeEmailHtml(html: string, { returnDom = false } = {}): string | HTMLElement {
     return DOMPurify.sanitize(html || '', {
         RETURN_DOM: returnDom,
         WHOLE_DOCUMENT: true,
@@ -16,7 +18,7 @@ export function sanitizeEmailHtml(html, { returnDom = false } = {}) {
     })
 }
 
-export function escapeEmailText(value) {
+export function escapeEmailText(value?: string | null) {
     const span = document.createElement('span')
     span.textContent = value ?? ''
     return span.innerHTML
@@ -25,7 +27,7 @@ export function escapeEmailText(value) {
 const IMAGE_URL_ATTRIBUTES = ['src', 'poster', 'background', 'data-src', 'data-original', 'data-lazy-src']
 const IMAGE_TAGS = 'img,source,video,audio,track,input'
 
-function emailProxyUrl(value, emailId) {
+function emailProxyUrl(value: string, emailId: number) {
     const original = String(value || '').trim()
     if (!original || /^(data:|blob:|cid:|#|\/)/i.test(original)) return value
     try {
@@ -39,7 +41,7 @@ function emailProxyUrl(value, emailId) {
 }
 
 // 与后端预览保持一致，内联样式优先于 HTML 尺寸属性。
-function imageDimension(image, name) {
+function imageDimension(image: HTMLImageElement, name: 'width' | 'height') {
     const value = (image.style.getPropertyValue(name) || image.getAttribute(name) || '')
         .replace(/\s*!important$/i, '')
         .trim()
@@ -51,7 +53,7 @@ function imageDimension(image, name) {
     }
 }
 
-function isExternalImageUrl(value) {
+function isExternalImageUrl(value: string | null) {
     const url = String(value || '').trim()
     if (/^https?:\/\//i.test(url) || url.startsWith('//')) return true
     try {
@@ -62,7 +64,7 @@ function isExternalImageUrl(value) {
     }
 }
 
-function hasExternalImageSource(element) {
+function hasExternalImageSource(element: Element) {
     if (IMAGE_URL_ATTRIBUTES.some(attribute => isExternalImageUrl(element.getAttribute(attribute)))) {
         return true
     }
@@ -72,7 +74,7 @@ function hasExternalImageSource(element) {
     })
 }
 
-function rewriteEmailImageSrcset(value, emailId) {
+function rewriteEmailImageSrcset(value: string | null, emailId: number) {
     return String(value || '').split(',').map(candidate => {
         const parts = candidate.trim().split(/\s+/)
         if (parts[0]) parts[0] = emailProxyUrl(parts[0], emailId)
@@ -80,14 +82,14 @@ function rewriteEmailImageSrcset(value, emailId) {
     }).join(', ')
 }
 
-function rewriteEmailImageCss(css, emailId) {
+function rewriteEmailImageCss(css: string | null, emailId: number) {
     return String(css || '').replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (match, quote, value) => {
         const rewritten = emailProxyUrl(value, emailId)
         return rewritten === value ? match : `url(${quote}${rewritten}${quote})`
     })
 }
 
-export function proxyEmailImages(html, emailId) {
+export function proxyEmailImages(html: string, emailId: number) {
     if (!html || !emailId) return html
     const document = new DOMParser().parseFromString(String(html), 'text/html')
     document.querySelectorAll('img').forEach(image => {
@@ -108,7 +110,7 @@ export function proxyEmailImages(html, emailId) {
     document.querySelectorAll(IMAGE_TAGS).forEach(element => {
         for (const attribute of IMAGE_URL_ATTRIBUTES) {
             if (element.hasAttribute(attribute)) {
-                element.setAttribute(attribute, emailProxyUrl(element.getAttribute(attribute), emailId))
+                element.setAttribute(attribute, emailProxyUrl(element.getAttribute(attribute) ?? '', emailId))
             }
         }
         if (element.hasAttribute('srcset')) {
@@ -116,7 +118,7 @@ export function proxyEmailImages(html, emailId) {
         }
     })
     document.querySelectorAll('[background]').forEach(element => {
-        element.setAttribute('background', emailProxyUrl(element.getAttribute('background'), emailId))
+        element.setAttribute('background', emailProxyUrl(element.getAttribute('background') ?? '', emailId))
     })
     document.querySelectorAll('[style]').forEach(element => {
         element.setAttribute('style', rewriteEmailImageCss(element.getAttribute('style'), emailId))

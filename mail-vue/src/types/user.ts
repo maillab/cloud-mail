@@ -1,23 +1,7 @@
-import type { AccountRow, UserRow } from "./api";
+import type { input } from "zod";
+import type { SelectResultFields } from "drizzle-orm/query-builders/select.types";
+import type { userListDto } from "@entity/dto/user";
+import type { regKeyUserRow } from "@entity/row/user";
 
-export type Language = "zh" | "en";
-
-export interface UserInfo extends UserRow {
-  account: AccountRow;
-  permKeys: string[];
-  role?: { sendType?: string; sendCount?: number | string } | null;
-}
-
-export interface WebsiteConfig {
-  r2Domain: string;
-  loginOpacity: number;
-  domainList?: string[];
-  title?: string;
-  background?: string;
-}
-
-export interface SettingState {
-  domainList: string[];
-  settings: WebsiteConfig;
-  lang: Language | "";
-}
+export type UserQuery = input<typeof userListDto>;
+export type RegHistory = SelectResultFields<typeof regKeyUserRow>;

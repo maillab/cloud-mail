@@ -6,7 +6,7 @@
       <div class="title">{{$t('profile')}}</div>
       <div class="item setting-row">
         <div>{{$t('emailAccount')}}</div>
-        <div>{{ userStore.user.email }}</div>
+        <div>{{ userStore.user?.email }}</div>
       </div>
       <div class="item setting-row">
         <div>{{$t('password')}}</div>
@@ -63,7 +63,7 @@
     </el-scrollbar>
   </div>
 </template>
-<script setup>
+<script setup lang="ts">
 import {reactive, ref, defineOptions} from 'vue'
 import {resetPassword, userDelete} from "@/request/my";
 import {useUserStore} from "@/store/user";
@@ -84,7 +84,7 @@ defineOptions({
   name: 'setting'
 })
 
-function changeLang(lang) {
+function changeLang(lang: "zh" | "en") {
   let setting = {}
   try {
     setting = JSON.parse(localStorage.getItem('setting') || '{}')
