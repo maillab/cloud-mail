@@ -251,15 +251,6 @@
                 </div>
               </div>
               <div class="setting-item">
-                <div><span>{{ $t('bark') }}</span></div>
-                <div class="forward">
-                  <span>{{ setting.barkStatus === 0 ? $t('enabled') : $t('disabled') }}</span>
-                  <el-button class="opt-button" size="small" type="primary" @click="openBarkSetting">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
-                  </el-button>
-                </div>
-              </div>
-              <div class="setting-item">
                 <div><span>{{ $t('webPush') }}</span></div>
                 <div class="forward">
                   <span>{{ setting.webPushStatus === 0 ? $t('enabled') : $t('disabled') }}</span>
@@ -716,67 +707,6 @@ Authorization: &lt;secret&gt;</pre>
         </template>
       </el-dialog>
       <el-dialog
-          v-model="barkSettingShow"
-          class="forward-dialog"
-      >
-        <template #header>
-          <div class="forward-head">
-            <span class="forward-set-title">{{ $t('bark') }}</span>
-            <el-tooltip effect="dark" :content="$t('barkDesc')">
-              <Icon class="warning" icon="fe:warning" width="18" height="18"/>
-            </el-tooltip>
-          </div>
-        </template>
-        <div class="forward-set-body bark-settings">
-          <div>
-            <div class="dialog-label">{{ $t('barkPushUrls') }}</div>
-            <div class="bark-url-list">
-              <div v-for="(url, index) in barkPushUrlRows" :key="index" class="bark-url-row">
-                <el-input
-                    v-model="barkPushUrlRows[index]"
-                    :placeholder="$t('barkPushUrlPlaceholder')"
-                    clearable
-                />
-                <el-button
-                    type="danger"
-                    plain
-                    :disabled="barkTesting || settingLoading"
-                    @click="removeBarkPushUrl(index)"
-                >
-                  {{ $t('delete') }}
-                </el-button>
-              </div>
-            </div>
-            <el-button
-                v-if="barkPushUrlRows.length < 20"
-                text
-                type="primary"
-                @click="addBarkPushUrl"
-            >
-              + {{ $t('barkAddPushUrl') }}
-            </el-button>
-          </div>
-          <div class="dialog-hint">{{ $t('barkPushUrlsHint') }}</div>
-          <div class="dialog-hint">{{ $t('barkTestHint') }}</div>
-        </div>
-        <template #footer>
-          <div class="dialog-footer">
-            <el-switch v-model="barkStatus" :active-value="0" :inactive-value="1" :active-text="$t('enable')"
-                       :inactive-text="$t('disable')"/>
-            <div class="webhook-footer-right">
-              <el-button :loading="barkTesting"
-                         :disabled="settingLoading || !hasBarkPushUrls"
-                         @click="testBarkNotification">
-                {{ $t('barkTest') }}
-              </el-button>
-              <el-button :loading="settingLoading" :disabled="barkTesting" type="primary" @click="barkSave">
-                {{ $t('save') }}
-              </el-button>
-            </div>
-          </div>
-        </template>
-      </el-dialog>
-      <el-dialog
           v-model="webPushSettingShow"
           class="forward-dialog"
       >
@@ -1051,7 +981,7 @@ Authorization: &lt;secret&gt;</pre>
 
 <script setup>
 import {computed, defineOptions, nextTick, reactive, ref} from "vue";
-import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet, testBark} from "@/request/setting.js";
+import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet} from "@/request/setting.js";
 import {resetVapid} from "@/request/push.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
@@ -1098,7 +1028,6 @@ const tgSettingShow = ref(false)
 const noticePopupShow = ref(false)
 const thirdEmailShow = ref(false)
 const webhookShow = ref(false)
-const barkSettingShow = ref(false)
 const webPushSettingShow = ref(false)
 const forwardRulesShow = ref(false)
 const emailPrefixShow = ref(false)
@@ -1192,14 +1121,10 @@ const webhookStatus = ref(1)
 const webhookRetry = ref(0)
 const webhookSecret = ref('')
 const webhookFormatShow = ref(false)
-const barkPushUrlRows = ref([''])
-const barkStatus = ref(1)
-const barkTesting = ref(false)
 const webPushStatus = ref(1)
 const webPushSubject = ref('')
 const vapidResetting = ref(false)
 const webPushSettingsRef = ref(null)
-const hasBarkPushUrls = computed(() => barkPushUrlRows.value.some(url => String(url || '').trim()))
 const webhookPayloadExample = `{
   "emailId": 1,
   "sendEmail": "hello@example.com",
@@ -1418,62 +1343,11 @@ function openWebhookSetting() {
   webhookShow.value = true
 }
 
-function openBarkSetting() {
-  barkStatus.value = setting.value.barkStatus ?? 1
-  const saved = Array.isArray(setting.value.barkPushUrls) ? setting.value.barkPushUrls : []
-  barkPushUrlRows.value = saved.length ? saved.map(url => String(url)) : ['']
-  barkSettingShow.value = true
-}
-
-function addBarkPushUrl() {
-  if (barkPushUrlRows.value.length >= 20) return
-  barkPushUrlRows.value.push('')
-}
-
-function removeBarkPushUrl(index) {
-  barkPushUrlRows.value.splice(index, 1)
-  if (barkPushUrlRows.value.length === 0) {
-    barkPushUrlRows.value.push('')
-  }
-}
-
-function currentBarkPushUrls() {
-  return barkPushUrlRows.value.map(url => String(url || '').trim()).filter(Boolean)
-}
-
 function openWebPushSetting() {
   webPushStatus.value = setting.value.webPushStatus ?? 1
   webPushSubject.value = setting.value.vapidSubject || ''
   webPushSettingShow.value = true
   nextTick(() => webPushSettingsRef.value?.refresh())
-}
-
-async function testBarkNotification() {
-  if (barkTesting.value || settingLoading.value) return
-  const urls = currentBarkPushUrls()
-  if (urls.length === 0) return
-  barkTesting.value = true
-  try {
-    // Save the form first so the test never uses a stale push URL.
-    const form = {
-      barkStatus: barkStatus.value,
-      barkPushUrls: urls
-    }
-    await settingSet(form)
-    await getSettings()
-    const saved = Array.isArray(setting.value.barkPushUrls) ? setting.value.barkPushUrls : []
-    barkPushUrlRows.value = saved.length ? saved.map(url => String(url)) : ['']
-    await testBark()
-    ElMessage({
-      message: t('barkTestSuccess'),
-      type: 'success',
-      plain: true
-    })
-  } catch {
-    // The request interceptor displays the server's error message.
-  } finally {
-    barkTesting.value = false
-  }
 }
 
 function openEmailPrefix() {
@@ -1611,14 +1485,6 @@ function webhookSave() {
     webhookUrl: url,
     webhookRetry: retry,
     webhookSecret: webhookSecret.value.trim()
-  }
-  editSetting(form)
-}
-
-function barkSave() {
-  const form = {
-    barkStatus: barkStatus.value,
-    barkPushUrls: currentBarkPushUrls()
   }
   editSetting(form)
 }
@@ -1903,13 +1769,9 @@ function backupSetting() {
   delete settingForm.resendTokens
   delete settingForm.siteKey
   delete settingForm.secretKey
-  delete settingForm.barkDeviceKeys
-  delete settingForm.barkPushUrls
-  delete settingForm.barkPushUrlCount
   delete settingForm.vapidPrivateKey
   delete settingForm.vapidPublicKey
   delete settingForm.webPushConfigured
-  delete settingForm.barkDeviceKeyCount
   backup = JSON.stringify(setting.value)
 }
 
@@ -1931,13 +1793,9 @@ function change(e) {
   delete settingForm.s3AccessKey
   delete settingForm.s3SecretKey
   delete settingForm.tgBotToken
-  delete settingForm.barkDeviceKeys
-  delete settingForm.barkPushUrls
-  delete settingForm.barkPushUrlCount
   delete settingForm.vapidPrivateKey
   delete settingForm.vapidPublicKey
   delete settingForm.webPushConfigured
-  delete settingForm.barkDeviceKeyCount
   delete settingForm.resendTokens
   editSetting(settingForm, false)
 }
@@ -1982,7 +1840,6 @@ function editSetting(settingForm, refreshStatus = true) {
     tgSettingShow.value = false
     thirdEmailShow.value = false
     webhookShow.value = false
-    barkSettingShow.value = false
     webPushSettingShow.value = false
     forwardRulesShow.value = false
     addVerifyCountShow.value = false
@@ -2198,35 +2055,6 @@ function editSetting(settingForm, refreshStatus = true) {
 .dialog-label {
   margin-bottom: 8px;
   font-size: 13px;
-}
-
-.bark-settings {
-  gap: 10px;
-
-  > * {
-    margin-bottom: 0 !important;
-  }
-}
-
-.bark-url-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.bark-url-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-
-  .el-input {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .el-button {
-    flex: none;
-  }
 }
 
 .web-push-admin {

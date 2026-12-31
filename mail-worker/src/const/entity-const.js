@@ -119,10 +119,6 @@ export const settingConst = {
 		OPEN: 0,
 		CLOSE: 1,
 	},
-	barkStatus: {
-		OPEN: 0,
-		CLOSE: 1,
-	},
 	webPushStatus: {
 		OPEN: 0,
 		CLOSE: 1,

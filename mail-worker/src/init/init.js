@@ -17,25 +17,28 @@ const dbInit = {
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
 		await this.v3_8DB(c);
-		await this.v3_9DB(c);
+		await this.v3_10DB(c);
 	},
 
-	// 3.9 Bark 改为一组完整的推送地址；旧的服务地址 + Device Key 配置继续兼容读取。
-	async v3_9DB(c) {
+	// 3.10 Bark 推送地址改为按用户保存，不再使用全局配置。
+	async v3_10DB(c) {
 		try {
-			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN bark_push_urls TEXT NOT NULL DEFAULT ''`).run();
+			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS bark_config (
+				user_id INTEGER PRIMARY KEY NOT NULL,
+				push_urls TEXT NOT NULL DEFAULT '',
+				enabled INTEGER NOT NULL DEFAULT 0,
+				create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`).run();
 		} catch (error) {
 			this.handleMigrationError(error);
 		}
 	},
 
-	// 3.8 增加 Bark 通知、Web Push 订阅与 VAPID 配置。
+	// 3.8 增加 Web Push 订阅与 VAPID 配置。
 	async v3_8DB(c) {
 		const db = c.env.db;
 		const settingColumns = [
-			`ALTER TABLE setting ADD COLUMN bark_server_url TEXT NOT NULL DEFAULT 'https://api.day.app'`,
-			`ALTER TABLE setting ADD COLUMN bark_device_keys TEXT NOT NULL DEFAULT ''`,
-			`ALTER TABLE setting ADD COLUMN bark_status INTEGER NOT NULL DEFAULT 1`,
 			`ALTER TABLE setting ADD COLUMN web_push_status INTEGER NOT NULL DEFAULT 1`,
 			`ALTER TABLE setting ADD COLUMN vapid_subject TEXT NOT NULL DEFAULT ''`,
 			`ALTER TABLE setting ADD COLUMN vapid_public_key TEXT NOT NULL DEFAULT ''`,

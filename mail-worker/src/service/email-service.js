@@ -1137,7 +1137,7 @@ const emailService = {
 	//站内邮件不经过 email 事件，在这里按转发规则推送
 	async forwardOnSiteEmail(c, emailRowList, { sendParams }) {
 
-		const { tgBotStatus, tgChatId, barkStatus, barkDeviceKeys, forwardStatus, forwardEmail, webhookStatus, webhookUrl, webhookRetry, webhookSecret, ruleEmail, ruleType } = await settingService.query(c);
+		const { tgBotStatus, tgChatId, forwardStatus, forwardEmail, webhookStatus, webhookUrl, webhookRetry, webhookSecret, ruleEmail, ruleType } = await settingService.query(c);
 
 		if (ruleType === settingConst.ruleType.RULE) {
 			const userIds = [...new Set(emailRowList.map(row => row.userId).filter(Boolean))];
@@ -1159,9 +1159,7 @@ const emailService = {
 			}
 
 			//转发到 Bark
-			if (barkStatus === settingConst.barkStatus.OPEN && barkDeviceKeys) {
-				await barkService.sendEmailToBark(c, emailRow);
-			}
+			await barkService.sendEmailToBark(c, emailRow);
 
 			//转发到 Webhook
 			if (webhookStatus === settingConst.webhookStatus.OPEN && webhookUrl) {

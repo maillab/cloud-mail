@@ -28,8 +28,6 @@ export async function email(message, env, ctx) {
 			webhookUrl,
 			webhookRetry,
 			webhookSecret,
-			barkStatus,
-			barkDeviceKeys,
 			ruleEmail,
 			ruleType,
 			r2Domain,
@@ -144,9 +142,7 @@ export async function email(message, env, ctx) {
 		}
 
 		//转发到 Bark
-		if (barkStatus === settingConst.barkStatus.OPEN && barkDeviceKeys) {
-			await barkService.sendEmailToBark({ env }, emailRow)
-		}
+		await barkService.sendEmailToBark({ env }, emailRow)
 
 		//转发到其他邮箱
 		if (forwardStatus === settingConst.forwardStatus.OPEN && forwardEmail) {

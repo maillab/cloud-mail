@@ -35,6 +35,10 @@
       <ThemeSelector/>
     </div>
     <div class="preference-item">
+      <div class="title">{{$t('bark')}}</div>
+      <BarkSettings/>
+    </div>
+    <div class="preference-item">
       <div class="title">{{$t('noticeTitle')}}</div>
       <div class="language-row setting-row">
         <div>{{$t('noticeInfo')}}</div>
@@ -73,6 +77,7 @@ import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import ThemeSelector from "@/components/theme-selector/index.vue";
 import {clearWebPushOnLogout} from "@/utils/web-push.js";
+import BarkSettings from "@/components/bark-settings/index.vue";
 
 const { t } = useI18n()
 const settingStore = useSettingStore()

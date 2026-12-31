@@ -38,15 +38,12 @@ beforeEach(async () => {
 	await dbInit.init({ env });
 	await env.kv.delete('setting:');
 	await env.db.prepare(`UPDATE setting SET
-		bark_server_url = 'https://api.day.app',
-		bark_device_keys = '',
-		bark_push_urls = '',
-		bark_status = 1,
 		web_push_status = 1,
 		vapid_subject = '',
 		vapid_public_key = '',
 		vapid_private_key = '',
 		custom_domain = ''`).run();
+	await env.db.prepare('DELETE FROM bark_config').run();
 	await env.db.prepare('DELETE FROM push_subscription').run();
 });
 
@@ -55,18 +52,22 @@ afterEach(() => {
 });
 
 describe('notification settings migration', () => {
-	it('creates the new settings columns and push subscription table', async () => {
+	it('creates per-user Bark config, Web Push settings, and the push subscription table', async () => {
 		const columns = (await env.db.prepare('PRAGMA table_info(setting)').all()).results.map(row => row.name);
 		expect(columns).toEqual(expect.arrayContaining([
-			'bark_server_url',
-			'bark_device_keys',
-			'bark_push_urls',
-			'bark_status',
 			'web_push_status',
 			'vapid_subject',
 			'vapid_public_key',
 			'vapid_private_key'
 		]));
+		expect(columns).not.toEqual(expect.arrayContaining([
+			'bark_server_url',
+			'bark_device_keys',
+			'bark_push_urls',
+			'bark_status'
+		]));
+		const barkColumns = (await env.db.prepare('PRAGMA table_info(bark_config)').all()).results.map(row => row.name);
+		expect(barkColumns).toEqual(expect.arrayContaining(['user_id', 'push_urls', 'enabled']));
 		const table = await env.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'push_subscription'").first();
 		expect(table?.name).toBe('push_subscription');
 	});
@@ -104,7 +105,9 @@ describe('notification settings migration', () => {
 			['POST', '/api/push/status'],
 			['POST', '/api/push/test'],
 			['POST', '/api/push/vapid/reset'],
-			['POST', '/api/bark/test']
+			['GET', '/api/my/bark'],
+			['PUT', '/api/my/bark'],
+			['POST', '/api/my/bark/test']
 		]) {
 			const response = await SELF.fetch(`https://example.com${path}`, { method });
 			expect(response.status).toBe(200);
@@ -114,28 +117,38 @@ describe('notification settings migration', () => {
 });
 
 describe('Bark notifications', () => {
-	it('stores visible full push URLs and posts one body-only request per URL', async () => {
+	it('stores full push URLs per user and sends only to that user’s URLs', async () => {
 		const c = makeContext();
 		await settingService.query(c);
-		await settingService.set(c, {
-			barkStatus: 0,
-			barkPushUrls: [
+		await settingService.set(c, { customDomain: 'mail.example.com' });
+		await barkService.setSettings(c, 101, {
+			enabled: true,
+			pushUrls: [
 				'https://bark.example.com/key-one/',
 				'https://bark.example.com:18001/base/key-two',
 				'https://bark.example.com/key-one'
-			],
-			customDomain: 'mail.example.com'
+			]
+		});
+		await barkService.setSettings(c, 102, {
+			enabled: true,
+			pushUrls: ['https://bark.example.com/other-key']
 		});
 
-		const visible = await settingService.get(c);
-		expect(visible.barkPushUrls).toEqual([
-			'https://bark.example.com/key-one',
-			'https://bark.example.com:18001/base/key-two'
-		]);
-		expect(visible.barkPushUrlCount).toBe(2);
-		const raw = await env.db.prepare('SELECT bark_push_urls, bark_device_keys FROM setting').first();
-		expect(raw.bark_push_urls).toBe('https://bark.example.com/key-one\nhttps://bark.example.com:18001/base/key-two');
-		expect(raw.bark_device_keys).toBe('');
+		const visible = await barkService.getSettings(c, 101);
+		expect(visible).toEqual({
+			enabled: true,
+			pushUrls: [
+				'https://bark.example.com/key-one',
+				'https://bark.example.com:18001/base/key-two'
+			]
+		});
+		expect(await barkService.getSettings(c, 103)).toEqual({ enabled: false, pushUrls: [] });
+		const raw = await env.db.prepare('SELECT user_id, push_urls, enabled FROM bark_config WHERE user_id = 101').first();
+		expect(raw).toMatchObject({
+			user_id: 101,
+			push_urls: 'https://bark.example.com/key-one\nhttps://bark.example.com:18001/base/key-two',
+			enabled: 1
+		});
 
 		const calls = [];
 		vi.stubGlobal('fetch', async (url, init) => {
@@ -143,6 +156,7 @@ describe('Bark notifications', () => {
 			return new Response('{"code":200}', { status: 200 });
 		});
 		await barkService.sendEmailToBark({ env }, {
+			userId: 101,
 			emailId: 9,
 			subject: 'Hello from tests',
 			toEmail: 'me@example.com',
@@ -166,59 +180,104 @@ describe('Bark notifications', () => {
 			expect(call.body.url).toBe('https://mail.example.com/inbox/messages?emailId=9');
 			expect(JSON.stringify(call.body)).not.toMatch(/private body|123456/);
 		}
+
+		calls.length = 0;
+		await barkService.sendEmailToBark({ env }, {
+			userId: 102,
+			emailId: 10,
+			subject: 'Other user',
+			toEmail: 'other@example.com',
+			sendEmail: 'sender@example.com'
+		});
+		expect(calls.map(call => call.url)).toEqual(['https://bark.example.com/other-key']);
+
+		calls.length = 0;
+		await barkService.sendEmailToBark({ env }, {
+			userId: 103,
+			emailId: 11,
+			subject: 'Unconfigured user',
+			toEmail: 'none@example.com',
+			sendEmail: 'sender@example.com'
+		});
+		expect(calls).toHaveLength(0);
 	});
 
-	it('supports adding and deleting URLs, falling back to legacy config until migrated', async () => {
+	it('supports enabling, disabling, updating, and clearing URLs per user', async () => {
 		const c = makeContext();
 		await settingService.query(c);
-		await settingService.set(c, {
-			barkStatus: 0,
-			barkServerUrl: 'https://bark.example.com/base',
-			barkDeviceKeys: 'key-one\nkey-two'
-		});
-		const legacy = await settingService.get(c);
-		expect(legacy.barkPushUrls).toEqual([
-			'https://bark.example.com/base/key-one',
-			'https://bark.example.com/base/key-two'
-		]);
+		expect(await barkService.getSettings(c, 101)).toEqual({ enabled: false, pushUrls: [] });
+		expect(await barkService.setSettings(c, 101, {
+			enabled: true,
+			pushUrls: ['https://bark.example.com/key-one/']
+		})).toEqual({ enabled: true, pushUrls: ['https://bark.example.com/key-one'] });
+
+		await expect(barkService.setSettings(c, 101, {
+			enabled: true,
+			pushUrls: []
+		})).rejects.toThrow();
+
 		const calls = [];
 		vi.stubGlobal('fetch', async (url, init) => {
 			calls.push({ url, body: JSON.parse(init.body) });
 			return new Response('{"code":200}', { status: 200 });
 		});
-		await barkService.sendEmailToBark({ env }, { emailId: 11, subject: 'Legacy config' });
-		expect(calls.map(call => call.url)).toEqual(legacy.barkPushUrls);
-		expect(calls.every(call => call.body.device_key === undefined)).toBe(true);
+		await barkService.setSettings(c, 101, {
+			enabled: false,
+			pushUrls: ['https://bark.example.com/key-one/']
+		});
+		expect(await barkService.getSettings(c, 101)).toEqual({
+			enabled: false,
+			pushUrls: ['https://bark.example.com/key-one']
+		});
+		await barkService.sendEmailToBark({ env }, {
+			userId: 101,
+			emailId: 11,
+			subject: 'Disabled user',
+			toEmail: 'me@example.com'
+		});
+		expect(calls).toHaveLength(0);
 
-		await settingService.set(c, { barkPushUrls: ['https://bark.example.com/new-key/'] });
-		const migrated = await env.db.prepare('SELECT bark_push_urls, bark_device_keys FROM setting').first();
-		expect(migrated.bark_push_urls).toBe('https://bark.example.com/new-key');
-		expect(migrated.bark_device_keys).toBe('');
-
-		await settingService.set(c, { barkPushUrls: [] });
-		const cleared = await settingService.get(c);
-		expect(cleared.barkPushUrls).toEqual([]);
-		expect(cleared.barkPushUrlCount).toBe(0);
-		await expect(barkService.sendTest(c)).rejects.toThrow();
+		await barkService.setSettings(c, 101, {
+			enabled: true,
+			pushUrls: ['https://bark.example.com/new-key/']
+		});
+		expect(await barkService.getSettings(c, 101)).toEqual({
+			enabled: true,
+			pushUrls: ['https://bark.example.com/new-key']
+		});
+		await barkService.setSettings(c, 101, { enabled: false, pushUrls: [] });
+		expect(await barkService.getSettings(c, 101)).toEqual({ enabled: false, pushUrls: [] });
+		await expect(barkService.sendTest(c, 101)).rejects.toThrow();
 	});
 
 	it('rejects unsafe or empty-path URLs, and does not fail mail on delivery errors', async () => {
 		const c = makeContext();
 		await settingService.query(c);
-		await expect(settingService.set(c, { barkPushUrls: ['http://bark.example.com/key'] })).rejects.toThrow(/HTTPS/);
-		await expect(settingService.set(c, { barkPushUrls: ['https://bark.example.com/'] })).rejects.toThrow(/HTTPS/);
-		await expect(settingService.set(c, { barkPushUrls: ['https://bark.example.com/push'] })).rejects.toThrow(/HTTPS/);
+		await expect(barkService.setSettings(c, 101, {
+			enabled: true,
+			pushUrls: ['http://bark.example.com/key']
+		})).rejects.toThrow(/HTTPS/);
+		await expect(barkService.setSettings(c, 101, {
+			enabled: true,
+			pushUrls: ['https://bark.example.com/']
+		})).rejects.toThrow(/HTTPS/);
+		await expect(barkService.setSettings(c, 101, {
+			enabled: true,
+			pushUrls: ['https://bark.example.com/push']
+		})).rejects.toThrow(/HTTPS/);
 
-		await settingService.set(c, {
-			barkStatus: 0,
-			barkPushUrls: ['https://bark.example.com/key-one/']
+		await barkService.setSettings(c, 101, {
+			enabled: true,
+			pushUrls: ['https://bark.example.com/key-one/']
 		});
 		vi.stubGlobal('fetch', async () => new Response('failed', { status: 500 }));
 		await expect(barkService.sendEmailToBark({ env }, {
-			emailId: 10,
-			subject: 'Still delivered'
+			userId: 101,
+			emailId: 12,
+			subject: 'Still delivered',
+			toEmail: 'me@example.com'
 		})).resolves.toBeUndefined();
-		await expect(barkService.sendTest(c)).rejects.toThrow();
+		await expect(barkService.sendTest(c, 101)).rejects.toThrow();
 	});
 
 	it('classifies Bark failures without exposing device keys', async () => {
@@ -262,15 +321,15 @@ describe('Bark notifications', () => {
 
 		const c = makeContext();
 		await settingService.query(c);
-		await settingService.set(c, {
-			barkStatus: 0,
-			barkPushUrls: [`https://api.day.app/${deviceKey}/`]
+		await barkService.setSettings(c, 101, {
+			enabled: true,
+			pushUrls: [`https://api.day.app/${deviceKey}/`]
 		});
 
 		const errorFor = async fetchImpl => {
 			vi.stubGlobal('fetch', fetchImpl);
 			try {
-				await barkService.sendTest(c);
+				await barkService.sendTest(c, 101);
 				return '';
 			} catch (error) {
 				return error.message;
@@ -393,7 +452,7 @@ describe('Web Push notifications', () => {
 		expect(count.count).toBe(0);
 	});
 
-	it('removes subscriptions when the user is deleted', async () => {
+	it('removes notification subscriptions and Bark config when the user is deleted', async () => {
 		const c = makeContext();
 		await settingService.query(c);
 		await settingService.set(c, { webPushStatus: 0 });
@@ -406,11 +465,17 @@ describe('Web Push notifications', () => {
 			subscription: subscription(endpoint),
 			origin: 'https://mail.example.com'
 		});
+		await barkService.setSettings(c, userId, {
+			enabled: true,
+			pushUrls: ['https://bark.example.com/delete-me']
+		});
 		expect((await webPushService.getStatus(c, userId, endpoint)).subscribed).toBe(true);
 
 		await userService.delete(c, userId);
 		expect((await webPushService.getStatus(c, userId, endpoint)).subscribed).toBe(false);
 		const row = await env.db.prepare('SELECT COUNT(*) AS count FROM push_subscription WHERE user_id = ?').bind(userId).first();
 		expect(row.count).toBe(0);
+		const barkRow = await env.db.prepare('SELECT COUNT(*) AS count FROM bark_config WHERE user_id = ?').bind(userId).first();
+		expect(barkRow.count).toBe(0);
 	});
 });
