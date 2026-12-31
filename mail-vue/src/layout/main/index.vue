@@ -14,13 +14,13 @@
 </template>
 <script setup>
 import account from '@/layout/account/index.vue'
-import {useUiStore} from "@/store/ui.js";
-import {useSettingStore} from "@/store/setting.js";
+import {useUiStore} from "@/store/ui";
+import {useSettingStore} from "@/store/setting";
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
-import {useEmailStore} from '@/store/email.js'
-import {useCurrentFolder} from '@/composables/useCurrentFolder.js'
+import {useEmailStore} from '@/store/email'
+import {useCurrentFolder} from '@/composables/useCurrentFolder'
 import { useRoute } from 'vue-router'
-import { hasPerm } from "@/perm/perm.js"
+import { hasPerm } from "@/perm/perm"
 
 const settingStore = useSettingStore()
 const uiStore = useUiStore();

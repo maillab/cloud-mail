@@ -1,6 +1,6 @@
 import {onDeactivated, onUnmounted} from 'vue'
 import {ElMessage} from 'element-plus'
-import {useEmailStore} from '@/store/email.js'
+import {useEmailStore} from '@/store/email'
 
 export function useMailDetail() {
     const store = useEmailStore()
@@ -11,7 +11,7 @@ export function useMailDetail() {
 
     function alignMessage() {
         const main = document.querySelector('.layout > .main-container')
-        const tip = document.querySelector('.el-message.message-detail:not(.el-message-fade-leave-active)')
+        const tip = document.querySelector<HTMLElement>('.el-message.message-detail:not(.el-message-fade-leave-active)')
         if (!main || !tip) return
         const update = () => {
             const {left, width} = main.getBoundingClientRect()

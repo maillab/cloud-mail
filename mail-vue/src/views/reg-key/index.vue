@@ -99,13 +99,13 @@
 import {defineOptions, nextTick, reactive, ref, watch} from "vue"
 import {Icon} from "@iconify/vue";
 import loading from "@/components/loading/index.vue";
-import {useSettingStore} from "@/store/setting.js";
-import {roleSelectUse} from "@/request/role.js";
-import {useRoleStore} from "@/store/role.js";
-import {regKeyAdd, regKeyList, regKeyClearNotUse, regKeyDelete, regKeyHistory} from "@/request/reg-key.js";
-import {getTextWidth} from "@/utils/text.js";
+import {useSettingStore} from "@/store/setting";
+import {roleSelectUse} from "@/request/role";
+import {useRoleStore} from "@/store/role";
+import {regKeyAdd, regKeyList, regKeyClearNotUse, regKeyDelete, regKeyHistory} from "@/request/reg-key";
+import {getTextWidth} from "@/utils/text";
 import dayjs from "dayjs";
-import {tzDayjs} from "@/utils/day.js";
+import {tzDayjs} from "@/utils/day";
 import {useI18n} from "vue-i18n";
 
 defineOptions({

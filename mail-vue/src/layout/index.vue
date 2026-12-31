@@ -27,7 +27,7 @@ import Header from '@/layout/header/index.vue'
 import Main from '@/layout/main/index.vue'
 import { ref, onMounted, watch } from 'vue'
 import {useMediaQuery} from '@vueuse/core'
-import {useUiStore} from "@/store/ui.js";
+import {useUiStore} from "@/store/ui";
 import writer from '@/layout/write/index.vue'
 
 const uiStore = useUiStore();

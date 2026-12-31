@@ -122,10 +122,10 @@
 import {Icon} from "@iconify/vue";
 import {useTransition} from "@vueuse/core";
 import {defineOptions, onActivated, onDeactivated, onMounted, reactive, ref, watch, computed} from "vue";
-import echarts from "@/echarts/index.js";
+import echarts from "@/echarts/index";
 import dayjs from "dayjs";
-import {analysisEcharts} from "@/request/analysis.js";
-import {useUiStore} from "@/store/ui.js";
+import {analysisEcharts} from "@/request/analysis";
+import {useUiStore} from "@/store/ui";
 import {debounce} from "lodash-es";
 import loading from "@/components/loading/index.vue";
 import {useRoute} from "vue-router";

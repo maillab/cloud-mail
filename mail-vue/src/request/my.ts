@@ -1,4 +1,4 @@
-import http from '@/axios/index.js';
+import http from '@/axios/index';
 
 export function loginUserInfo() {
     return http.get('/my/loginUserInfo')

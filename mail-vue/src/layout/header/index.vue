@@ -105,21 +105,21 @@
 <script setup>
 import router from "@/router";
 import hanburger from '@/components/hamburger/index.vue'
-import {logout} from "@/request/login.js";
+import {logout} from "@/request/login";
 import {Icon} from "@iconify/vue";
-import {useUiStore} from "@/store/ui.js";
-import {useUserStore} from "@/store/user.js";
+import {useUiStore} from "@/store/ui";
+import {useUserStore} from "@/store/user";
 import {useRoute} from "vue-router";
 import {computed, onBeforeUnmount, onMounted, ref} from "vue";
-import {useSettingStore} from "@/store/setting.js";
-import {hasPerm} from "@/perm/perm.js"
+import {useSettingStore} from "@/store/setting";
+import {hasPerm} from "@/perm/perm"
 import {useI18n} from "vue-i18n";
-import {setExtend} from "@/utils/day.js"
+import {setExtend} from "@/utils/day"
 import emailSearch from '@/components/email-search/index.vue'
 import allEmailSearch from '@/components/all-email-search/index.vue'
-import {useEmailStore} from '@/store/email.js'
-import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder.js'
-import {useSendStore} from '@/store/send.js'
+import {useEmailStore} from '@/store/email'
+import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder'
+import {useSendStore} from '@/store/send'
 
 const {t} = useI18n();
 const route = useRoute();

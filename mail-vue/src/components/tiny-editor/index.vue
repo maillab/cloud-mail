@@ -9,8 +9,8 @@
 import {ref, onMounted, onBeforeUnmount, watch, nextTick, shallowRef, defineEmits, computed} from 'vue';
 import loading from "@/components/loading/index.vue";
 import {useI18n} from 'vue-i18n'
-import {useUiStore} from '@/store/ui.js'
-import {useSettingStore} from '@/store/setting.js'
+import {useUiStore} from '@/store/ui'
+import {useSettingStore} from '@/store/setting'
 
 defineExpose({
   clearEditor,

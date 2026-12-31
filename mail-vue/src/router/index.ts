@@ -1,12 +1,12 @@
-import {createRouter, createWebHistory} from 'vue-router'
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import NProgress from 'nprogress';
-import {useUiStore} from "@/store/ui.js";
-import {useSettingStore} from "@/store/setting.js";
-import {cvtR2Url} from "@/utils/convert.js";
+import {useUiStore} from "@/store/ui";
+import {useSettingStore} from "@/store/setting";
+import {cvtR2Url} from "@/utils/convert";
 
-import {useEmailStore} from '@/store/email.js'
+import {useEmailStore} from '@/store/email'
 
-const routes = [
+const routes: RouteRecordRaw[] = [
     {
         path: '/',
         name: 'layout',
@@ -190,7 +190,7 @@ router.afterEach((to) => {
 
     const uiStore = useUiStore()
     if (to.meta.menu) {
-        if (['content', 'email', 'send'].includes(to.meta.name)) {
+        if (['content', 'email', 'send'].includes(String(to.meta.name))) {
             uiStore.accountShow = window.innerWidth > 767;
         } else {
             uiStore.accountShow = false

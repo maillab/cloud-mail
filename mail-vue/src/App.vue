@@ -6,10 +6,10 @@
 <script setup>
 import { useI18n } from "vue-i18n";
 import { watch } from "vue";
-import {useSettingStore} from "@/store/setting.js";
+import {useSettingStore} from "@/store/setting";
 const settingStore = useSettingStore()
 import zhCn from 'element-plus/es/locale/lang/zh-cn';
-import('@/icons/index.js')
+import('@/icons/index')
 const { locale } = useI18n()
 locale.value = settingStore.lang
 watch(() => settingStore.lang, () => locale.value = settingStore.lang)

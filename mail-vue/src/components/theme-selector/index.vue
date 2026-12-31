@@ -27,7 +27,7 @@
 <script setup>
 import {useId} from 'vue'
 import {useI18n} from 'vue-i18n'
-import {useUiStore} from '@/store/ui.js'
+import {useUiStore} from '@/store/ui'
 
 const {t} = useI18n()
 const uiStore = useUiStore()

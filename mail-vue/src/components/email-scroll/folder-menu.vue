@@ -35,7 +35,7 @@
 <script setup>
 import {Icon} from '@iconify/vue'
 import {useMediaQuery} from '@vueuse/core'
-import {useUiStore} from '@/store/ui.js'
+import {useUiStore} from '@/store/ui'
 
 const props = defineProps({folders: Array, currentId: Number, moving: Boolean, emailIds: Array})
 const emit = defineEmits(['move', 'create'])

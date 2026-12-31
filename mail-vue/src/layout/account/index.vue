@@ -135,17 +135,17 @@ import {
   accountSetName,
   accountSetAllReceive,
   accountSetAsTop
-} from "@/request/account.js";
-import {sleep} from "@/utils/time-utils.js"
-import {isEmail} from "@/utils/verify-utils.js";
-import {useSettingStore} from "@/store/setting.js";
-import {useAccountStore} from "@/store/account.js";
-import {useEmailStore} from "@/store/email.js";
-import {useUserStore} from "@/store/user.js";
-import {hasPerm} from "@/perm/perm.js"
+} from "@/request/account";
+import {sleep} from "@/utils/time-utils"
+import {isEmail} from "@/utils/verify-utils";
+import {useSettingStore} from "@/store/setting";
+import {useAccountStore} from "@/store/account";
+import {useEmailStore} from "@/store/email";
+import {useUserStore} from "@/store/user";
+import {hasPerm} from "@/perm/perm"
 import {useI18n} from "vue-i18n";
-import {AccountAllReceiveEnum} from "@/enums/account-enum.js";
-import {reloadTurnstileScript} from "@/utils/turnstile-script.js";
+import {AccountAllReceiveEnum} from "@/enums/account-enum";
+import {reloadTurnstileScript} from "@/utils/turnstile-script";
 
 const {t} = useI18n();
 const userStore = useUserStore();

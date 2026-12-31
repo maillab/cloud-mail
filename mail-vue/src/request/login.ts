@@ -1,4 +1,4 @@
-import http from '@/axios/index.js';
+import http from '@/axios/index';
 
 export function login(email, password, token) {
     return http.post('/login', {email, password, token})

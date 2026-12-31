@@ -15,10 +15,10 @@
 <script setup>
 import emailScroll from '@/components/email-scroll/index.vue'
 import {onMounted, ref, watch} from 'vue'
-import {emailList, emailRead, trashDelete} from '@/request/email.js'
-import {starAdd, starCancel} from '@/request/star.js'
-import {useEmailStore} from '@/store/email.js'
-import router from '@/router/index.js'
+import {emailList, emailRead, trashDelete} from '@/request/email'
+import {starAdd, starCancel} from '@/request/star'
+import {useEmailStore} from '@/store/email'
+import router from '@/router/index'
 
 defineOptions({ name: 'trash' })
 

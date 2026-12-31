@@ -273,21 +273,21 @@
 <script setup>
 import ActionTip from '@/components/email-scroll/action-tip.vue'
 import {Icon} from "@iconify/vue";
-import {useMailDetail} from '@/composables/useMailDetail.js'
-import {useMailActions} from '@/composables/useMailActions.js'
+import {useMailDetail} from '@/composables/useMailDetail'
+import {useMailActions} from '@/composables/useMailActions'
 import skeletonBlock from "@/components/email-scroll/skeleton/index.vue"
 import {computed, onActivated, onDeactivated, reactive, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
-import {useAccountStore} from '@/store/account.js'
+import {useAccountStore} from '@/store/account'
 import FolderMenu from './folder-menu.vue'
-import {useEmailStore} from "@/store/email.js";
-import {useUiStore} from "@/store/ui.js";
-import {useSettingStore} from "@/store/setting.js";
-import {recipientNames} from '@/utils/mail-recipients.js'
-import {sleep} from "@/utils/time-utils.js"
-import {fromNow} from "@/utils/day.js";
+import {useEmailStore} from "@/store/email";
+import {useUiStore} from "@/store/ui";
+import {useSettingStore} from "@/store/setting";
+import {recipientNames} from '@/utils/mail-recipients'
+import {sleep} from "@/utils/time-utils"
+import {fromNow} from "@/utils/day";
 import {useI18n} from "vue-i18n";
-import {EmailUnreadEnum} from "@/enums/email-enum.js";
-import {hasPerm} from '@/perm/perm.js'
+import {EmailUnreadEnum} from "@/enums/email-enum";
+import {hasPerm} from '@/perm/perm'
 import { UseVirtualList } from '@vueuse/components'
 import { useEventListener, useScroll } from '@vueuse/core'
 

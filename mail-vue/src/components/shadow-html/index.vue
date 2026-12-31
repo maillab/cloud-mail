@@ -6,7 +6,7 @@
 
 <script setup>
 import { ref, onMounted, watch } from 'vue'
-import { sanitizeEmailHtml } from '@/utils/email-html.js'
+import { sanitizeEmailHtml } from '@/utils/email-html'
 
 const BLOCKED_TAGS = new Set(['SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'BASE', 'FRAME'])
 

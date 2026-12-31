@@ -389,15 +389,15 @@ import {
   userRestore,
   userDeleteAccount,
   userAllAccount
-} from '@/request/user.js'
-import {roleSelectUse} from "@/request/role.js";
+} from '@/request/user'
+import {roleSelectUse} from "@/request/role";
 import {Icon} from "@iconify/vue";
 import loading from "@/components/loading/index.vue";
-import {tzDayjs} from "@/utils/day.js";
-import {useSettingStore} from "@/store/setting.js";
-import {isEmail} from "@/utils/verify-utils.js";
-import {useRoleStore} from "@/store/role.js";
-import {useUserStore} from "@/store/user.js";
+import {tzDayjs} from "@/utils/day";
+import {useSettingStore} from "@/store/setting";
+import {isEmail} from "@/utils/verify-utils";
+import {useRoleStore} from "@/store/role";
+import {useUserStore} from "@/store/user";
 import {useI18n} from 'vue-i18n';
 
 defineOptions({

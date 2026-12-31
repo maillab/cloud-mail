@@ -1,4 +1,4 @@
-import http from '@/axios/index.js';
+import http from '@/axios/index';
 
 export function roleAdd(params) {
     return http.post('/role/add',params)
@@ -23,7 +23,6 @@ export function roleDelete(roleId) {
 export function roleSetDef(roleId) {
     return http.put('/role/setDefault',{roleId})
 }
-
 
 export function roleSelectUse() {
     return http.get('/role/selectUse')

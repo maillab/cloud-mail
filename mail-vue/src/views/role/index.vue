@@ -151,12 +151,12 @@
 <script setup>
 import {Icon} from "@iconify/vue";
 import {defineOptions, nextTick, reactive, ref} from "vue";
-import {roleAdd, roleDelete, rolePermTree, roleRoleList, roleSet, roleSetDef} from "@/request/role.js";
+import {roleAdd, roleDelete, rolePermTree, roleRoleList, roleSet, roleSetDef} from "@/request/role";
 import loading from '@/components/loading/index.vue';
-import {useRoleStore} from "@/store/role.js";
-import {useUserStore} from "@/store/user.js";
-import {useSettingStore} from "@/store/setting.js";
-import {isEmail, isDomain} from "@/utils/verify-utils.js";
+import {useRoleStore} from "@/store/role";
+import {useUserStore} from "@/store/user";
+import {useSettingStore} from "@/store/setting";
+import {isEmail, isDomain} from "@/utils/verify-utils";
 import {useI18n} from "vue-i18n";
 
 defineOptions({

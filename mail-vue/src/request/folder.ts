@@ -1,4 +1,4 @@
-import http from '@/axios/index.js'
+import http from '@/axios/index'
 
 export function folderList() {
     return http.get('/folder/list')

@@ -1,4 +1,4 @@
-import http from '@/axios/index.js';
+import http from '@/axios/index';
 
 export function allEmailList(params) {
     return http.get('/allEmail/list', {params: {...params}})

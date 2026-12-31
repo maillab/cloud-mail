@@ -134,17 +134,17 @@
 </template>
 
 <script setup>
-import router from "@/router/index.js";
+import router from "@/router/index";
 import {computed, onMounted, ref, watch} from "vue";
 import {useI18n} from 'vue-i18n'
-import {useEmailStore} from '@/store/email.js'
-import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder.js'
-import {useMailActions} from '@/composables/useMailActions.js'
-import {folderAdd, folderUpdate, folderSort, folderDelete} from '@/request/folder.js'
+import {useEmailStore} from '@/store/email'
+import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder'
+import {useMailActions} from '@/composables/useMailActions'
+import {folderAdd, folderUpdate, folderSort, folderDelete} from '@/request/folder'
 import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
-import {useSettingStore} from "@/store/setting.js";
-import {useUiStore} from "@/store/ui.js";
+import {useSettingStore} from "@/store/setting";
+import {useUiStore} from "@/store/ui";
 
 const settingStore = useSettingStore();
 const uiStore = useUiStore();

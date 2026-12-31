@@ -1,4 +1,4 @@
-import http from '@/axios/index.js';
+import http from '@/axios/index';
 
 export function regKeyList(params) {
     return http.get('/regKey/list', {params:{...params}})

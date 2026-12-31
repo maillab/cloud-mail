@@ -1,6 +1,6 @@
 import {computed} from 'vue'
 import {useRoute} from 'vue-router'
-import {useEmailStore} from '@/store/email.js'
+import {useEmailStore} from '@/store/email'
 
 // 浏览器会把单独的 . 和 .. 当作相对路径，给它们和以 ~ 开头的名称加转义前缀。
 function folderParam(name) {

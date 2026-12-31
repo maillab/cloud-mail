@@ -927,19 +927,19 @@ Authorization: &lt;secret&gt;</pre>
 
 <script setup>
 import {computed, defineOptions, nextTick, reactive, ref} from "vue";
-import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet} from "@/request/setting.js";
-import {useSettingStore} from "@/store/setting.js";
-import {useUiStore} from "@/store/ui.js";
-import {useUserStore} from "@/store/user.js";
-import {useAccountStore} from "@/store/account.js";
+import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet} from "@/request/setting";
+import {useSettingStore} from "@/store/setting";
+import {useUiStore} from "@/store/ui";
+import {useUserStore} from "@/store/user";
+import {useAccountStore} from "@/store/account";
 import {Icon} from "@iconify/vue";
-import {cvtR2Url, toOssDomain} from "@/utils/convert.js";
+import {cvtR2Url, toOssDomain} from "@/utils/convert";
 import {storeToRefs} from "pinia";
 import {debounce} from 'lodash-es'
-import {isDomain, isEmail, isIpUrl} from "@/utils/verify-utils.js";
+import {isDomain, isEmail, isIpUrl} from "@/utils/verify-utils";
 import loading from "@/components/loading/index.vue";
-import {getTextWidth} from "@/utils/text.js";
-import {fileToBase64} from "@/utils/file-utils.js"
+import {getTextWidth} from "@/utils/text";
+import {fileToBase64} from "@/utils/file-utils"
 import {useI18n} from 'vue-i18n';
 import axios from "axios";
 

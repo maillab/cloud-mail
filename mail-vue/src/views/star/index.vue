@@ -17,11 +17,11 @@
 
 <script setup>
 import emailScroll from "@/components/email-scroll/index.vue"
-import {emailDelete, emailRead} from "@/request/email.js";
-import {starAdd, starCancel, starList} from "@/request/star.js";
-import {useEmailStore} from "@/store/email.js";
+import {emailDelete, emailRead} from "@/request/email";
+import {starAdd, starCancel, starList} from "@/request/star";
+import {useEmailStore} from "@/store/email";
 import {defineOptions, onMounted, ref, watch} from "vue";
-import router from "@/router/index.js";
+import router from "@/router/index";
 
 defineOptions({
   name: 'star'

@@ -1,18 +1,10 @@
-import { defineStore } from 'pinia'
-
-export const useSettingStore = defineStore('setting', {
-    state: () => ({
-        domainList: [],
-        settings: {
-            r2Domain: '',
-            loginOpacity: 1.00,
-        },
-        lang: '',
-    }),
-    actions: {
-
-    },
-    persist: {
-        pick: ['lang'],
-    },
-})
+import { defineStore } from "pinia";
+import type { SettingState } from "@/types/user";
+export const useSettingStore = defineStore("setting", {
+  state: (): SettingState => ({
+    domainList: [],
+    settings: { r2Domain: "", loginOpacity: 1, background: "" },
+    lang: "",
+  }),
+  persist: { pick: ["lang"] },
+});

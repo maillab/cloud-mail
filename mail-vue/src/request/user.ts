@@ -1,4 +1,4 @@
-import http from '@/axios/index.js'
+import http from '@/axios/index'
 
 
 export function userList(params) {
@@ -16,7 +16,6 @@ export function userSetStatus(params) {
 export function userSetType(params) {
     return http.put('/user/setType', params)
 }
-
 
 export function userDelete(userIds) {
     return http.delete('/user/delete', {params:{userIds: userIds + ''}})

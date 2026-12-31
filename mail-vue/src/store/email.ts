@@ -1,7 +1,7 @@
-import {emailMessage} from '@/request/email.js'
-import {folderList} from '@/request/folder.js'
+import {emailMessage} from '@/request/email'
+import {folderList} from '@/request/folder'
 import { defineStore } from 'pinia'
-import { proxyEmailImages } from '@/utils/email-html.js'
+import { proxyEmailImages } from '@/utils/email-html'
 
 const DETAIL_LIMIT = 50
 const detailKey = (id, admin) => admin ? 'admin:' + id : 'mail:' + id

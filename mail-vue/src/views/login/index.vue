@@ -159,18 +159,18 @@
 import router from "@/router";
 import {useRoute} from "vue-router";
 import {computed, nextTick, onBeforeUnmount, reactive, ref, watch} from "vue";
-import {login} from "@/request/login.js";
-import {register} from "@/request/login.js";
-import {websiteConfig} from "@/request/setting.js";
-import {isEmail} from "@/utils/verify-utils.js";
-import {useSettingStore} from "@/store/setting.js";
-import {useUiStore} from "@/store/ui.js";
+import {login} from "@/request/login";
+import {register} from "@/request/login";
+import {websiteConfig} from "@/request/setting";
+import {isEmail} from "@/utils/verify-utils";
+import {useSettingStore} from "@/store/setting";
+import {useUiStore} from "@/store/ui";
 import {Icon} from "@iconify/vue";
-import {cvtR2Url} from "@/utils/convert.js";
-import {initUser} from '@/init/init.js'
+import {cvtR2Url} from "@/utils/convert";
+import {initUser} from '@/init/init'
 import {useI18n} from "vue-i18n";
-import {oauthBindUser, oauthLinuxDoLogin, oauthGithubLogin, oauthGoogleLogin} from "@/request/ouath.js";
-import {reloadTurnstileScript} from "@/utils/turnstile-script.js";
+import {oauthBindUser, oauthLinuxDoLogin, oauthGithubLogin, oauthGoogleLogin} from "@/request/ouath";
+import {reloadTurnstileScript} from "@/utils/turnstile-script";
 import loading from "@/components/loading/index.vue";
 
 const {t} = useI18n();

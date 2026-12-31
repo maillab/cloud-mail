@@ -1,8 +1,8 @@
 import {computed, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {emailMove, emailRestore} from '@/request/email.js'
-import {useEmailStore} from '@/store/email.js'
+import {emailMove, emailRestore} from '@/request/email'
+import {useEmailStore} from '@/store/email'
 
 const successMessages = {
     move: 'movedToTrash',

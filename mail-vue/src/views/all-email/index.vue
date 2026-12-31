@@ -55,25 +55,25 @@
 
 <script setup>
 import ActionTip from '@/components/email-scroll/action-tip.vue'
-import {trimMailSearch} from '@/utils/mail-search.js'
-import {starAdd, starCancel} from "@/request/star.js";
+import {trimMailSearch} from '@/utils/mail-search'
+import {starAdd, starCancel} from "@/request/star";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {defineOptions, reactive, ref, watch, onMounted, onBeforeUnmount} from "vue";
-import {useAllEmailStore} from "@/store/all-email.js";
-import {useEmailStore} from "@/store/email.js";
+import {useAllEmailStore} from "@/store/all-email";
+import {useEmailStore} from "@/store/email";
 import {
   allEmailList,
   allEmailDelete,
   allEmailBatchDelete,
   allEmailLatest
-} from "@/request/all-email.js";
+} from "@/request/all-email";
 import {Icon} from "@iconify/vue";
-import router from "@/router/index.js";
+import router from "@/router/index";
 import {useI18n} from 'vue-i18n';
-import {toUtc} from "@/utils/day.js";
-import {sleep} from "@/utils/time-utils.js";
-import {useSettingStore} from "@/store/setting.js";
-import {allEmailWs, isAutoRefreshEnabled} from "@/websocket/client.js";
+import {toUtc} from "@/utils/day";
+import {sleep} from "@/utils/time-utils";
+import {useSettingStore} from "@/store/setting";
+import {allEmailWs, isAutoRefreshEnabled} from "@/websocket/client";
 
 defineOptions({
   name: 'all-email'

@@ -1,4 +1,4 @@
-import http from '@/axios/index.js'
+import http from '@/axios/index'
 
 export function accountList(accountId, size, lastSort) {
     return http.get('/account/list', {params: {accountId, size, lastSort}});

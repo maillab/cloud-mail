@@ -1,4 +1,4 @@
-import http from '@/axios/index.js';
+import http from '@/axios/index';
 
 export function oauthLinuxDoLogin(code, redirectUri) {
     return http.post('/oauth/linuxDo/login',{code, redirectUri})

@@ -103,30 +103,30 @@
   </div>
 </template>
 <script setup>
-import {recipients} from '@/utils/mail-recipients.js'
+import {recipients} from '@/utils/mail-recipients'
 import ActionTip from '@/components/email-scroll/action-tip.vue'
-import {hasPerm} from '@/perm/perm.js'
+import {hasPerm} from '@/perm/perm'
 import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
 import {useRoute, useRouter} from 'vue-router'
 import FolderMenu from '@/components/email-scroll/folder-menu.vue'
-import {useMailDetail} from '@/composables/useMailDetail.js'
-import {useMailActions} from '@/composables/useMailActions.js'
-import {emailDelete, emailRead, trashDelete} from "@/request/email.js";
+import {useMailDetail} from '@/composables/useMailDetail'
+import {useMailActions} from '@/composables/useMailActions'
+import {emailDelete, emailRead, trashDelete} from "@/request/email";
 import {Icon} from "@iconify/vue";
-import {useEmailStore} from "@/store/email.js";
-import {useUserStore} from '@/store/user.js'
-import {useAccountStore} from "@/store/account.js";
-import {formatDetailDate} from "@/utils/day.js";
-import {starAdd, starCancel} from "@/request/star.js";
-import {getExtName, formatBytes} from "@/utils/file-utils.js";
-import {cvtR2Url,toOssDomain} from "@/utils/convert.js";
-import {getIconByName} from "@/utils/icon-utils.js";
-import {useSettingStore} from "@/store/setting.js";
-import {allEmailDelete} from "@/request/all-email.js";
-import {useUiStore} from "@/store/ui.js";
+import {useEmailStore} from "@/store/email";
+import {useUserStore} from '@/store/user'
+import {useAccountStore} from "@/store/account";
+import {formatDetailDate} from "@/utils/day";
+import {starAdd, starCancel} from "@/request/star";
+import {getExtName, formatBytes} from "@/utils/file-utils";
+import {cvtR2Url,toOssDomain} from "@/utils/convert";
+import {getIconByName} from "@/utils/icon-utils";
+import {useSettingStore} from "@/store/setting";
+import {allEmailDelete} from "@/request/all-email";
+import {useUiStore} from "@/store/ui";
 import {useI18n} from "vue-i18n";
-import {EmailUnreadEnum} from "@/enums/email-enum.js";
+import {EmailUnreadEnum} from "@/enums/email-enum";
 const { t } = useI18n()
 
 const uiStore = useUiStore();

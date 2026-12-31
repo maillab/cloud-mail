@@ -166,25 +166,25 @@
 import tinyEditor from '@/components/tiny-editor/index.vue'
 import {h, nextTick, onMounted, onUnmounted, reactive, ref, toRaw, computed} from "vue";
 import {Icon} from "@iconify/vue";
-import {useUserStore} from "@/store/user.js";
-import {emailSend} from "@/request/email.js";
-import {replyAddresses} from '@/utils/mail-recipients.js'
-import {isEmail} from "@/utils/verify-utils.js";
-import {useAccountStore} from "@/store/account.js";
-import {useEmailStore} from "@/store/email.js";
-import {fileToBase64, formatBytes} from "@/utils/file-utils.js";
-import {getIconByName} from "@/utils/icon-utils.js";
+import {useUserStore} from "@/store/user";
+import {emailSend} from "@/request/email";
+import {replyAddresses} from '@/utils/mail-recipients'
+import {isEmail} from "@/utils/verify-utils";
+import {useAccountStore} from "@/store/account";
+import {useEmailStore} from "@/store/email";
+import {fileToBase64, formatBytes} from "@/utils/file-utils";
+import {getIconByName} from "@/utils/icon-utils";
 import sendPercent from "@/components/send-percent/index.vue"
-import {escapeEmailText, sanitizeEmailHtml} from '@/utils/email-html.js'
-import {toOssDomain} from "@/utils/convert.js";
-import {formatDetailDate} from "@/utils/day.js";
-import {useSettingStore} from "@/store/setting.js";
-import {userDraftStore} from "@/store/draft.js";
-import {useWriterStore} from "@/store/writer.js";
-import db from "@/db/db.js";
+import {escapeEmailText, sanitizeEmailHtml} from '@/utils/email-html'
+import {toOssDomain} from "@/utils/convert";
+import {formatDetailDate} from "@/utils/day";
+import {useSettingStore} from "@/store/setting";
+import {userDraftStore} from "@/store/draft";
+import {useWriterStore} from "@/store/writer";
+import db from "@/db/db";
 import dayjs from "dayjs";
 import {useI18n} from "vue-i18n";
-import router from "@/router/index.js";
+import router from "@/router/index";
 import {ElMessageBox} from "element-plus";
 
 defineExpose({

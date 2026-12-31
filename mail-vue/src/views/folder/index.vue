@@ -18,9 +18,9 @@
 import {onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import emailScroll from '@/components/email-scroll/index.vue'
-import {emailList, emailDelete, emailRead} from '@/request/email.js'
-import {starAdd, starCancel} from '@/request/star.js'
-import {useEmailStore} from '@/store/email.js'
+import {emailList, emailDelete, emailRead} from '@/request/email'
+import {starAdd, starCancel} from '@/request/star'
+import {useEmailStore} from '@/store/email'
 
 const props = defineProps({folderId: {type: Number, required: true}})
 const router = useRouter()

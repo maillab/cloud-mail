@@ -17,19 +17,19 @@
 </template>
 
 <script setup>
-import {useAccountStore} from "@/store/account.js";
-import {useEmailStore} from "@/store/email.js";
-import {useSettingStore} from "@/store/setting.js";
+import {useAccountStore} from "@/store/account";
+import {useEmailStore} from "@/store/email";
+import {useSettingStore} from "@/store/setting";
 import emailScroll from "@/components/email-scroll/index.vue"
-import {emailList, emailDelete, emailLatest, emailRead} from "@/request/email.js";
-import {starAdd, starCancel} from "@/request/star.js";
+import {emailList, emailDelete, emailLatest, emailRead} from "@/request/email";
+import {starAdd, starCancel} from "@/request/star";
 import {defineOptions, onBeforeUnmount, onMounted, ref, watch} from "vue";
-import {sleep} from "@/utils/time-utils.js";
-import router from "@/router/index.js";
+import {sleep} from "@/utils/time-utils";
+import router from "@/router/index";
 import {
   inboxWs,
   isAutoRefreshEnabled,
-} from "@/websocket/client.js";
+} from "@/websocket/client";
 
 defineOptions({
   name: 'email'

@@ -1,4 +1,4 @@
-import http from '@/axios/index.js';
+import http from '@/axios/index';
 
 export function settingSet(setting) {
     return http.put('/setting/set', setting)

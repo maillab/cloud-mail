@@ -75,7 +75,7 @@
 </template>
 
 <script setup>
-import {trimMailSearch} from '@/utils/mail-search.js'
+import {trimMailSearch} from '@/utils/mail-search'
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {Icon} from '@iconify/vue'
 import {useI18n} from 'vue-i18n'

@@ -1,4 +1,4 @@
-import {getExtName} from "@/utils/file-utils.js";
+import {getExtName} from "@/utils/file-utils";
 
 export function getIconByName(filename) {
     const extName = getExtName(filename)

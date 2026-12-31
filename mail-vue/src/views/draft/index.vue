@@ -28,13 +28,13 @@
 
 <script setup>
 import emailScroll from "@/components/email-scroll/index.vue"
-import {emailDelete} from "@/request/email.js";
-import {starAdd, starCancel} from "@/request/star.js";
+import {emailDelete} from "@/request/email";
+import {starAdd, starCancel} from "@/request/star";
 import {defineOptions, ref, watch, toRaw} from "vue";
-import {useUiStore} from "@/store/ui.js";
-import {useEmailStore} from '@/store/email.js'
-import {userDraftStore} from "@/store/draft.js";
-import db from "@/db/db.js"
+import {useUiStore} from "@/store/ui";
+import {useEmailStore} from '@/store/email'
+import {userDraftStore} from "@/store/draft";
+import db from "@/db/db"
 
 defineOptions({
   name: 'draft'

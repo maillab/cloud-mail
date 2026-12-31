@@ -16,14 +16,14 @@
 </template>
 
 <script setup>
-import {useAccountStore} from "@/store/account.js";
-import {useEmailStore} from "@/store/email.js";
-import {useSendStore} from "@/store/send.js";
+import {useAccountStore} from "@/store/account";
+import {useEmailStore} from "@/store/email";
+import {useSendStore} from "@/store/send";
 import emailScroll from "@/components/email-scroll/index.vue"
-import {emailList, emailDelete} from "@/request/email.js";
-import {starAdd, starCancel} from "@/request/star.js";
+import {emailList, emailDelete} from "@/request/email";
+import {starAdd, starCancel} from "@/request/star";
 import {defineOptions, onMounted, ref, watch} from "vue";
-import router from "@/router/index.js";
+import router from "@/router/index";
 
 defineOptions({
   name: 'send'

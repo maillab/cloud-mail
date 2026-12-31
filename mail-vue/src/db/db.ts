@@ -1,25 +1,19 @@
 import Dexie from "dexie";
-import {useUserStore} from "@/store/user.js"
-import { watch, shallowRef } from "vue";
+import { useUserStore } from "@/store/user";
+import { watch, shallowRef, type ShallowRef } from "vue";
 
 const userStore = useUserStore();
-
-
-let db =  shallowRef({})
+const db: ShallowRef<Dexie | null> = shallowRef(null);
 
 function createDB() {
-    db.value = new Dexie(userStore.user.email);
-    db.value.version(1).stores({
-        draft: '++draftId,createTime'
-    })
-
-    db.value.version(1).stores({
-        att: 'draftId'
-    })
+  const email = userStore.user.email;
+  if (!email) return;
+  const instance = new Dexie(email);
+  instance.version(1).stores({ draft: "++draftId,createTime", att: "draftId" });
+  db.value = instance;
 }
 
-createDB()
-
-watch(() => userStore.user.email,() => createDB())
+createDB();
+watch(() => userStore.user.email, createDB);
 
 export default db;
