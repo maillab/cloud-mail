@@ -1,3 +1,4 @@
+import { emailConst } from '@entity-const'
 import type {EmailRow, Recipient} from '@/types/email'
 
 // Sent messages may have only a comma-separated toEmail in older records.
@@ -22,6 +23,6 @@ export function recipientNames(email: EmailRow) {
 }
 
 export function replyAddresses(email: EmailRow) {
-  if (email.type !== 1) return email.sendEmail ? [email.sendEmail] : []
+  if (email.type !== emailConst.type.SEND) return email.sendEmail ? [email.sendEmail] : []
   return [...new Set(recipients(email).map(item => item.address.trim()))]
 }

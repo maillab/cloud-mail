@@ -1,3 +1,4 @@
+import { settingConst } from '@entity-const'
 // 收件箱 / 全部邮件的 WebSocket 客户端。
 // 连接期间靠推送刷新列表；断开后指数退避重连（1s、2s、4s… 最长 30s），重连成功后补拉，不再按间隔轮询。
 const HEARTBEAT_MS = 25_000;
@@ -19,9 +20,9 @@ interface ClientOptions {
 	onReconnect?: () => void;
 }
 
-// autoRefresh：1 关闭，其它（含 2）开启。
+// 兼容未设置自动刷新的旧配置，默认开启。
 export function isAutoRefreshEnabled(value?: number | string) {
-	return Number(value) !== 1;
+	return Number(value) !== settingConst.autoRefresh.CLOSE;
 }
 
 // 创建一个作用域的实时连接。

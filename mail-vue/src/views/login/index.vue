@@ -88,9 +88,9 @@
           <el-input v-model="registerForm.password" :placeholder="$t('password')" type="password" autocomplete="off" @keyup.enter="submitRegister"/>
           <el-input v-model="registerForm.confirmPassword" :placeholder="$t('confirmPwd')" type="password"
                     autocomplete="off" @keyup.enter="submitRegister"/>
-          <el-input v-if="settingStore.settings.regKey === 0" v-model="registerForm.code" :placeholder="$t('regKey')"
+          <el-input v-if="settingStore.settings.regKey === settingConst.regKey.OPEN" v-model="registerForm.code" :placeholder="$t('regKey')"
                     type="text" autocomplete="off" @keyup.enter="submitRegister"/>
-          <el-input v-if="settingStore.settings.regKey === 2" v-model="registerForm.code"
+          <el-input v-if="settingStore.settings.regKey === settingConst.regKey.OPTIONAL" v-model="registerForm.code"
                     :placeholder="$t('regKeyOptional')" type="text" autocomplete="off" @keyup.enter="submitRegister"/>
           <div id="register-turnstile">
             <div v-if="show === 'register' && verifyShow" class="auth-turnstile">
@@ -107,7 +107,7 @@
             {{ p.label }}
           </el-button>
         </div>
-        <template v-if="settingStore.settings.register === 0">
+        <template v-if="settingStore.settings.register === settingConst.register.OPEN">
           <div class="switch" @click="show = 'register'" v-if="show === 'login'">{{ $t('noAccount') }}
             <span>{{ $t('regSwitch') }}</span></div>
           <div class="switch" @click="show = 'login'" v-else>{{ $t('hasAccount') }} <span>{{ $t('loginSwitch') }}</span>
@@ -140,9 +140,9 @@
             </div>
           </template>
         </el-input>
-        <el-input v-if="settingStore.settings.regKey === 0" v-model="bindForm.code" :placeholder="$t('regKey')"
+        <el-input v-if="settingStore.settings.regKey === settingConst.regKey.OPEN" v-model="bindForm.code" :placeholder="$t('regKey')"
                   type="text" autocomplete="off" @keyup.enter="bind"/>
-        <el-input v-if="settingStore.settings.regKey === 2" v-model="bindForm.code"
+        <el-input v-if="settingStore.settings.regKey === settingConst.regKey.OPTIONAL" v-model="bindForm.code"
                   :placeholder="$t('regKeyOptional')" type="text" autocomplete="off" @keyup.enter="bind"/>
         <el-button class="btn" type="primary" @click="bind" :loading="bindLoading"
         >绑定
@@ -156,6 +156,7 @@
 </template>
 
 <script setup lang="ts">
+import { settingConst, verifyMode } from '@entity-const'
 import {getTurnstile} from '@/utils/turnstile-script'
 import router from "@/router";
 import {useRoute} from "vue-router";
@@ -201,7 +202,7 @@ const oauthProviders = computed(() => {
     { key: 'github', label: 'GitHub', icon: 'codicon:github-inverted', iconType: 'iconify' },
     { key: 'linuxdo', label: 'LinuxDo', icon: '/image/linuxdo.webp', iconType: 'image' },
   ] as const
-  return allProviders.filter(p => settingStore.settings[`${p.key}Switch`] === 0)
+  return allProviders.filter(p => settingStore.settings[`${p.key}Switch`] === settingConst.oauthSwitch.OPEN)
 })
 
 const bindForm = reactive({
@@ -303,7 +304,7 @@ async function showTurnstile() {
 }
 
 function needsTurnstile(mode?: number, open?: boolean) {
-  if (verifyToken || (mode !== 0 && !(mode === 2 && open))) return false
+  if (verifyToken || (mode !== verifyMode.OPEN && !(mode === verifyMode.COUNT && open))) return false
   if (!verifyShow.value || botJsError.value) showTurnstile()
   else if (!turnstileLoading) ElMessage({message: t('botVerifyMsg'), type: 'error', plain: true})
   return true
@@ -314,7 +315,7 @@ const loginOpacity = computed(() => {
   return uiStore.dark ? `rgba(0, 0, 0, ${opacity})` : `rgba(255, 255, 255, ${opacity})`
 })
 
-const hideLoginDomain = computed(() => settingStore.settings.loginDomain === 1)
+const hideLoginDomain = computed(() => settingStore.settings.loginDomain === settingConst.loginDomain.HIDE)
 
 const background = computed(() => {
 
@@ -376,12 +377,6 @@ async function oauthGetUser() {
     if (!data.token) {
       showBindForm.value = true
       oauthLoading.value = false
-      ElMessage({
-        message: '请注册绑定一个邮箱',
-        type: 'warning',
-        duration: 4000,
-        plain: true,
-      })
       return;
     }
 
@@ -426,7 +421,7 @@ function bind() {
     return
   }
 
-  if (settingStore.settings.regKey === 0) {
+  if (settingStore.settings.regKey === settingConst.regKey.OPEN) {
 
     if (!bindForm.code) {
 
@@ -588,7 +583,7 @@ function submitRegister() {
     return
   }
 
-  if (settingStore.settings.regKey === 0) {
+  if (settingStore.settings.regKey === settingConst.regKey.OPEN) {
 
     if (!registerForm.code) {
 

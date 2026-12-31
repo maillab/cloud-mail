@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createUpdateSchema } from 'drizzle-zod';
+import { settingConst } from '../../const/entity-const';
 import { setting } from '../setting';
 import { integer } from './common';
 
@@ -10,7 +11,9 @@ export const settingDto = createUpdateSchema(setting).extend({
 	resendTokens: z.record(z.string(), z.string()).optional(),
 	emailPrefixFilter: filters.optional(),
 	aiCodeFilter: filters.optional(),
-	autoRefresh: integer.transform(value => value === 1 ? 1 : 2).optional(),
+	autoRefresh: integer.transform(value =>
+		value === settingConst.autoRefresh.CLOSE ? settingConst.autoRefresh.CLOSE : settingConst.autoRefresh.OPEN
+	).optional(),
 	loginVerifyCount: integer.transform(value => Math.max(1, value)).optional()
 }).refine(value => Object.keys(value).length > 0);
 export const backgroundDto = z.object({

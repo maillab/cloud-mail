@@ -65,13 +65,13 @@
                            :disabled="!item.checked && isSelectMax"
                            @click.stop></el-checkbox>
               <div @click.stop="starChange(item)" class="pc-star" v-if="showStar">
-                <Icon v-if="item.isStar" icon="fluent-color:star-16" width="20" height="20"/>
+                <Icon v-if="item.isStar === emailConst.isStar.YES" icon="fluent-color:star-16" width="20" height="20"/>
                 <Icon v-else icon="solar:star-line-duotone" width="18" height="18"/>
               </div>
               <div v-if="!showStar"></div>
               <div class="title" :class="accountShow ? 'title-column' : 'title-column'">
 
-                <div class="email-sender" :style=" (showStatus ? 'gap: 10px;' : '') + ((readState(item) === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : '')">
+                <div class="email-sender" :style=" (showStatus ? 'gap: 10px;' : '') + ((readState(item) === emailConst.unread.UNREAD && showUnread)  ? 'font-weight: bold' : '')">
                   <div class="email-status" v-if="showStatus">
                     <el-tooltip v-if="item.statusIcon" effect="dark" :content="item.statusIcon.content">
                       <Icon :icon="item.statusIcon.icon" :style="`color: ${item.statusIcon.color}`" width="20" height="20"/>
@@ -80,19 +80,19 @@
                   <div v-else></div>
                   <span class="name">
                     <span>
-                      <div class="unread" v-if="isMobile && (readState(item) === EmailUnreadEnum.UNREAD && showUnread) "/>
+                      <div class="unread" v-if="isMobile && (readState(item) === emailConst.unread.UNREAD && showUnread) "/>
                       <slot name="name" :email="item"><span v-html="item.nameHtml"></span></slot>
                     </span>
                     <span>
-                      <Icon v-if="item.isStar" icon="fluent-color:star-16" width="18" height="18"/>
+                      <Icon v-if="item.isStar === emailConst.isStar.YES" icon="fluent-color:star-16" width="18" height="18"/>
                     </span>
                   </span>
                   <span class="phone-time">{{ item.formatCreateTime }}</span>
                 </div>
                 <div>
                   <div class="email-text">
-                    <span class="email-subject" :style="(readState(item) === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : ''">
-                      <div class="unread" v-if="!isMobile && (readState(item) === EmailUnreadEnum.UNREAD && showUnread) "/>
+                    <span class="email-subject" :style="(readState(item) === emailConst.unread.UNREAD && showUnread)  ? 'font-weight: bold' : ''">
+                      <div class="unread" v-if="!isMobile && (readState(item) === emailConst.unread.UNREAD && showUnread) "/>
                       <span v-if="item.code" class="code-tag" @click.stop="copyCode(item.code)">[{{ t('codeLabel') }}{{ item.code }}]</span>
                       <span class="subject-text">
                         <slot name="subject" :email="item" >
@@ -119,7 +119,7 @@
                 </div>
               </div>
               <div class="email-right" :style="showUserInfo ? 'align-self: start;':''">
-                <span class="email-time" :style="(readState(item) === EmailUnreadEnum.UNREAD && showUnread) ? 'font-weight: bold' : ''">{{ item.formatCreateTime }}</span>
+                <span class="email-time" :style="(readState(item) === emailConst.unread.UNREAD && showUnread) ? 'font-weight: bold' : ''">{{ item.formatCreateTime }}</span>
               </div>
             </div>
             <skeletonBlock v-else-if="item.expand === 'loading'"
@@ -250,9 +250,9 @@
           <el-dropdown-item v-if="showStar" @click="starChange(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
-                <Icon v-if="rightClickEmail.isStar" icon="fluent-color:star-16" width="20" height="20"/>
+                <Icon v-if="rightClickEmail.isStar === emailConst.isStar.YES" icon="fluent-color:star-16" width="20" height="20"/>
                 <Icon v-else icon="solar:star-line-duotone" width="19" height="19"/>
-                <span>{{ t(rightClickEmail.isStar ? 'unstar' : 'star') }}</span>
+                <span>{{ t(rightClickEmail.isStar === emailConst.isStar.YES ? 'unstar' : 'star') }}</span>
               </div>
             </template>
           </el-dropdown-item>
@@ -271,6 +271,7 @@
 </template>
 
 <script setup lang="ts">
+import { emailConst, isDel, settingConst, timeSortConst } from '@entity-const'
 import type { DropdownInstance } from 'element-plus'
 import type {EmailPage, EmailRow, LatestEmail, ReadFlag, SearchParams} from '@/types/email'
 import type {RemovalAction} from '@/store/email'
@@ -290,7 +291,6 @@ import {recipientNames} from '@/utils/mail-recipients'
 import {sleep} from "@/utils/time-utils"
 import {fromNow} from "@/utils/day";
 import {useI18n} from "vue-i18n";
-import {EmailUnreadEnum} from "@/enums/email-enum";
 import {hasPerm} from '@/perm/perm'
 import { UseVirtualList } from '@vueuse/components'
 import { useEventListener, useScroll } from '@vueuse/core'
@@ -310,7 +310,7 @@ const props = defineProps({
   },
   timeSort: {
     type: Number,
-    default: 0,
+    default: timeSortConst.DESC,
   },
   showStatus: {
     type: Boolean,
@@ -414,9 +414,9 @@ const dropdownRef = ref<DropdownInstance | null>(null);
 const dropdownCloseLock = ref(false);
 const dropdownShow = ref(false);
 const rightClickEmail = ref<EmailRow | null>(null);
-const canToggleRead = computed(() => props.showUnread && rightClickEmail.value?.type === 0)
-const selectedReceivedIds = computed(() => visibleEmails.value.filter(item => item.checked && item.type === 0).map(item => item.emailId))
-const isRead = computed(() => rightClickEmail.value && readState(rightClickEmail.value) === EmailUnreadEnum.READ)
+const canToggleRead = computed(() => props.showUnread && rightClickEmail.value?.type === emailConst.type.RECEIVE)
+const selectedReceivedIds = computed(() => visibleEmails.value.filter(item => item.checked && item.type === emailConst.type.RECEIVE).map(item => item.emailId))
+const isRead = computed(() => rightClickEmail.value && readState(rightClickEmail.value) === emailConst.unread.READ)
 const MAX_SELECT_COUNT = 95;
 const checkedEmailCount = ref(0);
 const isSelectMax = computed(() => checkedEmailCount.value >= MAX_SELECT_COUNT);
@@ -665,23 +665,25 @@ function getSkeletonRows() {
 }
 
 const accountShow = computed(() => {
-  return uiStore.accountShow && settingStore.settings.manyEmail === 0
+  return uiStore.accountShow && settingStore.settings.manyEmail === settingConst.manyEmail.OPEN
 })
 
 async function starChange(email: EmailRow) {
   if (!props.starAdd || !props.starCancel) return
-  if (!email.isStar && !props.allowStar) return
-  const isStar = email.isStar ? 0 : 1
+  const previous = email.isStar
+  const adding = previous !== emailConst.isStar.YES
+  if (adding && !props.allowStar) return
+  const isStar = adding ? emailConst.isStar.YES : emailConst.isStar.NO
   email.isStar = isStar
   try {
-    await (isStar ? props.starAdd(email.emailId) : props.starCancel(email.emailId))
+    await (adding ? props.starAdd(email.emailId) : props.starCancel(email.emailId))
   } catch (error) {
-    email.isStar = 1 - isStar
+    email.isStar = previous
     console.error(error)
     return
   }
   emailStore.updateCachedEmail(email.emailId, {isStar})
-  if (isStar) props.starSuccess?.(email)
+  if (adding) props.starSuccess?.(email)
   else props.cancelSuccess?.(email)
 }
 
@@ -690,11 +692,11 @@ function changeAccountShow() {
 }
 
 function handleRead() {
-  return markRead(selectedReceivedIds.value, EmailUnreadEnum.READ)
+  return markRead(selectedReceivedIds.value, emailConst.unread.READ)
 }
 
 function toggleRead(email: EmailRow) {
-  const unread = readState(email) === EmailUnreadEnum.READ ? EmailUnreadEnum.UNREAD : EmailUnreadEnum.READ
+  const unread = readState(email) === emailConst.unread.READ ? emailConst.unread.UNREAD : emailConst.unread.READ
   return markRead([email.emailId], unread)
 }
 
@@ -792,7 +794,7 @@ function addItem(email: EmailRow) {
     latestEmail.value.emailId = email.emailId
   }
 
-  if (props.timeSort) {
+  if (props.timeSort === timeSortConst.ASC) {
     if (noLoading.value) {
       handleList([email]);
       emailList.push(email);
@@ -983,19 +985,19 @@ function handleList(list: EmailRow[]) {
   list.forEach(email => {
     email.formatCreateTime = fromNow(email.createTime);
     const statusIconMap: Record<number, EmailRow["statusIcon"]> = {
-      0: { icon: 'ic:round-mark-email-read', color: '#51C76B', content: t('received') },
-      1: { icon: 'bi:send-arrow-up-fill',  color: '#51C76B', content: t('sent') },
-      2: { icon: 'bi:send-check-fill',     color: '#51C76B', content: t('delivered') },
-      3: { icon: 'bi:send-x-fill',         color: '#F56C6C', content: t('bounced') },
-      8: { icon: 'bi:send-x-fill',         color: '#F56C6C', content: t('bounced') },
-      4: { icon: 'bi:send-exclamation-fill', color: '#FBBD08', content: t('complained') },
-      5: { icon: 'bi:send-arrow-up-fill',  color: '#FBBD08', content: t('delayed') },
-      7: { icon: 'ic:round-mark-email-read', color: '#FBBD08', content: t('noRecipient') },
+      [emailConst.status.RECEIVE]: { icon: 'ic:round-mark-email-read', color: '#51C76B', content: t('received') },
+      [emailConst.status.SENT]: { icon: 'bi:send-arrow-up-fill',  color: '#51C76B', content: t('sent') },
+      [emailConst.status.DELIVERED]: { icon: 'bi:send-check-fill',     color: '#51C76B', content: t('delivered') },
+      [emailConst.status.BOUNCED]: { icon: 'bi:send-x-fill',         color: '#F56C6C', content: t('bounced') },
+      [emailConst.status.FAILED]: { icon: 'bi:send-x-fill',         color: '#F56C6C', content: t('bounced') },
+      [emailConst.status.COMPLAINED]: { icon: 'bi:send-exclamation-fill', color: '#FBBD08', content: t('complained') },
+      [emailConst.status.DELAYED]: { icon: 'bi:send-arrow-up-fill',  color: '#FBBD08', content: t('delayed') },
+      [emailConst.status.NOONE]: { icon: 'ic:round-mark-email-read', color: '#FBBD08', content: t('noRecipient') },
     };
 
-    if (email.type === 1) email.unread = EmailUnreadEnum.READ
+    if (email.type === emailConst.type.SEND) email.unread = emailConst.unread.READ
     email.statusIcon = email.status == null ? undefined : statusIconMap[email.status];
-    if (props.type === 'all-email' && email.isDel === 1 && email.statusIcon) {
+    if (props.type === 'all-email' && email.isDel === isDel.DELETE && email.statusIcon) {
       email.statusIcon.color = 'var(--el-color-info)'
       email.statusIcon.content = t('deletedMailStatus', {status: email.statusIcon.content})
     }
@@ -1022,7 +1024,7 @@ function applyHighlight(email: EmailRow) {
   email.subjectHtml = renderHighlight(email.subject, 'subject')
   email.listHtml = renderHighlight(draft ? email.text : email.summary, 'content')
   email.userEmailHtml = renderHighlight(email.userEmail, 'user')
-  email.accountEmailHtml = renderHighlight(email.type === 0 ? email.toEmail : email.sendEmail, 'account')
+  email.accountEmailHtml = renderHighlight(email.type === emailConst.type.RECEIVE ? email.toEmail : email.sendEmail, 'account')
 }
 
 watch([() => props.searchParams.text, () => props.searchParams.type], () => {

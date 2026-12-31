@@ -13,14 +13,14 @@
               <div class="setting-item">
                 <div><span>{{ $t('websiteReg') }}</span></div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="0" :inactive-value="1"
+                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.register.OPEN" :inactive-value="settingConst.register.CLOSE"
                              v-model="setting.register"/>
                 </div>
               </div>
               <div class="setting-item">
                 <div><span>{{ $t('loginDomain') }}</span></div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="1" :inactive-value="0"
+                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.loginDomain.HIDE" :inactive-value="settingConst.loginDomain.SHOW"
                              v-model="setting.loginDomain"/>
                 </div>
               </div>
@@ -45,7 +45,7 @@
               <div class="setting-item">
                 <div><span>{{ $t('addAccount') }}</span></div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="0" :inactive-value="1"
+                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.addEmail.OPEN" :inactive-value="settingConst.addEmail.CLOSE"
                              v-model="setting.addEmail"/>
                 </div>
               </div>
@@ -57,7 +57,7 @@
                   </el-tooltip>
                 </div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="0" :inactive-value="1"
+                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.manyEmail.OPEN" :inactive-value="settingConst.manyEmail.CLOSE"
                              v-model="setting.manyEmail"/>
                 </div>
               </div>
@@ -69,7 +69,7 @@
                   </el-tooltip>
                 </div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="0" :inactive-value="1"
+                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.syncDelete.OPEN" :inactive-value="settingConst.syncDelete.CLOSE"
                              v-model="setting.syncDelete"/>
                 </div>
               </div>
@@ -142,7 +142,7 @@
               <div class="setting-item">
                 <div><span>{{ $t('receiveEmail') }}</span></div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="0" :inactive-value="1"
+                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.receive.OPEN" :inactive-value="settingConst.receive.CLOSE"
                              v-model="setting.receive"/>
                 </div>
               </div>
@@ -154,14 +154,14 @@
                   </el-tooltip>
                 </div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="2" :inactive-value="1"
+                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.autoRefresh.OPEN" :inactive-value="settingConst.autoRefresh.CLOSE"
                              v-model="setting.autoRefresh"/>
                 </div>
               </div>
               <div class="setting-item">
                 <div><span>{{ $t('sendEmail') }}</span></div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="0" :inactive-value="1"
+                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.send.OPEN" :inactive-value="settingConst.send.CLOSE"
                              v-model="setting.send"/>
                 </div>
               </div>
@@ -173,7 +173,7 @@
                   </el-tooltip>
                 </div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="0" :inactive-value="1"
+                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.noRecipient.OPEN" :inactive-value="settingConst.noRecipient.CLOSE"
                              v-model="setting.noRecipient"/>
                 </div>
               </div>
@@ -226,7 +226,7 @@
               <div class="setting-item">
                 <div><span>{{ $t('tgBot') }}</span></div>
                 <div class="forward">
-                  <span>{{ setting.tgBotStatus === 0 ? $t('enabled') : $t('disabled') }}</span>
+                  <span>{{ setting.tgBotStatus === settingConst.tgBotStatus.OPEN ? $t('enabled') : $t('disabled') }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openTgSetting">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
@@ -235,7 +235,7 @@
               <div class="setting-item">
                 <div><span>{{ $t('otherEmail') }}</span></div>
                 <div class="forward">
-                  <span>{{ setting.forwardStatus === 0 ? $t('enabled') : $t('disabled') }}</span>
+                  <span>{{ setting.forwardStatus === settingConst.forwardStatus.OPEN ? $t('enabled') : $t('disabled') }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openThirdEmailSetting">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
@@ -244,7 +244,7 @@
               <div class="setting-item">
                 <div><span>{{ $t('webhook') }}</span></div>
                 <div class="forward">
-                  <span>{{ setting.webhookStatus === 0 ? $t('enabled') : $t('disabled') }}</span>
+                  <span>{{ setting.webhookStatus === settingConst.webhookStatus.OPEN ? $t('enabled') : $t('disabled') }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openWebhookSetting">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
@@ -253,7 +253,7 @@
               <div class="setting-item">
                 <div><span>{{ $t('forwardingRules') }}</span></div>
                 <div class="forward">
-                  <span>{{ setting.ruleType === 0 ? $t('forwardAll') : $t('rules') }}</span>
+                  <span>{{ setting.ruleType === settingConst.ruleType.ALL ? $t('forwardAll') : $t('rules') }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openForwardRules">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
@@ -306,9 +306,9 @@
                       placeholder="Select"
                       class="bot-verify-select"
                   >
-                    <el-option key="1" :value="0" :label="$t('enable')"/>
-                    <el-option key="1" :value="1" :label="$t('disable')"/>
-                    <el-option key="1" :value="2" :label="$t('rulesVerify')"/>
+                    <el-option :value="verifyMode.OPEN" :label="$t('enable')"/>
+                    <el-option :value="verifyMode.CLOSE" :label="$t('disable')"/>
+                    <el-option :value="verifyMode.COUNT" :label="$t('rulesVerify')"/>
                   </el-select>
                 </div>
               </div>
@@ -325,9 +325,9 @@
                       :style="`width: ${ locale === 'en' ? 100 : 80 }px;`"
                       class="bot-verify-select"
                   >
-                    <el-option :value="0" :label="$t('enable')"/>
-                    <el-option :value="1" :label="$t('disable')"/>
-                    <el-option :value="2" :label="$t('rulesVerify')"/>
+                    <el-option :value="verifyMode.OPEN" :label="$t('enable')"/>
+                    <el-option :value="verifyMode.CLOSE" :label="$t('disable')"/>
+                    <el-option :value="verifyMode.COUNT" :label="$t('rulesVerify')"/>
                   </el-select>
                 </div>
               </div>
@@ -344,9 +344,9 @@
                       placeholder="Select"
                       class="bot-verify-select"
                   >
-                    <el-option key="1" :value="0" :label="$t('enable')"/>
-                    <el-option key="1" :value="1" :label="$t('disable')"/>
-                    <el-option key="1" :value="2" :label="$t('rulesVerify')"/>
+                    <el-option :value="verifyMode.OPEN" :label="$t('enable')"/>
+                    <el-option :value="verifyMode.CLOSE" :label="$t('disable')"/>
+                    <el-option :value="verifyMode.COUNT" :label="$t('rulesVerify')"/>
                   </el-select>
                 </div>
               </div>
@@ -377,7 +377,7 @@
               <div class="setting-item">
                 <div><span>{{ $t('noticePopup') }}</span></div>
                 <div class="forward">
-                  <span>{{ setting.notice === 0 ? $t('enabled') : $t('disabled') }}</span>
+                  <span>{{ setting.notice === settingConst.notice.OPEN ? $t('enabled') : $t('disabled') }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openNoticePopupSetting">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
@@ -400,7 +400,7 @@
               <div class="setting-item">
                 <div><span>{{ $t('codeRecognition') }}</span></div>
                 <div>
-                  <el-switch @change="changeField('aiCode', $event)" :before-change="beforeChange" :active-value="0" :inactive-value="1"
+                  <el-switch @change="changeField('aiCode', $event)" :before-change="beforeChange" :active-value="settingConst.aiCode.OPEN" :inactive-value="settingConst.aiCode.CLOSE"
                              v-model="setting.aiCode"/>
                 </div>
               </div>
@@ -426,7 +426,7 @@
                   <span>{{ p.label }}</span>
                 </div>
                 <div class="forward">
-                  <span>{{ setting[`${p.key}Switch`] === 0 ? $t('enabled') : $t('disabled') }}</span>
+                  <span>{{ setting[`${p.key}Switch`] === settingConst.oauthSwitch.OPEN ? $t('enabled') : $t('disabled') }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openOauthSetting(p)">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
@@ -519,14 +519,14 @@
         </form>
       </el-dialog>
       <el-dialog v-model="oauthSettingShow" :title="$t('oauthSetting') + ' - ' + oauthForm.label" width="340"
-                 @closed="oauthForm.clientId = ''; oauthForm.clientSecret = ''; oauthForm.switch = 1">
+                 @closed="oauthForm.clientId = ''; oauthForm.clientSecret = ''; oauthForm.switch = settingConst.oauthSwitch.CLOSE">
         <div class="dialog-content">
           <el-input type="text" :placeholder="$t('clientId')" v-model="oauthForm.clientId"/>
           <el-input type="text" style="margin-top: 15px" :placeholder="$t('clientSecret')" v-model="oauthForm.clientSecret"/>
         </div>
         <template #footer>
           <div class="dialog-footer">
-            <el-switch v-model="oauthForm.switch" :active-value="0" :inactive-value="1" :active-text="$t('enable')"
+            <el-switch v-model="oauthForm.switch" :active-value="settingConst.oauthSwitch.OPEN" :inactive-value="settingConst.oauthSwitch.CLOSE" :active-text="$t('enable')"
                        :inactive-text="$t('disable')"/>
             <el-button type="primary" :loading="settingLoading" @click="saveOauth">{{ $t('save') }}</el-button>
           </div>
@@ -621,7 +621,7 @@
         </div>
         <template #footer>
           <div class="dialog-footer">
-            <el-switch v-model="tgBotStatus" :active-value="0" :inactive-value="1" :active-text="$t('enable')"
+            <el-switch v-model="tgBotStatus" :active-value="settingConst.tgBotStatus.OPEN" :inactive-value="settingConst.tgBotStatus.CLOSE" :active-text="$t('enable')"
                        :inactive-text="$t('disable')"/>
             <el-button :loading="settingLoading" type="primary" @click="tgBotSave">
               {{ $t('save') }}
@@ -647,7 +647,7 @@
         </div>
         <template #footer>
           <div class="dialog-footer">
-            <el-switch v-model="forwardStatus" :active-value="0" :inactive-value="1" :active-text="$t('enable')"
+            <el-switch v-model="forwardStatus" :active-value="settingConst.forwardStatus.OPEN" :inactive-value="settingConst.forwardStatus.CLOSE" :active-text="$t('enable')"
                        :inactive-text="$t('disable')"/>
             <el-button :loading="settingLoading" type="primary" @click="forwardEmailSave">
               {{ $t('save') }}
@@ -683,7 +683,7 @@ Authorization: &lt;secret&gt;</pre>
         </div>
         <template #footer>
           <div class="dialog-footer">
-            <el-switch v-model="webhookStatus" :active-value="0" :inactive-value="1" :active-text="$t('enable')"
+            <el-switch v-model="webhookStatus" :active-value="settingConst.webhookStatus.OPEN" :inactive-value="settingConst.webhookStatus.CLOSE" :active-text="$t('enable')"
                        :inactive-text="$t('disable')"/>
             <div class="webhook-footer-right">
               <div class="webhook-format-title" @click="webhookFormatShow = !webhookFormatShow">
@@ -716,8 +716,8 @@ Authorization: &lt;secret&gt;</pre>
         <template #footer>
           <div class="dialog-footer">
             <el-radio-group v-model="ruleType">
-              <el-radio :value="0">{{ $t('forwardAll') }}</el-radio>
-              <el-radio :value="1">{{ $t('rules') }}</el-radio>
+              <el-radio :value="settingConst.ruleType.ALL">{{ $t('forwardAll') }}</el-radio>
+              <el-radio :value="settingConst.ruleType.RULE">{{ $t('rules') }}</el-radio>
             </el-radio-group>
             <el-button :loading="settingLoading" type="primary" @click="ruleEmailSave">
               {{ $t('save') }}
@@ -815,7 +815,7 @@ Authorization: &lt;secret&gt;</pre>
         </form>
         <template #footer>
           <div class="dialog-footer">
-            <el-switch v-model="noticeForm.notice" :active-value="0" :inactive-value="1" :active-text="$t('enable')"
+            <el-switch v-model="noticeForm.notice" :active-value="settingConst.notice.OPEN" :inactive-value="settingConst.notice.CLOSE" :active-text="$t('enable')"
                        :inactive-text="$t('disable')"/>
             <div>
               <el-button @click="previewNoticePopup">
@@ -843,7 +843,7 @@ Authorization: &lt;secret&gt;</pre>
                 <Icon class="warning" icon="fe:warning" width="18" height="18"/>
               </el-tooltip>
             </div>
-            <el-switch :before-change="beforeChange" :active-value="0" :inactive-value="1"
+            <el-switch :before-change="beforeChange" :active-value="settingConst.forcePathStyle.OPEN" :inactive-value="settingConst.forcePathStyle.CLOSE"
                        v-model="s3.forcePathStyle"/>
           </div>
           <div class="s3-button">
@@ -926,6 +926,8 @@ Authorization: &lt;secret&gt;</pre>
 </template>
 
 <script setup lang="ts">
+import { settingConst, verifyMode } from '@entity-const'
+import type { SettingVo } from '@entity/vo/setting'
 import type {NoticeSettings, SettingUpdate} from '@/types/setting'
 import {computed, defineOptions, nextTick, reactive, ref} from "vue";
 import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet} from "@/request/setting";
@@ -1015,21 +1017,28 @@ const oauthPlatforms = [
   { key: 'linuxdo', label: 'LinuxDo', icon: '/image/linuxdo.webp', iconType: 'image' },
 ] as const
 const oauthSettingShow = ref(false)
-const oauthForm = reactive({
-  key: oauthPlatforms[0].key as typeof oauthPlatforms[number]['key'],
+type OAuthKey = typeof oauthPlatforms[number]['key']
+const oauthForm = reactive<{
+  key: OAuthKey
+  label: string
+  clientId: string
+  clientSecret: string
+  switch: SettingVo[`${OAuthKey}Switch`]
+}>({
+  key: oauthPlatforms[0].key,
   label: '',
   clientId: '',
   clientSecret: '',
-  switch: 1,
+  switch: settingConst.oauthSwitch.CLOSE,
 })
 
-const s3 = reactive({
+const s3 = reactive<Pick<SettingVo, 'bucket' | 'endpoint' | 'region' | 's3AccessKey' | 's3SecretKey' | 'forcePathStyle'>>({
   bucket: '',
   endpoint: '',
   region: '',
   s3AccessKey: '',
   s3SecretKey: '',
-  forcePathStyle: 1
+  forcePathStyle: settingConst.forcePathStyle.CLOSE
 })
 
 const noticeForm = reactive<NoticeSettings>({
@@ -1039,14 +1048,14 @@ const noticeForm = reactive<NoticeSettings>({
   noticeDuration: 0,
   noticePosition: 'top-right',
   noticeOffset: 0,
-  notice: 0,
+  notice: settingConst.notice.OPEN,
   noticeWidth: 0
 })
 
 const regKeyOptions = computed(() => [
-  {label: t('enable'), value: 0},
-  {label: t('disable'), value: 1},
-  {label: t('optional'), value: 2},
+  {label: t('enable'), value: settingConst.regKey.OPEN},
+  {label: t('disable'), value: settingConst.regKey.CLOSE},
+  {label: t('optional'), value: settingConst.regKey.OPTIONAL},
 ])
 
 const blackListForm = ref({
@@ -1058,12 +1067,12 @@ const aiCodeFilter = ref<string[]>([])
 
 const tgChatId = ref<string[]>([])
 const customDomain = ref('')
-const tgBotStatus = ref(0)
+const tgBotStatus = ref<number>(settingConst.tgBotStatus.OPEN)
 const tgBotToken = ref('')
 const forwardEmail = ref<string[]>([])
-const forwardStatus = ref(0)
+const forwardStatus = ref<number>(settingConst.forwardStatus.OPEN)
 const webhookUrl = ref('')
-const webhookStatus = ref(1)
+const webhookStatus = ref<number>(settingConst.webhookStatus.CLOSE)
 const webhookRetry = ref(0)
 const webhookSecret = ref('')
 const webhookFormatShow = ref(false)
@@ -1081,7 +1090,7 @@ const webhookPayloadExample = `{
 }`
 const emailColumnWidth = ref(0)
 const tokenColumnWidth = ref(0)
-const ruleType = ref(0)
+const ruleType = ref<number>(settingConst.ruleType.ALL)
 const ruleEmail = ref<string[]>([])
 const tgMsgFrom = ref('')
 const tgMsgTo = ref('')
@@ -1150,7 +1159,7 @@ function resetAddS3Form() {
   s3.region = setting.value.region ?? ''
   s3.s3AccessKey = ''
   s3.s3SecretKey = ''
-  s3.forcePathStyle = setting.value.forcePathStyle ?? 1
+  s3.forcePathStyle = setting.value.forcePathStyle ?? settingConst.forcePathStyle.CLOSE
 }
 
 const resendList = computed(() => {
@@ -1218,7 +1227,7 @@ function closedSetBackground() {
 }
 
 function openTgSetting() {
-  tgBotStatus.value = setting.value.tgBotStatus ?? 1
+  tgBotStatus.value = setting.value.tgBotStatus ?? settingConst.tgBotStatus.CLOSE
   tgBotToken.value = ''
   customDomain.value = setting.value.customDomain ?? ''
   tgMsgFrom.value = setting.value.tgMsgFrom ?? 'only-name'
@@ -1241,7 +1250,7 @@ function openResendList() {
 }
 
 function resetNoticeForm() {
-  noticeForm.notice = setting.value.notice ?? 0
+  noticeForm.notice = setting.value.notice ?? settingConst.notice.OPEN
   noticeForm.noticeContent = setting.value.noticeContent ?? ''
   noticeForm.noticeDuration = setting.value.noticeDuration ?? 0
   noticeForm.noticeTitle = setting.value.noticeTitle ?? ''
@@ -1264,7 +1273,7 @@ function previewNoticePopup() {
 
 function openThirdEmailSetting() {
   forwardEmail.value = []
-  forwardStatus.value = setting.value.forwardStatus ?? 1
+  forwardStatus.value = setting.value.forwardStatus ?? settingConst.forwardStatus.CLOSE
   if (setting.value.forwardEmail) {
     const list = setting.value.forwardEmail.split(',')
     forwardEmail.value.push(...list)
@@ -1273,7 +1282,7 @@ function openThirdEmailSetting() {
 }
 
 function openWebhookSetting() {
-  webhookStatus.value = setting.value.webhookStatus ?? 1
+  webhookStatus.value = setting.value.webhookStatus ?? settingConst.webhookStatus.CLOSE
   webhookUrl.value = setting.value.webhookUrl || ''
   webhookRetry.value = setting.value.webhookRetry ?? 0
   webhookSecret.value = setting.value.webhookSecret || ''
@@ -1294,7 +1303,7 @@ function openAutoClean(rule: typeof cleanupRules[number]) {
 }
 
 function openForwardRules() {
-  ruleType.value = setting.value.ruleType ?? 0
+  ruleType.value = setting.value.ruleType ?? settingConst.ruleType.ALL
   ruleEmail.value = []
   if (setting.value.ruleEmail) {
     const list = setting.value.ruleEmail.split(',')
@@ -1354,7 +1363,7 @@ function clearS3() {
     region: '',
     s3AccessKey: '',
     s3SecretKey: '',
-    forcePathStyle: 1
+    forcePathStyle: settingConst.forcePathStyle.CLOSE
   }
   clearS3Loading.value = true
   editSetting(form)
@@ -1561,7 +1570,7 @@ function openOauthSetting(p: typeof oauthPlatforms[number]) {
   oauthForm.label = p.label
   oauthForm.clientId = setting.value[`${p.key}ClientId`] || ''
   oauthForm.clientSecret = setting.value[`${p.key}ClientSecret`] || ''
-  oauthForm.switch = setting.value[`${p.key}Switch`] ?? 1
+  oauthForm.switch = setting.value[`${p.key}Switch`] ?? settingConst.oauthSwitch.CLOSE
   oauthSettingShow.value = true
 }
 
@@ -1708,7 +1717,7 @@ function editSetting(settingForm: SettingUpdate, refreshStatus = true) {
       type: "success",
       plain: true
     })
-    if (setting.value.manyEmail === 1 && userStore.user) {
+    if (setting.value.manyEmail === settingConst.manyEmail.CLOSE && userStore.user) {
       accountStore.currentAccountId = userStore.user.account.accountId;
     }
     if (refreshStatus) {

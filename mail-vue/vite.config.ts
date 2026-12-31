@@ -48,6 +48,7 @@ export default defineConfig(({mode}) => {
         ],
         resolve: {
             alias: {
+                '@entity-const': path.resolve(__dirname, '../mail-worker/src/const/entity-const.ts'),
                 '@': path.resolve(__dirname, 'src')
             }
         },

@@ -82,7 +82,7 @@
                   <el-tag>{{ sendType }}</el-tag>
                 </div>
                 <div>
-                  <el-tag v-if="settingStore.settings.manyEmail || settingStore.settings.addEmail">
+                  <el-tag v-if="settingStore.settings.manyEmail === settingConst.manyEmail.CLOSE || settingStore.settings.addEmail === settingConst.addEmail.CLOSE">
                     {{ $t('disabled') }}
                   </el-tag>
                   <span v-else-if="accountCount && hasPerm('account:add')"
@@ -103,6 +103,7 @@
 </template>
 
 <script setup lang="ts">
+import { roleConst, settingConst } from '@entity-const'
 import type { DropdownInstance } from 'element-plus'
 import router from "@/router";
 import hanburger from '@/components/hamburger/index.vue'
@@ -163,7 +164,7 @@ const mailboxSearch = computed(() => {
   }
   return {key, route: target ?? {name: key}, store: emailStore.mailboxSearch(key)}
 })
-const accountPanelShow = computed(() => uiStore.accountShow && settingStore.settings.manyEmail === 0 && hasPerm('account:query'))
+const accountPanelShow = computed(() => uiStore.accountShow && settingStore.settings.manyEmail === settingConst.manyEmail.OPEN && hasPerm('account:query'))
 const showInboxSearch = computed(() =>
   route.meta.name === 'email' || isMailboxDetail('inbox')
 )
@@ -193,11 +194,11 @@ const sendType = computed(() => {
     return t('unauthorized')
   }
 
-  if (settingStore.settings.send === 1) {
+  if (settingStore.settings.send === settingConst.send.CLOSE) {
     return t('disabled')
   }
 
-  if (userStore.user?.role?.sendType === 'internal') {
+  if (userStore.user?.role?.sendType === roleConst.sendType.INTERNAL) {
     return t('sendInternal')
   }
 
@@ -205,11 +206,11 @@ const sendType = computed(() => {
     return t('unlimited')
   }
 
-  if (userStore.user?.role?.sendType === 'day') {
+  if (userStore.user?.role?.sendType === roleConst.sendType.DAY) {
     return t('daily')
   }
 
-  if (userStore.user?.role?.sendType === 'count') {
+  if (userStore.user?.role?.sendType === roleConst.sendType.COUNT) {
     return t('total')
   }
 })
@@ -221,7 +222,7 @@ const sendCount = computed(() => {
     return null
   }
 
-  if (userStore.user?.role?.sendType === 'internal') {
+  if (userStore.user?.role?.sendType === roleConst.sendType.INTERNAL) {
     return null
   }
 
@@ -229,7 +230,7 @@ const sendCount = computed(() => {
     return null
   }
 
-  if (settingStore.settings.send === 1) {
+  if (settingStore.settings.send === settingConst.send.CLOSE) {
     return null
   }
 

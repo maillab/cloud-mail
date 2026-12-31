@@ -16,6 +16,7 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"],
+      "@entity-const": ["../mail-worker/src/const/entity-const.ts"],
       "@entity/*": ["../mail-worker/src/entity/*"],
       "drizzle-orm": ["node_modules/drizzle-orm"],
       "drizzle-orm/*": ["node_modules/drizzle-orm/*"],

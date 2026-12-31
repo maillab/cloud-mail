@@ -17,6 +17,7 @@
 </template>
 
 <script setup lang="ts">
+import { accountConst, emailConst, settingConst, timeSortConst } from '@entity-const'
 import type {MailScroll} from '@/store/email'
 import type {EmailRow} from '@/types/email'
 import {useAccountStore} from "@/store/account";
@@ -96,7 +97,7 @@ function jumpContent(email: EmailRow) {
 // 推送到达：非「全部收取」时忽略其它账号的信。
 function onWsMessage(event: MailNotification) {
   const allReceive = accountStore.currentAccount?.allReceive
-  if (!allReceive && event?.accountId != null && Number(event.accountId) !== Number(accountStore.currentAccountId)) {
+  if (allReceive !== accountConst.allReceive.OPEN && event?.accountId != null && Number(event.accountId) !== Number(accountStore.currentAccountId)) {
     return
   }
   schedulePullLatest()
@@ -154,7 +155,7 @@ async function pullLatest() {
     }
   } catch (e) {
     if (e && typeof e === 'object' && 'code' in e && (e.code === 401 || e.code === 403)) {
-      settingStore.settings.autoRefresh = 1;
+      settingStore.settings.autoRefresh = settingConst.autoRefresh.CLOSE;
       inboxWs.sync();
     }
     console.error(e)
@@ -172,7 +173,7 @@ function cancelStar(email: EmailRow) {
 function getEmailList(emailId: number, size: number) {
   const accountId =  accountStore.currentAccountId;
   const allReceive = accountStore.currentAccount?.allReceive;
-  return emailList({accountId, allReceive, emailId, timeSort: 0, size, type: 0}, emailStore.searchParams).then(data => {
+  return emailList({accountId, allReceive, emailId, timeSort: timeSortConst.DESC, size, type: emailConst.type.RECEIVE}, emailStore.searchParams).then(data => {
     if (!data.latestEmail) return data
     return {...data, latestEmail: {...data.latestEmail, reqAccountId: accountId, allReceive}}
   })

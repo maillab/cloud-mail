@@ -13,7 +13,7 @@
           </div>
           <div class="opt">
             <div class="send-email" @click.stop>
-              <Icon @click="setAllReceive(item)" v-if="!item.allReceive" icon="eva:email-fill" width="22" height="22" color="#fccb1a"/>
+              <Icon @click="setAllReceive(item)" v-if="item.allReceive !== accountConst.allReceive.OPEN" icon="eva:email-fill" width="22" height="22" color="#fccb1a"/>
               <Icon @click="setAllReceive(item)" v-else icon="flat-color-icons:folder" width="22" height="22" color="#23c4f1" />
             </div>
             <div class="settings" @click.stop>
@@ -126,6 +126,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { accountConst, verifyMode } from '@entity-const'
 import type { Account } from '@entity/account'
 import type { ScrollbarInstance } from 'element-plus'
 import {getTurnstile} from '@/utils/turnstile-script'
@@ -147,7 +148,6 @@ import {useEmailStore} from "@/store/email";
 import {useUserStore} from "@/store/user";
 import {hasPerm} from "@/perm/perm"
 import {useI18n} from "vue-i18n";
-import {AccountAllReceiveEnum} from "@/enums/account-enum";
 import {reloadTurnstileScript} from "@/utils/turnstile-script";
 
 const {t} = useI18n();
@@ -297,12 +297,13 @@ function openSetName(accountItem: Account) {
 }
 
 function setAllReceive(account: Account) {
-  let allReceiveAccount = accounts.find(account => account.allReceive === AccountAllReceiveEnum.ENABLED);
-  if (allReceiveAccount && allReceiveAccount.accountId !== account.accountId) allReceiveAccount.allReceive = AccountAllReceiveEnum.DISABLED;
-  account.allReceive = account.allReceive === AccountAllReceiveEnum.DISABLED ? AccountAllReceiveEnum.ENABLED : AccountAllReceiveEnum.DISABLED;
+  const previous = account.allReceive
+  const allReceiveAccount = accounts.find(account => account.allReceive === accountConst.allReceive.OPEN);
+  if (allReceiveAccount && allReceiveAccount.accountId !== account.accountId) allReceiveAccount.allReceive = accountConst.allReceive.CLOSE;
+  account.allReceive = previous === accountConst.allReceive.CLOSE ? accountConst.allReceive.OPEN : accountConst.allReceive.CLOSE;
   accountSetAllReceive(account.accountId).catch(() => {
-    account.allReceive = account.allReceive === AccountAllReceiveEnum.DISABLED ? AccountAllReceiveEnum.ENABLED : AccountAllReceiveEnum.DISABLED;
-    if (allReceiveAccount) allReceiveAccount.allReceive = AccountAllReceiveEnum.ENABLED;
+    account.allReceive = previous;
+    if (allReceiveAccount) allReceiveAccount.allReceive = accountConst.allReceive.OPEN;
   }).then(() => {
     changeAccount(account);
     emailStore.emailScroll?.refreshList();
@@ -469,7 +470,7 @@ function submit() {
     return
   }
 
-  if (!verifyToken && (settingStore.settings.addEmailVerify === 0 || (settingStore.settings.addEmailVerify === 2 && settingStore.settings.addVerifyOpen))) {
+  if (!verifyToken && (settingStore.settings.addEmailVerify === verifyMode.OPEN || (settingStore.settings.addEmailVerify === verifyMode.COUNT && settingStore.settings.addVerifyOpen))) {
     if (turnstileRecoveryAttempted) return
     if (!verifyShow.value) {
       verifyShow.value = true

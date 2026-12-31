@@ -12,14 +12,14 @@
       </div>
       <el-select v-model="params.status" placeholder="Select" class="status-select"
                  :style="`width: ${locale === 'en' ? 95 : 80 }px`">
-        <el-option :key="-1" :label="$t('all')" :value="-1"/>
-        <el-option :key="0" :label="$t('active')" :value="0"/>
-        <el-option :key="1" :label="$t('banned')" :value="1"/>
-        <el-option :key="-2" :label="$t('deleted')" :value="-2"/>
+        <el-option :label="$t('all')" :value="statusFilter.ALL"/>
+        <el-option :label="$t('active')" :value="userConst.status.NORMAL"/>
+        <el-option :label="$t('banned')" :value="userConst.status.BAN"/>
+        <el-option :label="$t('deleted')" :value="statusFilter.DELETED"/>
       </el-select>
       <Icon class="icon" icon="iconoir:search" @click="search" width="20" height="20"/>
       <Icon class="icon" @click="changeTimeSort" icon="material-symbols-light:timer-arrow-down-outline"
-            v-if="params.timeSort === 1" width="28" height="28"/>
+            v-if="params.timeSort === timeSortConst.ASC" width="28" height="28"/>
       <Icon class="icon" @click="changeTimeSort" icon="material-symbols-light:timer-arrow-up-outline" v-else width="28"
             height="28"/>
       <Icon class="icon" icon="ion:reload" width="18" height="18" @click="refresh"/>
@@ -41,7 +41,7 @@
             @cell-contextmenu="handleContextmenu"
             :cell-class-name="cellClassName"
         >
-          <el-table-column :width="expandWidth" type="selection" :selectable="row => row.type !== 0" />
+          <el-table-column :width="expandWidth" type="selection" :selectable="row => row.type !== userConst.type.ADMIN" />
           <el-table-column show-overflow-tooltip :tooltip-formatter="tableRowFormatter" :label="$t('tabEmailAddress')"
                            :min-width="emailWidth">
             <template #default="props">
@@ -79,9 +79,9 @@
           </el-table-column>
           <el-table-column v-if="statusShow" min-width="60px" :label="$t('tabStatus')" prop="status">
             <template #default="props">
-              <el-tag disable-transitions v-if="props.row.isDel === 1" type="info">{{ $t('deleted') }}</el-tag>
-              <el-tag disable-transitions v-else-if="props.row.status === 0" type="primary">{{ $t('active') }}</el-tag>
-              <el-tag disable-transitions v-else-if="props.row.status === 1" type="danger">{{ $t('banned') }}</el-tag>
+              <el-tag disable-transitions v-if="props.row.isDel === isDel.DELETE" type="info">{{ $t('deleted') }}</el-tag>
+              <el-tag disable-transitions v-else-if="props.row.status === userConst.status.NORMAL" type="primary">{{ $t('active') }}</el-tag>
+              <el-tag disable-transitions v-else-if="props.row.status === userConst.status.BAN" type="danger">{{ $t('banned') }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column v-if="typeShow" :label="$t('tabRole')" min-width="140" prop="type">
@@ -93,15 +93,15 @@
           </el-table-column>
           <el-table-column :label="$t('tabSetting')" :width="settingWidth">
             <template #default="props">
-              <el-button size="small" type="primary" v-if="(props.row.type === 0 && userStore.user?.type !== 0)" >{{ $t('action') }}</el-button>
+              <el-button size="small" type="primary" v-if="(props.row.type === userConst.type.ADMIN && userStore.user?.type !== userConst.type.ADMIN)" >{{ $t('action') }}</el-button>
               <el-dropdown v-else >
                 <el-button size="small" type="primary">{{ $t('action') }}</el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item @click="openSetPwd(props.row)" >{{ $t('chgPwd') }}</el-dropdown-item>
                     <el-dropdown-item @click="openSetType(props.row)" >{{ $t('perm') }}</el-dropdown-item>
-                    <template v-if="props.row.type !== 0">
-                      <el-dropdown-item v-if="props.row.isDel !== 1" @click="setStatus(props.row)">
+                    <template v-if="props.row.type !== userConst.type.ADMIN">
+                      <el-dropdown-item v-if="props.row.isDel !== isDel.DELETE" @click="setStatus(props.row)">
                         {{ setStatusName(props.row) }}
                       </el-dropdown-item>
                       <el-dropdown-item v-else @click="restore(props.row)">{{ $t('restore') }}</el-dropdown-item>
@@ -154,11 +154,11 @@
     </el-dialog>
     <el-dialog class="dialog" v-model="setTypeShow" :title="$t('changePerm')" @closed="resetUserForm">
       <div class="dialog-box">
-        <el-input disabled :model-value="$t('admin')" v-if="userForm.type === 0"/>
+        <el-input disabled :model-value="$t('admin')" v-if="userForm.type === userConst.type.ADMIN"/>
         <el-select v-else v-model="userForm.type" placeholder="Select">
           <el-option v-for="item in roleList" :label="item.name" :value="item.roleId" :key="item.roleId"/>
         </el-select>
-        <el-button :disabled="userForm.type === 0" class="btn" :loading="settingLoading" type="primary" @click="setType"
+        <el-button :disabled="userForm.type === userConst.type.ADMIN" class="btn" :loading="settingLoading" type="primary" @click="setType"
         >{{ $t('save') }}
         </el-button>
       </div>
@@ -208,8 +208,8 @@
         </el-table-column>
         <el-table-column property="address" :label="t('tabStatus')"  :width="locale === 'en' ? 75 : 65" >
           <template #default="props">
-            <el-tag type="primary" disable-transitions v-if="props.row.isDel === 0">{{$t('active')}}</el-tag>
-            <el-tag type="info" disable-transitions v-if="props.row.isDel === 1">{{$t('deleted')}}</el-tag>
+            <el-tag type="primary" disable-transitions v-if="props.row.isDel === isDel.NORMAL">{{$t('active')}}</el-tag>
+            <el-tag type="info" disable-transitions v-if="props.row.isDel === isDel.DELETE">{{$t('deleted')}}</el-tag>
           </template>
         </el-table-column>
         <el-table-column :label="t('action')" :width="locale === 'en' ? 75 : 65" >
@@ -262,10 +262,10 @@
         </div>
         <div v-if="!statusShow">
           <span class="details-item-title">{{ $t('tabStatus') }}:</span>
-          <el-tag disable-transitions v-if="userDetails.isDel === 1" type="info">{{ $t('deleted') }}</el-tag>
-          <el-tag disable-transitions v-else-if="userDetails.status === 0" type="primary">{{ $t('active') }}
+          <el-tag disable-transitions v-if="userDetails.isDel === isDel.DELETE" type="info">{{ $t('deleted') }}</el-tag>
+          <el-tag disable-transitions v-else-if="userDetails.status === userConst.status.NORMAL" type="primary">{{ $t('active') }}
           </el-tag>
-          <el-tag disable-transitions v-else-if="userDetails.status === 1" type="danger">{{ $t('banned') }}
+          <el-tag disable-transitions v-else-if="userDetails.status === userConst.status.BAN" type="danger">{{ $t('banned') }}
           </el-tag>
         </div>
         <div><span class="details-item-title">{{ $t('registrationIp') }}:</span>{{
@@ -333,10 +333,10 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="rightClickUser.type !== 0">
+          <el-dropdown-item v-if="rightClickUser.type !== userConst.type.ADMIN">
             <template #default>
-              <div class="right-dropdown-item" v-if="rightClickUser.isDel !== 1" @click="setStatus(rightClickUser)" >
-                <Icon icon="ion:reload" v-if="rightClickUser.status" style="margin-left: 1px;margin-right: 1px" width="19" height="19" />
+              <div class="right-dropdown-item" v-if="rightClickUser.isDel !== isDel.DELETE" @click="setStatus(rightClickUser)" >
+                <Icon icon="ion:reload" v-if="rightClickUser.status === userConst.status.BAN" style="margin-left: 1px;margin-right: 1px" width="19" height="19" />
                 <Icon icon="ion:ban-outline" v-else style="margin-left: 1px;margin-right: 1px" width="19" height="19" />
                 <span>{{ setRightStatusName(rightClickUser) }}</span>
               </div>
@@ -362,7 +362,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="rightClickUser.type !== 0" @click="delOneUser(rightClickUser)" >
+          <el-dropdown-item v-if="rightClickUser.type !== userConst.type.ADMIN" @click="delOneUser(rightClickUser)" >
             <template #default>
               <div class="right-dropdown-item" >
                 <Icon icon="uiw:delete" width="18" height="18" style="margin-left: 1px;margin-right: 1px" />
@@ -377,7 +377,9 @@
 </template>
 
 <script setup lang="ts">
+import { isDel, roleConst, timeSortConst, userConst } from '@entity-const'
 import type { Account } from '@entity/account'
+import type { UserListDto } from '@entity/dto/user'
 import type { DropdownInstance, ScrollbarInstance } from 'element-plus'
 import type { UserVo } from '@entity/vo/user'
 import type {UserQuery} from '@/types/user'
@@ -475,12 +477,13 @@ const addForm = reactive({
   type: null as number | null,
 })
 
-const params = reactive({
+const statusFilter = { ALL: -1, DELETED: -2 } as const
+const params = reactive<UserListDto>({
   email: '',
   num: 1,
   size: 15,
-  timeSort: 0,
-  status: -1
+  timeSort: timeSortConst.DESC,
+  status: statusFilter.ALL
 })
 let chooseUser: User | undefined
 const userForm = reactive({
@@ -563,7 +566,7 @@ function cellClassName({row}: {row: User}) {
 
 const handleContextmenu = (row: User, column: unknown, cell: unknown, event: MouseEvent) => {
 
-  if (row.type === 0 && userStore.user?.type !== 0) {
+  if (row.type === userConst.type.ADMIN && userStore.user?.type !== userConst.type.ADMIN) {
     return
   }
 
@@ -691,15 +694,15 @@ function formatterReceive(e: User) {
 }
 
 function setStatusName(user: User) {
-  if (user.isDel === 1) return t('restore')
-  if (user.status === 0) return t('btnBan')
-  if (user.status === 1) return t('enable')
+  if (user.isDel === isDel.DELETE) return t('restore')
+  if (user.status === userConst.status.NORMAL) return t('btnBan')
+  if (user.status === userConst.status.BAN) return t('enable')
 }
 
 function setRightStatusName(user: User) {
-  if (user.isDel === 1) return t('adminDeleteUser')
-  if (user.status === 0) return t('banUser')
-  if (user.status === 1) return t('enableUser')
+  if (user.isDel === isDel.DELETE) return t('adminDeleteUser')
+  if (user.status === userConst.status.NORMAL) return t('banUser')
+  if (user.status === userConst.status.BAN) return t('enableUser')
 }
 
 const tableRowFormatter = (data: {row: User}) => {
@@ -786,13 +789,13 @@ function submit() {
 
 
 function canSend(user: User) {
-  return user.sendAction.hasPerm && user.sendAction.sendType !== 'ban'
+  return user.sendAction.hasPerm && user.sendAction.sendType !== roleConst.sendType.BAN
 }
 
 function formatSendType(user: User) {
-  if (user.sendAction.sendType === 'day') return t('daily')
-  if (user.sendAction.sendType === 'count') return t('total')
-  if (user.sendAction.sendType === 'internal') return t('sendInternal')
+  if (user.sendAction.sendType === roleConst.sendType.DAY) return t('daily')
+  if (user.sendAction.sendType === roleConst.sendType.COUNT) return t('total')
+  if (user.sendAction.sendType === roleConst.sendType.INTERNAL) return t('sendInternal')
 }
 
 function formatSendCount(user: User) {
@@ -812,7 +815,7 @@ function formatSendCount(user: User) {
 
 function toRoleName(type: number) {
 
-  if (type === 0) {
+  if (type === userConst.type.ADMIN) {
     return t('admin')
   }
 
@@ -887,8 +890,8 @@ function restore(user: User) {
     cancelButtonText: t('cancel'),
     type: 'warning'
   }).then(() => {
-    userRestore(user.userId, 0).then(() => {
-      user.isDel = 0
+    userRestore(user.userId, userConst.restoreType.USER_ONLY).then(() => {
+      user.isDel = isDel.NORMAL
       ElMessage({
         message: t('restoreSuccessMsg'),
         type: "success",
@@ -903,7 +906,7 @@ function setStatus(user: User) {
 }
 
 function httpSetStatus(user: User) {
-  const status = user.status ? 0 : 1
+  const status = user.status === userConst.status.BAN ? userConst.status.NORMAL : userConst.status.BAN
   userSetStatus({status: status, userId: user.userId}).then(() => {
     user.status = status
     ElMessage({
@@ -992,8 +995,8 @@ function openSetPwd(user: User) {
 function refresh() {
   params.email = ''
   params.num = 1
-  params.status = -1
-  params.timeSort = 0
+  params.status = statusFilter.ALL
+  params.timeSort = timeSortConst.DESC
   getUserList();
   roleSelectUse().then(list => {
     roleList.length = 0
@@ -1003,7 +1006,7 @@ function refresh() {
 
 function changeTimeSort() {
   params.num = 1
-  params.timeSort = params.timeSort ? 0 : 1
+  params.timeSort = params.timeSort === timeSortConst.ASC ? timeSortConst.DESC : timeSortConst.ASC
   getUserList()
 }
 
@@ -1022,9 +1025,9 @@ function getUserList(loading = true) {
   tableLoading.value = loading
   const newParams: UserQuery = {...params}
 
-  if (newParams.status === -2) {
+  if (newParams.status === statusFilter.DELETED) {
     delete newParams.status
-    newParams.isDel = 1
+    newParams.isDel = isDel.DELETE
   }
   userList(newParams).then(data => {
     users.value = data.list.map(item => ({...item, checkedClass: ''}))

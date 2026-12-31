@@ -1,3 +1,4 @@
+import { roleConst } from '@entity-const'
 import { defineStore } from "pinia";
 import { loginUserInfo } from "@/request/my";
 import type { UserInfoVo } from "@entity/vo/user";
@@ -7,7 +8,7 @@ export const useUserStore = defineStore("user", {
     canSendEmail: (state) => {
       const keys = state.user?.permKeys ?? [];
       return (
-        state.user?.role?.sendType !== "ban" &&
+        state.user?.role?.sendType !== roleConst.sendType.BAN &&
         (keys.includes("*") || keys.includes("email:send"))
       );
     },

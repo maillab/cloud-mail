@@ -54,6 +54,7 @@
 </template>
 
 <script setup lang="ts">
+import { settingConst, timeSortConst } from '@entity-const'
 import type { AllEmailListDto, EmailBatchDeleteDto } from '@entity/dto/email'
 import type {MailScroll} from '@/store/email'
 import type {EmailRow} from '@/types/email'
@@ -118,7 +119,7 @@ function onRefreshSuccess() {
 }
 
 const params = reactive<Pick<AllEmailListDto, 'timeSort'>>({
-  timeSort: 0,
+  timeSort: timeSortConst.DESC,
 })
 
 const clearParams = reactive<EmailBatchDeleteDto>({
@@ -277,7 +278,7 @@ async function pullLatest() {
     }
   } catch (e) {
     if (e && typeof e === 'object' && 'code' in e && (e.code === 401 || e.code === 403)) {
-      settingStore.settings.autoRefresh = 1;
+      settingStore.settings.autoRefresh = settingConst.autoRefresh.CLOSE;
       allEmailWs.sync();
     }
     console.error(e)

@@ -13,6 +13,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { settingConst } from '@entity-const'
 import type { NoticeSettings } from '@/types/setting'
 import account from '@/layout/account/index.vue'
 import {useUiStore} from "@/store/ui";
@@ -43,7 +44,7 @@ let  innerWidth =  window.innerWidth
 let elNotification: ReturnType<typeof ElNotification> | null = null
 
 const accountShow = computed(() => {
-  return uiStore.accountShow && settingStore.settings.manyEmail === 0
+  return uiStore.accountShow && settingStore.settings.manyEmail === settingConst.manyEmail.OPEN
 })
 
 watch(() => uiStore.changeNotice, () => {
@@ -70,7 +71,7 @@ watch(() => uiStore.changePreview, () => {
 
 function showNotice(data: Partial<NoticeSettings>) {
 
-  if (data.notice === 1) {
+  if (data.notice === settingConst.notice.CLOSE) {
     return;
   }
 

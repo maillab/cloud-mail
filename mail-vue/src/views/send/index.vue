@@ -16,6 +16,7 @@
 </template>
 
 <script setup lang="ts">
+import { emailConst, timeSortConst } from '@entity-const'
 import type {MailScroll} from '@/store/email'
 import type {EmailRow} from '@/types/email'
 import {useAccountStore} from "@/store/account";
@@ -73,7 +74,7 @@ function cancelStar(email: EmailRow) {
 function getEmailList(emailId: number, size: number) {
   const accountId =  accountStore.currentAccountId;
   const allReceive = accountStore.currentAccount?.allReceive;
-  return emailList({accountId, allReceive, emailId, timeSort: 0, size, type: 1}, sendStore.searchParams).then(data => {
+  return emailList({accountId, allReceive, emailId, timeSort: timeSortConst.DESC, size, type: emailConst.type.SEND}, sendStore.searchParams).then(data => {
     if (!data.latestEmail) return data
     return {...data, latestEmail: {...data.latestEmail, reqAccountId: accountId, allReceive}}
   })

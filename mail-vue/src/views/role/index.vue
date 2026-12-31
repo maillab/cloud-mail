@@ -19,7 +19,7 @@
           <template #default="props">
             <div class="role-name">
               <span>{{ props.row.name }}</span>
-              <span v-if="props.row.isDefault"><el-tag class="def-tag">{{ $t('default') }}</el-tag></span>
+              <span v-if="props.row.isDefault === roleConst.isDefault.OPEN"><el-tag class="def-tag">{{ $t('default') }}</el-tag></span>
             </div>
           </template>
         </el-table-column>
@@ -117,15 +117,15 @@
             <div>
               <span>{{ node.label }}</span>
               <span class="send-num" v-if="data.permKey === 'email:send'" @click.stop>
-                <el-input-number v-if="form.sendType === 'day' || form.sendType === 'count'" v-model="form.sendCount" controls-position="right" :min="0" :max="99999" size="small"
+                <el-input-number v-if="form.sendType === roleConst.sendType.DAY || form.sendType === roleConst.sendType.COUNT" v-model="form.sendCount" controls-position="right" :min="0" :max="99999" size="small"
                                  :placeholder="$t('total')">
                 </el-input-number>
                   <el-select v-model="form.sendType" placeholder="Select" size="small"
                              :style="`width: ${ locale === 'zh' ? 65 : 85 }px;margin-left: 5px;`">
-                    <el-option :label="$t('total')" value="count"/>
-                    <el-option :label="$t('daily')" value="day"/>
-                    <el-option :label="$t('internal')" value="internal"/>
-                    <el-option v-if="form.sendType === 'ban'" :label="$t('btnBan')" value="ban" disabled/>
+                    <el-option :label="$t('total')" :value="roleConst.sendType.COUNT"/>
+                    <el-option :label="$t('daily')" :value="roleConst.sendType.DAY"/>
+                    <el-option :label="$t('internal')" :value="roleConst.sendType.INTERNAL"/>
+                    <el-option v-if="form.sendType === roleConst.sendType.BAN" :label="$t('btnBan')" :value="roleConst.sendType.BAN" disabled/>
                   </el-select>
               </span>
               <span class="send-num" v-if="data.permKey === 'account:add'" @click.stop>
@@ -149,6 +149,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { roleConst } from '@entity-const'
 import type { TreeInstance } from 'element-plus'
 import type { RoleVo, PermVo } from '@entity/vo/role'
 import type {RoleForm} from '@/types/role'
@@ -191,12 +192,12 @@ const form = reactive<RoleForm>({
   name: '',
   description: null,
   banEmail: [],
-  sendType: 'count',
+  sendType: roleConst.sendType.COUNT,
   sendCount: 0,
   accountCount: 0,
   folderCount: 0,
   sort: 0,
-  isDefault: 0,
+  isDefault: roleConst.isDefault.CLOSE,
   availDomain: []
 })
 
@@ -336,7 +337,7 @@ function resetForm() {
   form.name = ''
   form.description = null
   form.sort = 0
-  form.sendType = 'count'
+  form.sendType = roleConst.sendType.COUNT
   form.sendCount = 0
   form.accountCount = 0
   form.folderCount = 0

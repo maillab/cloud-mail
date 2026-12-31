@@ -36,7 +36,7 @@ import type { CreateEmailOptions, CreateEmailResponse, CreateBatchResponse, Atta
 import orm from '../entity/orm';
 import email from '../entity/email';
 import { emailListRow, allEmailListRow, latestEmailRow, type AdminEmailRow } from '../entity/row/email';
-import { attConst, emailConst, isDel, settingConst } from '../const/entity-const';
+import { accountConst, attConst, emailConst, isDel, roleConst, settingConst, timeSortConst } from '../const/entity-const';
 import { getTableColumns, isNull, and, desc, eq, gt, inArray, notInArray, lt, count, asc, sql, or, like, lte, gte } from 'drizzle-orm';
 import { star } from '../entity/star';
 import settingService from './setting-service';
@@ -100,19 +100,19 @@ const emailService = {
 			if (!accountRow) {
 				throw new BizError(t('noUserAccount'));
 			}
-			allReceive = accountRow.allReceive ? 1 : 0;
+			allReceive = accountRow.allReceive ? accountConst.allReceive.OPEN : accountConst.allReceive.CLOSE;
 		}
 
 		// 列表和总数共用筛选条件，翻页游标仅限制当前页。
 		const filters = this.emailListFilters({
-			userId, accountId, type, allReceive: allReceive ?? 0, trash, folderId, text, searchType, startDate, endDate
+			userId, accountId, type, allReceive: allReceive ?? accountConst.allReceive.CLOSE, trash, folderId, text, searchType, startDate, endDate
 		});
 		// 回收站按创建时间倒序翻页，同一秒创建的邮件用 ID 区分。
 		let cursor;
 		if (trash && emailId && params.createTime) {
 			cursor = sql`(${email.createTime}, ${email.emailId}) < (${params.createTime}, ${emailId})`;
 		} else if (!trash && emailId) {
-			cursor = timeSort ? gt(email.emailId, emailId) : lt(email.emailId, emailId);
+			cursor = timeSort === timeSortConst.ASC ? gt(email.emailId, emailId) : lt(email.emailId, emailId);
 		}
 
 		// 回收站按当前页的邮件逐条查星标，避免关联星标表改变创建时间索引的扫描顺序。
@@ -134,7 +134,7 @@ const emailService = {
 			query.orderBy(desc(email.createTime), desc(email.emailId));
 		} else {
 			query.leftJoin(star, starFilter);
-			query.orderBy(timeSort ? asc(email.emailId) : desc(email.emailId));
+			query.orderBy(timeSort === timeSortConst.ASC ? asc(email.emailId) : desc(email.emailId));
 		}
 
 		const listQuery = query.limit(size);
@@ -151,7 +151,7 @@ const emailService = {
 					eq(email.type, type),
 					eq(email.folderId, 0),
 					eq(email.isDel, isDel.NORMAL),
-					allReceive ? undefined : eq(email.accountId, accountId)
+					allReceive === accountConst.allReceive.OPEN ? undefined : eq(email.accountId, accountId)
 				)).orderBy(desc(email.emailId)).limit(1));
 			}
 		}
@@ -160,7 +160,7 @@ const emailService = {
 		await this.fillMissingSummaries(c, rows);
 		const list = rows.map(item => ({
 			...item,
-			isStar: item.starId != null ? 1 : 0
+			isStar: item.starId != null ? emailConst.isStar.YES : emailConst.isStar.NO
 		}));
 
 		if (cursor) return { list };
@@ -245,7 +245,7 @@ const emailService = {
 			conditions.push(eq(email.folderId, folderId), sql`${email.folderId} > 0`);
 		} else if (!trash) {
 			conditions.push(eq(email.folderId, 0), eq(email.type, type));
-			if (!allReceive) conditions.push(eq(email.accountId, accountId));
+			if (allReceive !== accountConst.allReceive.OPEN) conditions.push(eq(email.accountId, accountId));
 		}
 
 		return conditions.concat(this.mailSearchFilters({ text, searchType, startDate, endDate }, userId));
@@ -353,7 +353,7 @@ const emailService = {
 		if (timeCond) conditions.push(timeCond);
 
 		if (emailId) {
-			conditions.push(timeSort ? gt(email.emailId, emailId) : lt(email.emailId, emailId));
+			conditions.push(timeSort === timeSortConst.ASC ? gt(email.emailId, emailId) : lt(email.emailId, emailId));
 		}
 
 		return conditions;
@@ -529,12 +529,12 @@ const emailService = {
 		if (c.env.admin !== userRow.email) {
 
 			//发件被禁用
-			if (roleRow.sendType === 'ban') {
+			if (roleRow.sendType === roleConst.sendType.BAN) {
 				throw new BizError(t('bannedSend'), 403);
 			}
 
 			//发件被禁用
-			if (roleRow.sendType === 'internal' && !allInternal) {
+			if (roleRow.sendType === roleConst.sendType.INTERNAL && !allInternal) {
 				throw new BizError(t('onlyInternalSend'), 403);
 			}
 
@@ -544,19 +544,19 @@ const emailService = {
 		if (c.env.admin !== userRow.email && roleRow.sendCount) {
 
 			if (Number(userRow.sendCount) >= roleRow.sendCount) {
-				if (roleRow.sendType === 'day') {
+				if (roleRow.sendType === roleConst.sendType.DAY) {
 					throw new BizError(t('daySendLimit'), 403);
 				}
-				if (roleRow.sendType === 'count') {
+				if (roleRow.sendType === roleConst.sendType.COUNT) {
 					throw new BizError(t('totalSendLimit'), 403);
 				}
 			}
 
 			if (Number(userRow.sendCount) + quotaCount > roleRow.sendCount) {
-				if (roleRow.sendType === 'day') {
+				if (roleRow.sendType === roleConst.sendType.DAY) {
 					throw new BizError(t('daySendLack'), 403);
 				}
-				if (roleRow.sendType === 'count') {
+				if (roleRow.sendType === roleConst.sendType.COUNT) {
 					throw new BizError(t('totalSendLack'), 403);
 				}
 			}
@@ -823,7 +823,7 @@ const emailService = {
 			emailData.relation = messageId;
 		}
 		const deliveredCount = receiveEmail.length + ccEmail.length + bccEmail.length;
-		if (roleRow.sendCount && roleRow.sendType !== 'internal') {
+		if (roleRow.sendCount && roleRow.sendType !== roleConst.sendType.INTERNAL) {
 			await userService.incrUserSendCount(c, deliveredCount, userId);
 		}
 
@@ -1190,13 +1190,12 @@ const emailService = {
 		const bouncedEmail = emailDataList.find(emailRow => emailRow.status === emailConst.status.BOUNCED);
 
 
-		let status = emailConst.status.DELIVERED;
+		const status = bouncedEmail ? emailConst.status.BOUNCED : emailConst.status.DELIVERED;
 		let message = ''
 		//如果有拒收邮件，就把发件人的邮件改成拒收
 		if (bouncedEmail) {
 			const messageJson = { message: bouncedEmail.message };
 			message = JSON.stringify(messageJson);
-			status = emailConst.status.BOUNCED;
 		}
 
 		await orm(c).update(email).set({ status, message: message }).where(eq(email.emailId, sendEmailData.emailId)).run();
@@ -1328,7 +1327,7 @@ const emailService = {
 			if (!accountRow) {
 				throw new BizError(t('noUserAccount'));
 			}
-			allReceive = accountRow.allReceive ? 1 : 0;
+			allReceive = accountRow.allReceive ? accountConst.allReceive.OPEN : accountConst.allReceive.CLOSE;
 		}
 
 		const list = await orm(c).select(emailListRow).from(email)
@@ -1343,7 +1342,7 @@ const emailService = {
 					eq(email.userId, userId),
 					eq(email.isDel, isDel.NORMAL),
 					eq(account.isDel, isDel.NORMAL),
-					allReceive ? undefined : eq(email.accountId, accountId),
+					allReceive === accountConst.allReceive.OPEN ? undefined : eq(email.accountId, accountId),
 					eq(email.type, emailConst.type.RECEIVE)
 				))
 			.orderBy(desc(email.emailId))
@@ -1403,7 +1402,7 @@ const emailService = {
 			.from(email)
 			.leftJoin(user, eq(email.userId, user.userId))
 			.where(listWhere)
-			.orderBy(timeSort ? asc(email.emailId) : desc(email.emailId))
+			.orderBy(timeSort === timeSortConst.ASC ? asc(email.emailId) : desc(email.emailId))
 			.limit(size);
 
 		if (emailId) {

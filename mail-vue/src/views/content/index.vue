@@ -5,9 +5,9 @@
       <ActionTip v-if="hasPerm('email:delete')" :label="t(emailStore.contentData.delType === 'trash' ? 'deletePermanently' : 'delete')">
         <Icon class="icon" icon="uiw:delete" width="16" height="16" @click="handleDelete"/>
       </ActionTip>
-      <ActionTip v-if="summary && emailStore.contentData.showStar" :label="t(summary.isStar ? 'unstar' : 'star')">
+      <ActionTip v-if="summary && emailStore.contentData.showStar" :label="t(summary.isStar === emailConst.isStar.YES ? 'unstar' : 'star')">
         <span class="star">
-          <Icon class="icon" @click="changeStar" v-if="summary.isStar" icon="fluent-color:star-16" width="20" height="20"/>
+          <Icon class="icon" @click="changeStar" v-if="summary.isStar === emailConst.isStar.YES" icon="fluent-color:star-16" width="20" height="20"/>
           <Icon class="icon" @click="changeStar" v-else icon="solar:star-line-duotone" width="18.5" height="18.5"/>
         </span>
       </ActionTip>
@@ -59,9 +59,9 @@
                 <div>{{ formatDetailDate(email.createTime) }}</div>
               </div>
             </div>
-            <el-alert v-if="email.status === 3" :closable="false" :title="toMessage(email.message)" class="email-msg" type="error" show-icon />
-            <el-alert v-if="email.status === 4" :closable="false" :title="$t('complained')" class="email-msg" type="warning" show-icon />
-            <el-alert v-if="email.status === 5" :closable="false" :title="$t('delayed')" class="email-msg" type="warning" show-icon />
+            <el-alert v-if="email.status === emailConst.status.BOUNCED" :closable="false" :title="toMessage(email.message)" class="email-msg" type="error" show-icon />
+            <el-alert v-if="email.status === emailConst.status.COMPLAINED" :closable="false" :title="$t('complained')" class="email-msg" type="warning" show-icon />
+            <el-alert v-if="email.status === emailConst.status.DELAYED" :closable="false" :title="$t('delayed')" class="email-msg" type="warning" show-icon />
           </div>
           <el-scrollbar v-if="detail" class="htm-scrollbar" :class="!email.attList?.length ? 'bottom-distance' : ''">
             <ShadowHtml class="shadow-html" :html="formatImage(email.content)" v-if="email.content" />
@@ -103,6 +103,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { emailConst } from '@entity-const'
 import {recipients} from '@/utils/mail-recipients'
 import ActionTip from '@/components/email-scroll/action-tip.vue'
 import {hasPerm} from '@/perm/perm'
@@ -126,7 +127,6 @@ import {useSettingStore} from "@/store/setting";
 import {allEmailDelete} from "@/request/all-email";
 import {useUiStore} from "@/store/ui";
 import {useI18n} from "vue-i18n";
-import {EmailUnreadEnum} from "@/enums/email-enum";
 const { t } = useI18n()
 
 const uiStore = useUiStore();
@@ -176,8 +176,8 @@ onMounted(async () => {
     }
     await nextTick()
   }
-  if (email.value && emailStore.contentData.showUnread && !admin && readState(email.value) === EmailUnreadEnum.UNREAD) {
-    setReadState([email.value.emailId], EmailUnreadEnum.READ, emailRead)
+  if (email.value && emailStore.contentData.showUnread && !admin && readState(email.value) === emailConst.unread.UNREAD) {
+    setReadState([email.value.emailId], emailConst.unread.READ, emailRead)
   }
 })
 
@@ -294,19 +294,21 @@ async function changeStar() {
   if (!item) return
   const id = item.emailId
   const inTrash = emailStore.contentData.delType === 'trash'
-  const next = item.isStar ? 0 : 1
+  const previous = item.isStar
+  const adding = previous !== emailConst.isStar.YES
+  const next = adding ? emailConst.isStar.YES : emailConst.isStar.NO
   item.isStar = next
   try {
-    await (next ? starAdd(id) : starCancel(id))
+    await (adding ? starAdd(id) : starCancel(id))
   } catch (error) {
-    item.isStar = 1 - next
+    item.isStar = previous
     console.error(error)
     return
   }
   emailStore.updateCachedEmail(id, {isStar: next})
   // 回收站的邮件在恢复后才进入星标列表。
   if (inTrash) return
-  if (next) emailStore.starScroll?.addItem(item)
+  if (adding) emailStore.starScroll?.addItem(item)
   else emailStore.starScroll?.deleteEmail([id])
 }
 
