@@ -16,6 +16,63 @@ const dbInit = {
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
 		await this.v3_7DB(c);
+		await this.v3_8DB(c);
+		await this.v3_10DB(c);
+	},
+
+	// 3.10 Bark 推送地址改为按用户保存，不再使用全局配置。
+	async v3_10DB(c) {
+		try {
+			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS bark_config (
+				user_id INTEGER PRIMARY KEY NOT NULL,
+				push_urls TEXT NOT NULL DEFAULT '',
+				enabled INTEGER NOT NULL DEFAULT 0,
+				create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`).run();
+		} catch (error) {
+			this.handleMigrationError(error);
+		}
+	},
+
+	// 3.8 增加 Web Push 订阅与 VAPID 配置。
+	async v3_8DB(c) {
+		const db = c.env.db;
+		const settingColumns = [
+			`ALTER TABLE setting ADD COLUMN web_push_status INTEGER NOT NULL DEFAULT 1`,
+			`ALTER TABLE setting ADD COLUMN vapid_subject TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE setting ADD COLUMN vapid_public_key TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE setting ADD COLUMN vapid_private_key TEXT NOT NULL DEFAULT ''`
+		];
+
+		for (const sqlText of settingColumns) {
+			try {
+				await db.prepare(sqlText).run();
+			} catch (error) {
+				this.handleMigrationError(error);
+			}
+		}
+
+		try {
+			await db.batch([
+				db.prepare(`CREATE TABLE IF NOT EXISTS push_subscription (
+					push_id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+					user_id INTEGER NOT NULL,
+					endpoint TEXT NOT NULL UNIQUE,
+					p256dh TEXT NOT NULL,
+					auth TEXT NOT NULL,
+					expiration_time INTEGER,
+					origin TEXT NOT NULL,
+					user_agent TEXT NOT NULL DEFAULT '',
+					created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+					updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+					last_success_at DATETIME
+				)`),
+				db.prepare('CREATE INDEX IF NOT EXISTS idx_push_subscription_user ON push_subscription(user_id)')
+			]);
+		} catch (error) {
+			this.handleMigrationError(error);
+		}
 	},
 
 	// 3.7 记录邮件移入回收站的时间，并初始化文件夹、回收站清理和文件夹权限。

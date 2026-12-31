@@ -20,4 +20,6 @@ import '../api/analysis-api'
 import '../api/reg-key-api'
 import '../api/telegram-api'
 import '../api/oauth-api'
+import '../api/bark-api'
+import '../api/push-api'
 export default app;

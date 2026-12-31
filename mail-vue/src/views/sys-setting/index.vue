@@ -251,6 +251,15 @@
                 </div>
               </div>
               <div class="setting-item">
+                <div><span>{{ $t('webPush') }}</span></div>
+                <div class="forward">
+                  <span>{{ setting.webPushStatus === 0 ? $t('enabled') : $t('disabled') }}</span>
+                  <el-button class="opt-button" size="small" type="primary" @click="openWebPushSetting">
+                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                  </el-button>
+                </div>
+              </div>
+              <div class="setting-item">
                 <div><span>{{ $t('forwardingRules') }}</span></div>
                 <div class="forward">
                   <span>{{ setting.ruleType === 0 ? $t('forwardAll') : $t('rules') }}</span>
@@ -698,6 +707,51 @@ Authorization: &lt;secret&gt;</pre>
         </template>
       </el-dialog>
       <el-dialog
+          v-model="webPushSettingShow"
+          class="forward-dialog"
+      >
+        <template #header>
+          <div class="forward-head">
+            <span class="forward-set-title">{{ $t('webPush') }}</span>
+            <el-tooltip effect="dark" :content="$t('webPushAdminDesc')">
+              <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+            </el-tooltip>
+          </div>
+        </template>
+        <div class="forward-set-body web-push-admin">
+          <div class="dialog-hint">{{ $t('webPushAdminDesc') }}</div>
+          <div>
+            <div class="dialog-label">{{ $t('webPushSubject') }}</div>
+            <el-input v-model="webPushSubject" placeholder="mailto:admin@example.com"/>
+            <div class="dialog-hint">{{ $t('webPushSubjectDesc') }}</div>
+          </div>
+          <div class="vapid-row">
+            <span>
+              {{ $t('webPushVapidStatus') }}:
+              {{ setting.webPushConfigured ? $t('webPushVapidConfigured') : $t('webPushVapidMissing') }}
+            </span>
+            <el-button :loading="vapidResetting" :disabled="settingLoading" @click="resetWebPushVapid">
+              {{ $t('webPushVapidReset') }}
+            </el-button>
+          </div>
+          <div class="web-push-device">
+            <div class="dialog-label">{{ $t('webPushCurrentDevice') }}</div>
+            <WebPushSettings ref="webPushSettingsRef"/>
+          </div>
+        </div>
+        <template #footer>
+          <div class="dialog-footer">
+            <el-switch v-model="webPushStatus" :active-value="0" :inactive-value="1" :active-text="$t('enable')"
+                       :inactive-text="$t('disable')"/>
+            <div class="webhook-footer-right">
+              <el-button :loading="settingLoading" type="primary" @click="webPushSave">
+                {{ $t('save') }}
+              </el-button>
+            </div>
+          </div>
+        </template>
+      </el-dialog>
+      <el-dialog
           v-model="forwardRulesShow"
           class="forward-dialog"
       >
@@ -928,6 +982,7 @@ Authorization: &lt;secret&gt;</pre>
 <script setup>
 import {computed, defineOptions, nextTick, reactive, ref} from "vue";
 import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet} from "@/request/setting.js";
+import {resetVapid} from "@/request/push.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import {useUserStore} from "@/store/user.js";
@@ -938,6 +993,7 @@ import {storeToRefs} from "pinia";
 import {debounce} from 'lodash-es'
 import {isDomain, isEmail, isIpUrl} from "@/utils/verify-utils.js";
 import loading from "@/components/loading/index.vue";
+import WebPushSettings from "@/components/web-push-settings/index.vue";
 import {getTextWidth} from "@/utils/text.js";
 import {fileToBase64} from "@/utils/file-utils.js"
 import {useI18n} from 'vue-i18n';
@@ -972,6 +1028,7 @@ const tgSettingShow = ref(false)
 const noticePopupShow = ref(false)
 const thirdEmailShow = ref(false)
 const webhookShow = ref(false)
+const webPushSettingShow = ref(false)
 const forwardRulesShow = ref(false)
 const emailPrefixShow = ref(false)
 const showResendList = ref(false)
@@ -1064,6 +1121,10 @@ const webhookStatus = ref(1)
 const webhookRetry = ref(0)
 const webhookSecret = ref('')
 const webhookFormatShow = ref(false)
+const webPushStatus = ref(1)
+const webPushSubject = ref('')
+const vapidResetting = ref(false)
+const webPushSettingsRef = ref(null)
 const webhookPayloadExample = `{
   "emailId": 1,
   "sendEmail": "hello@example.com",
@@ -1098,7 +1159,7 @@ function maskSiteKey(value) {
 
 function getSettings() {
   settingReady.value = false
-  settingQuery().then(settingData => {
+  return settingQuery().then(settingData => {
     setting.value = settingData
     settingStore.domainList = settingData.domainList;
     resendTokenForm.domain = setting.value.domainList[0]
@@ -1282,6 +1343,13 @@ function openWebhookSetting() {
   webhookShow.value = true
 }
 
+function openWebPushSetting() {
+  webPushStatus.value = setting.value.webPushStatus ?? 1
+  webPushSubject.value = setting.value.vapidSubject || ''
+  webPushSettingShow.value = true
+  nextTick(() => webPushSettingsRef.value?.refresh())
+}
+
 function openEmailPrefix() {
   emailPrefixShow.value = true
 }
@@ -1419,6 +1487,46 @@ function webhookSave() {
     webhookSecret: webhookSecret.value.trim()
   }
   editSetting(form)
+}
+
+function webPushSave() {
+  editSetting({
+    webPushStatus: webPushStatus.value,
+    vapidSubject: webPushSubject.value.trim()
+  })
+}
+
+async function resetWebPushVapid() {
+  if (vapidResetting.value) return
+  try {
+    await ElMessageBox.confirm(
+      t('webPushVapidResetConfirm'),
+      t('webPushVapidReset'),
+      {
+        confirmButtonText: t('confirm'),
+        cancelButtonText: t('cancel'),
+        type: 'warning'
+      }
+    )
+  } catch {
+    return
+  }
+  vapidResetting.value = true
+  try {
+    await resetVapid()
+    ElMessage({
+      message: t('webPushVapidResetSuccess'),
+      type: 'success',
+      plain: true
+    })
+    await getSettings()
+    await nextTick()
+    webPushSettingsRef.value?.refresh()
+  } catch {
+    // The request interceptor displays the server's error message.
+  } finally {
+    vapidResetting.value = false
+  }
 }
 
 
@@ -1661,6 +1769,9 @@ function backupSetting() {
   delete settingForm.resendTokens
   delete settingForm.siteKey
   delete settingForm.secretKey
+  delete settingForm.vapidPrivateKey
+  delete settingForm.vapidPublicKey
+  delete settingForm.webPushConfigured
   backup = JSON.stringify(setting.value)
 }
 
@@ -1682,6 +1793,9 @@ function change(e) {
   delete settingForm.s3AccessKey
   delete settingForm.s3SecretKey
   delete settingForm.tgBotToken
+  delete settingForm.vapidPrivateKey
+  delete settingForm.vapidPublicKey
+  delete settingForm.webPushConfigured
   delete settingForm.resendTokens
   editSetting(settingForm, false)
 }
@@ -1726,6 +1840,7 @@ function editSetting(settingForm, refreshStatus = true) {
     tgSettingShow.value = false
     thirdEmailShow.value = false
     webhookShow.value = false
+    webPushSettingShow.value = false
     forwardRulesShow.value = false
     addVerifyCountShow.value = false
     regVerifyCountShow.value = false
@@ -1929,6 +2044,42 @@ function editSetting(settingForm, refreshStatus = true) {
   &.open {
     transform: rotate(180deg);
   }
+}
+
+.dialog-hint {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.dialog-label {
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.web-push-admin {
+  gap: 14px;
+
+  > * {
+    margin-bottom: 0 !important;
+  }
+}
+
+.vapid-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.web-push-device {
+  padding-top: 14px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .notice-popup-item {

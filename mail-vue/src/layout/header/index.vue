@@ -120,6 +120,7 @@ import allEmailSearch from '@/components/all-email-search/index.vue'
 import {useEmailStore} from '@/store/email.js'
 import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder.js'
 import {useSendStore} from '@/store/send.js'
+import {clearWebPushOnLogout} from '@/utils/web-push.js'
 
 const {t} = useI18n();
 const route = useRoute();
@@ -266,8 +267,10 @@ function changeAside() {
   uiStore.asideShow = !uiStore.asideShow
 }
 
-function clickLogout() {
+async function clickLogout() {
+  if (logoutLoading.value) return
   logoutLoading.value = true
+  await clearWebPushOnLogout()
   logout().then(() => {
     localStorage.removeItem("token")
     router.replace('/login')

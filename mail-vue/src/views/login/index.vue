@@ -497,7 +497,13 @@ async function saveToken(token) {
   localStorage.setItem('token', token)
   refreshWebsiteConfig()
   await initUser()
-  await router.replace({name: 'layout'})
+  const redirect = sessionStorage.getItem('loginRedirect')
+  sessionStorage.removeItem('loginRedirect')
+  if (redirect && redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.startsWith('/login')) {
+    await router.replace(redirect)
+  } else {
+    await router.replace({name: 'layout'})
+  }
   uiStore.showNotice()
   oauthLoading.value = false;
   bindLoading.value = false;
