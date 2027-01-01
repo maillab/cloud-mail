@@ -10,15 +10,21 @@ import {t} from '../i18n/i18n'
 import verifyRecordService from './verify-record-service';
 import userContext from '../security/user-context';
 import domainUtils from '../utils/domain-uitls';
+import userService from './user-service';
 import { dbInit } from '../init/init';
 
 const settingService = {
 
 	async refresh(c) {
-		const settingRow = await orm(c).select().from(setting).get();
+		const [settingRow, cached] = await Promise.all([
+			orm(c).select().from(setting).get(),
+			c.env.kv.get(KvConst.SETTING, { type: 'json' })
+		]);
 		settingRow.resendTokens = JSON.parse(settingRow.resendTokens);
 		settingRow.r2Domain = '';
 		settingRow.version = constant.SETTING_VERSION;
+		settingRow.admin = cached?.admin;
+		await this.syncAdmin(c, settingRow);
 		await c.env.kv.put(KvConst.SETTING, JSON.stringify(settingRow));
 		return this.load(c, settingRow);
 	},
@@ -26,7 +32,7 @@ const settingService = {
 	async query(c) {
 
 		const current = c.get?.('setting');
-		if (current?.version === constant.SETTING_VERSION) {
+		if (current?.version === constant.SETTING_VERSION && this.adminCacheMatches(c.env, current)) {
 			return current;
 		}
 
@@ -37,7 +43,22 @@ const settingService = {
 			return this.refresh(c);
 		}
 
+		if (await this.syncAdmin(c, setting)) {
+			await c.env.kv.put(KvConst.SETTING, JSON.stringify(setting));
+		}
+
 		return this.load(c, setting);
+	},
+
+	async syncAdmin(c, setting) {
+		if (this.adminCacheMatches(c.env, setting)) return false;
+		setting.admin = c.env.admin && c.env.password ? await userService.initAdmin(c) : undefined;
+		return true;
+	},
+
+	adminCacheMatches(env, cached) {
+		if (cached?.admin) return cached.admin === env.admin;
+		return !env.admin || !env.password;
 	},
 
 	load(c, setting) {
@@ -123,6 +144,10 @@ const settingService = {
 	},
 
 	async set(c, params) {
+		const days = params.trashCleanDays;
+		if (days !== undefined && (!Number.isSafeInteger(days) || days < 0 || days > 3650)) {
+			throw new BizError(t('invalidTrashCleanDays'));
+		}
 		const settingData = await this.query(c);
 		let resendTokens = { ...settingData.resendTokens, ...params.resendTokens };
 		Object.keys(resendTokens).forEach(domain => {
@@ -219,6 +244,7 @@ const settingService = {
 			manyEmail: settingRow.manyEmail,
 			addEmail: settingRow.addEmail,
 			autoRefresh: settingRow.autoRefresh,
+			trashCleanDays: settingRow.trashCleanDays,
 			addEmailVerify: settingRow.addEmailVerify,
 			registerVerify: settingRow.registerVerify,
 			loginVerify: settingRow.loginVerify,

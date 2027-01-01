@@ -36,20 +36,20 @@ import Header from '@/layout/header/index.vue'
 import Main from '@/layout/main/index.vue'
 import account from '@/layout/account/index.vue'
 import writer from '@/layout/write/index.vue'
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, watch } from 'vue'
+import {useMediaQuery} from '@vueuse/core'
 import {useUiStore} from "@/store/ui.js";
 import {useWriterStore} from "@/store/writer.js";
 
 const uiStore = useUiStore();
 const writerStore = useWriterStore();
-const isMobile = ref(window.innerWidth < 1025)
-const handleResize = () => {
-  isMobile.value = window.innerWidth < 1025
-  uiStore.asideShow = window.innerWidth > 1024;
-  if (!isMobile.value) {
+const isMobile = useMediaQuery('(max-width: 1024px)')
+watch(isMobile, mobile => {
+  uiStore.asideShow = !mobile
+  if (!mobile) {
     uiStore.closeAccountPanel()
   }
-}
+}, {immediate: true})
 
 // 窄屏走抽屉，宽屏走「收起成图标栏」
 const asideCollapsed = computed(() => !isMobile.value && uiStore.asideCollapse)
@@ -61,14 +61,6 @@ const asideClass = computed(() => {
   return asideCollapsed.value ? 'aside-show aside-rail' : 'aside-show'
 })
 
-onMounted(() => {
-  window.addEventListener('resize', handleResize)
-  handleResize()
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleResize)
-})
 </script>
 
 <style lang="scss" scoped>
@@ -118,6 +110,11 @@ onBeforeUnmount(() => {
 }
 
 .main-container {
+  --account-panel-width: 260px;
+  --mail-checkbox-width: 36px;
+  --mail-star-width: 30px;
+  --mail-sender-width: 170px;
+  --mail-subject-padding: 5px;
   min-height: 100%;
   background: var(--el-bg-color);
   overflow-y: auto;

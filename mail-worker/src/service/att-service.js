@@ -5,39 +5,55 @@ import r2Service from './r2-service';
 import constant from '../const/constant';
 import fileUtils from '../utils/file-utils';
 import { attConst } from '../const/entity-const';
-import { parseHTML } from 'linkedom';
+import { imageTags, renderTags } from '../utils/html-tags';
 import { v4 as uuidv4 } from 'uuid';
 import domainUtils from '../utils/domain-uitls';
 import settingService from "./setting-service";
 import proxyService from './proxy-service';
 import { ATT_CACHE_CONTROL, isDangerousAttType, isSafeInlineAtt } from '../utils/att-headers';
+import { sleep } from '../utils/time-utils';
+import { errorDetails } from '../error/error-details';
 
 const attService = {
 
-	async addAtt(c, attachments) {
+	async prepareAttachments(attachments) {
+		for (const attachment of attachments) {
+			attachment.key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(attachment.content) + fileUtils.getExtFileName(attachment.filename);
+			attachment.size = attachment.content.length ?? attachment.content.byteLength;
+		}
+	},
 
-		for (let attachment of attachments) {
-
-			let metadate = {
+	async uploadAttachments(c, attachments, emailId) {
+		const maxAttempts = 3;
+		for (const [index, attachment] of attachments.entries()) {
+			const metadata = {
 				contentType: isDangerousAttType(attachment.mimeType)
 					? 'application/octet-stream'
 					: attachment.mimeType,
 			}
 
 			if (attachment.contentId) {
-				metadate.cacheControl = ATT_CACHE_CONTROL
-				metadate.contentDisposition = isSafeInlineAtt(attachment.mimeType)
+				metadata.cacheControl = ATT_CACHE_CONTROL
+				metadata.contentDisposition = isSafeInlineAtt(attachment.mimeType)
 					? `inline;filename=${attachment.filename}`
 					: `attachment;filename=${attachment.filename}`
 			} else {
-				metadate.contentDisposition = `attachment;filename=${attachment.filename}`
+				metadata.contentDisposition = `attachment;filename=${attachment.filename}`
 			}
 
-			await r2Service.putObj(c, attachment.key, attachment.content, metadate);
-
+			for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+				try {
+					await r2Service.putObj(c, attachment.key, attachment.content, metadata);
+					break;
+				} catch (error) {
+					if (attempt === maxAttempts) {
+						console.error({ operation: 'attachment.upload', emailId, index, attempt, ...errorDetails(error) });
+						break;
+					}
+					await sleep(attempt * 1000);
+				}
+			}
 		}
-
-		await orm(c).insert(att).values(attachments).run();
 	},
 
 	list(c, params, userId) {
@@ -57,23 +73,21 @@ const attService = {
 
 		const { r2Domain } = await settingService.query(c);
 
-		const { document } = parseHTML(content);
-
-		const images = Array.from(document.querySelectorAll('img'));
+		const images = imageTags(content);
 
 		let imageDataList = [];
 
 		for (const img of images) {
 
 			//邮件正文base64图片转cid附件
-			const src = img.getAttribute('src');
+			const src = img.attrs.get('src');
 			if (src && src.startsWith('data:image')) {
 				const file = fileUtils.base64ToFile(src);
 				const buff = await file.arrayBuffer();
 				const cid = uuidv4().replace(/-/g, '');
 				const key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(buff) + fileUtils.getExtFileName(file.name);
 
-				img.setAttribute('src', 'cid:' + cid);
+				img.attrs.set('src', 'cid:' + cid);
 
 				const attData = {};
 				attData.key = key;
@@ -90,7 +104,7 @@ const attService = {
 			// TinyMCE 可能把路径收成 ../attachments 或 /attachments
 			const proxyUrl = proxyService.fromProxyPath(src);
 			if (proxyUrl) {
-				img.setAttribute('src', proxyUrl);
+				img.attrs.set('src', proxyUrl);
 			}
 
 			const attKey = this.fromAttSrc(src);
@@ -101,7 +115,7 @@ const attService = {
 			if (fromOss || attKey) {
 
 				const cid = uuidv4().replace(/-/g, '')
-				img.setAttribute('src', 'cid:' + cid);
+				img.attrs.set('src', 'cid:' + cid);
 
 				const attData = {};
 
@@ -119,13 +133,13 @@ const attService = {
 
 			}
 
-			const hasInlineWidth = img.hasAttribute('width');
-			const style = img.getAttribute('style') || '';
+			const hasInlineWidth = img.attrs.has('width');
+			const style = img.attrs.get('style') || '';
 			const hasStyleWidth = /(^|\s)width\s*:\s*[^;]+/.test(style);
 
 			if (!hasInlineWidth && !hasStyleWidth) {
 				const newStyle = (style ? style.trim().replace(/;$/, '') + '; ' : '') + 'max-width: 100%;';
-				img.setAttribute('style', newStyle);
+				img.attrs.set('style', newStyle);
 			}
 		}
 
@@ -159,43 +173,21 @@ const attService = {
 
 		imageDataList = imageDataList.filter(image => image.content);
 
-		return { imageDataList, html: document.toString() };
+		return { imageDataList, html: renderTags(content, images) };
 	},
 
-	async saveSendAtt(c, attList, userId, accountId, emailId) {
-
-		const attDataList = [];
-
-		for (let att of attList) {
-			att.buff = fileUtils.base64ToUint8Array(att.content);
-			att.key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(att.buff) + fileUtils.getExtFileName(att.filename);
-			const attData = { userId, accountId, emailId };
-			attData.key = att.key;
-			attData.size = att.buff.length;
-			attData.filename = att.filename;
-			attData.mimeType = att.type;
-			attData.type = attConst.type.ATT;
-			attDataList.push(attData);
+	async prepareSendAttachments(attachments) {
+		const files = [];
+		for (const { content, filename, type } of attachments) {
+			const buff = fileUtils.base64ToUint8Array(content);
+			const key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(buff) + fileUtils.getExtFileName(filename);
+			files.push({ key, filename, mimeType: type, size: buff.length, type: attConst.type.ATT, buff });
 		}
-
-		await orm(c).insert(att).values(attDataList).run();
-
-		for (let att of attList) {
-			await r2Service.putObj(c, att.key, att.buff, {
-				contentType: att.type,
-				contentDisposition: `attachment;filename=${att.filename}`
-			});
-		}
-
+		return files;
 	},
 
-	async saveArticleAtt(c, attDataList, userId, accountId, emailId) {
-
-		for (let attData of attDataList) {
-			attData.userId = userId;
-			attData.emailId = emailId;
-			attData.accountId = accountId;
-			attData.type = attConst.type.EMBED;
+	async uploadSentAttachments(c, images, files) {
+		for (const attData of images) {
 			if (!attData.buff) {
 				continue;
 			}
@@ -208,10 +200,13 @@ const attService = {
 					? `inline;filename=${attData.filename}`
 					: `attachment;filename=${attData.filename}`
 			});
-			delete attData.buff;
 		}
-
-		await orm(c).insert(att).values(attDataList).run();
+		for (const file of files) {
+			await r2Service.putObj(c, file.key, file.buff, {
+				contentType: file.mimeType,
+				contentDisposition: `attachment;filename=${file.filename}`
+			});
+		}
 
 	},
 

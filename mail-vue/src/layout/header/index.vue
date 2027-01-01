@@ -1,10 +1,10 @@
 <template>
-  <div class="header">
+  <div class="header" :class="{ 'account-show': accountPanelShow, 'folder-header': currentFolder }">
     <div class="header-btn">
       <hanburger @click="changeAside"></hanburger>
-      <span class="breadcrumb-item">{{ $t(route.meta.title) }}</span>
+      <span class="breadcrumb-item">{{ currentFolder?.name || $t(route.meta.title) }}</span>
     </div>
-    <div v-perm="'email:send'" class="writer-box" @click="openSend">
+    <div class="writer-box" @click="openSend">
       <div class="writer">
         <Icon icon="hugeicons:quill-write-01" width="22" height="22"/>
       </div>
@@ -20,10 +20,19 @@
     <email-search
       v-else-if="showSentSearch"
       :store="sendStore"
-      :search-options="sentSearchOptions"
+      :search-options="mixedSearchOptions"
       class="header-search"
       @search="returnToList('send')"
       @reset="returnToList('send')"
+    />
+    <email-search
+      v-else-if="mailboxSearch"
+      :key="mailboxSearch.key"
+      :store="mailboxSearch.store"
+      :search-options="mixedSearchOptions"
+      class="header-search"
+      @search="returnToList(mailboxSearch.route)"
+      @reset="returnToList(mailboxSearch.route)"
     />
     <all-email-search
       v-else-if="showAllMailSearch"
@@ -137,6 +146,7 @@ import {useWriterStore} from "@/store/writer.js"
 import emailSearch from '@/components/email-search/index.vue'
 import allEmailSearch from '@/components/all-email-search/index.vue'
 import {useEmailStore} from '@/store/email.js'
+import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder.js'
 import {useSendStore} from '@/store/send.js'
 
 const {t} = useI18n();
@@ -147,6 +157,7 @@ const uiStore = useUiStore();
 const writerStore = useWriterStore();
 const emailStore = useEmailStore()
 const sendStore = useSendStore()
+const currentFolder = useCurrentFolder()
 const logoutLoading = ref(false)
 const userDropdownRef = ref(null)
 const userCardVisible = ref(false)
@@ -158,12 +169,29 @@ const inboxSearchOptions = computed(() => [
   {label: t('sender'), type: 'sender'},
   {label: t('searchSenderAddress'), type: 'senderAddress'},
 ])
-const sentSearchOptions = computed(() => [
-  {label: t('subject'), type: 'subject'},
-  {label: t('searchSummaryContent'), type: 'content'},
+const mixedSearchOptions = computed(() => [
+  ...inboxSearchOptions.value,
   {label: t('searchRecipientAddress'), type: 'recipientAddress'},
 ])
-const accountPanelShow = computed(() => uiStore.accountShow && hasPerm('account:query'))
+const mailboxSearch = computed(() => {
+  let key, target
+  if (route.name === 'draft') {
+    key = 'draft'
+  } else if (route.name === 'star' || isMailboxDetail('starred')) {
+    key = 'star'
+  } else if (route.name === 'trash' || isMailboxDetail('trash')) {
+    key = 'trash'
+  } else {
+    const folder = isMailboxDetail('folder')
+      ? emailStore.folders.find(item => item.folderId === emailStore.contentData.email?.folderId)
+      : currentFolder.value
+    if (!folder) return null
+    key = 'folder:' + folder.folderId
+    target = folderRoute(folder.name)
+  }
+  return {key, route: target ?? {name: key}, store: emailStore.mailboxSearch(key)}
+})
+const accountPanelShow = computed(() => uiStore.accountShow && settingStore.settings.manyEmail === 0 && hasPerm('account:query'))
 const showInboxSearch = computed(() =>
   route.meta.name === 'email' || isMailboxDetail('inbox')
 )
@@ -178,9 +206,9 @@ function isMailboxDetail(mailbox) {
   return route.meta.name === 'content' && route.params.mailbox === mailbox
 }
 
-function returnToList(listName) {
+function returnToList(target) {
   if (route.meta.name !== 'content') return
-  router.push({name: listName})
+  router.push(typeof target === 'string' ? {name: target} : target)
 }
 
 const MANAGE_ITEMS = [
@@ -206,16 +234,12 @@ const accountCount = computed(() => {
 
 const sendType = computed(() => {
 
-  if (settingStore.settings.send === 1) {
-    return t('disabled')
-  }
-
-  if (!hasPerm('email:send')) {
+  if (!userStore.canSendEmail) {
     return t('unauthorized')
   }
 
-  if (userStore.user.role.sendType === 'ban') {
-    return t('sendBanned')
+  if (settingStore.settings.send === 1) {
+    return t('disabled')
   }
 
   if (userStore.user.role.sendType === 'internal') {
@@ -238,11 +262,7 @@ const sendType = computed(() => {
 const sendCount = computed(() => {
 
 
-  if (!hasPerm('email:send')) {
-    return null
-  }
-
-  if (userStore.user.role.sendType === 'ban') {
+  if (!userStore.canSendEmail) {
     return null
   }
 
@@ -512,7 +532,6 @@ onBeforeUnmount(() => {
   min-width: 0;
   max-width: 460px;
   margin: 0 12px;
-
   @media (max-width: 767px) {
     flex: 0 0 auto;
     margin: 0 2px;
@@ -563,6 +582,7 @@ onBeforeUnmount(() => {
 }
 
 .breadcrumb-item {
+  min-width: 0;
   font-weight: 500;
   font-size: 14px;
   color: var(--el-text-color-primary);

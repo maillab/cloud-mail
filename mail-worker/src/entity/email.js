@@ -8,6 +8,7 @@ export const email = sqliteTable('email', {
 	accountId: integer('account_id').notNull(),
 	userId: integer('user_id').notNull(),
 	subject: text('subject'),
+	summary: text('summary'),
 	code: text('code').default('').notNull(),
 	text: text('text'),
 	content: text('content'),
@@ -25,6 +26,8 @@ export const email = sqliteTable('email', {
 	message: text('message'),
 	unread: integer('unread').default(0).notNull(),
 	createTime: text('create_time').default(sql`CURRENT_TIMESTAMP`).notNull(),
+	folderId: integer('folder_id').default(0).notNull(),
+	trashTime: text('trash_time'),
 	isDel: integer('is_del').default(0).notNull()
 });
 export default email

@@ -1,6 +1,6 @@
 name = "cloud-mail-dev"
 main = "src/index.js"
-compatibility_date = "2025-06-04"
+compatibility_date = "2026-12-07"
 keep_vars = true
 
 [observability]

@@ -9,7 +9,7 @@
           </span>
         </div>
 
-        <el-tooltip v-if="canSend" :disabled="!collapsed" :content="$t('compose')" placement="right">
+        <el-tooltip :disabled="!collapsed" :content="$t('compose')" placement="right">
           <button type="button" class="compose-btn" @click="openWrite">
             <Icon icon="hugeicons:quill-write-01" width="20" height="20"/>
             <span class="compose-text">{{ $t('compose') }}</span>
@@ -27,6 +27,50 @@
             </button>
           </el-tooltip>
         </nav>
+
+        <!-- 文件夹 -->
+        <div v-if="!collapsed" class="folder-section">
+          <div class="folder-head">
+            <button type="button" class="folder-title" @click="foldersOpen = !foldersOpen">
+              <Icon class="folder-caret" :class="{ closed: !foldersOpen }"
+                    icon="fluent:chevron-down-16-regular" width="14" height="14"/>
+              <span>{{ $t('folders') }}</span>
+            </button>
+            <button type="button" class="folder-action" :aria-label="$t('newFolder')" :title="$t('newFolder')"
+                    :disabled="busy" @click="uiStore.openFolderEditor()">
+              <Icon icon="ion:add-outline" width="18" height="18"/>
+            </button>
+          </div>
+          <div v-show="foldersOpen" class="folder-list">
+            <div v-for="(item, index) in emailStore.folders" :key="item.folderId" class="folder-row">
+              <button type="button" class="nav-item folder-item"
+                      :class="{ active: currentId === item.folderId }"
+                      @click="router.push(folderRoute(item.name))">
+                <Icon class="nav-icon" icon="ion:folder-outline" width="18" height="18"/>
+                <span class="nav-label folder-name">{{ item.name }}</span>
+              </button>
+              <el-dropdown trigger="click" placement="bottom-end" @command="folderCommand(item, $event)">
+                <button type="button" class="folder-action folder-more" :disabled="busy"
+                        :aria-label="$t('folderActions', {name: item.name})">
+                  <Icon icon="ion:ellipsis-horizontal" width="16" height="16"/>
+                </button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="edit">{{ $t('editFolder') }}</el-dropdown-item>
+                    <el-dropdown-item command="up" :disabled="index === 0">{{ $t('moveUp') }}</el-dropdown-item>
+                    <el-dropdown-item command="down" :disabled="index === emailStore.folders.length - 1">{{ $t('moveDown') }}</el-dropdown-item>
+                    <el-dropdown-item command="delete" divided>
+                      <span class="delete-folder">{{ $t('deleteFolder') }}</span>
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
+            <div v-if="!emailStore.folders.length" class="folder-empty">
+              {{ $t('newFolder') }}
+            </div>
+          </div>
+        </div>
       </div>
     </el-scrollbar>
 
@@ -42,6 +86,22 @@
         </button>
       </el-tooltip>
     </div>
+
+    <el-dialog v-model="editor.open" append-to-body :title="$t(editor.id ? 'editFolder' : 'newFolder')"
+               width="min(380px, 90vw)" :close-on-click-modal="!busy" :close-on-press-escape="!busy"
+               :show-close="!busy" @opened="nameInput?.focus()">
+      <div class="folder-dialog-body">
+        <label class="folder-dialog-label">{{ $t('folderName') }}</label>
+        <el-input ref="nameInput" v-model="editor.name" :placeholder="$t('folderName')" :aria-label="$t('folderName')"
+                  :readonly="busy" size="large" @keyup.enter="saveFolder"/>
+      </div>
+      <template #footer>
+        <el-button text :disabled="busy" @click="editor.open = false">{{ $t('cancel') }}</el-button>
+        <el-button type="primary" class="folder-submit" :loading="busy" @click="saveFolder">
+          {{ $t(editor.id ? 'save' : 'add') }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -49,12 +109,17 @@
 import router from "@/router/index.js";
 import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
-import {computed} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
+import {useI18n} from "vue-i18n";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import {useAccountStore} from "@/store/account.js";
 import {useUserStore} from "@/store/user.js";
 import {useWriterStore} from "@/store/writer.js";
+import {useEmailStore} from "@/store/email.js";
+import {folderRoute, useCurrentFolder} from "@/composables/useCurrentFolder.js";
+import {useMailActions} from "@/composables/useMailActions.js";
+import {folderAdd, folderUpdate, folderSort, folderDelete} from "@/request/folder.js";
 
 defineProps({
   collapsed: {
@@ -63,11 +128,13 @@ defineProps({
   }
 })
 
+const {t} = useI18n();
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
 const accountStore = useAccountStore();
 const userStore = useUserStore();
 const writerStore = useWriterStore();
+const emailStore = useEmailStore();
 const route = useRoute();
 
 const logoUrl = `${import.meta.env.BASE_URL}mail.png`
@@ -76,19 +143,14 @@ const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore
 
 const NAV_ITEMS = [
   {name: 'email', icon: 'hugeicons:mailbox-01', label: 'inbox'},
-  {name: 'send', icon: 'cil:send', label: 'sent', perm: 'email:send'},
-  {name: 'draft', icon: 'ep:document', label: 'drafts', perm: 'email:send'},
+  {name: 'send', icon: 'cil:send', label: 'sent'},
+  {name: 'draft', icon: 'ep:document', label: 'drafts'},
   {name: 'star', icon: 'solar:star-line-duotone', label: 'starred'},
+  {name: 'trash', icon: 'uiw:delete', label: 'trash'},
   {name: 'setting', icon: 'fluent:settings-48-regular', label: 'settings'}
 ]
 
-const permKeys = computed(() => userStore.user?.permKeys || [])
-
-const has = (perm) => permKeys.value.includes('*') || permKeys.value.includes(perm)
-
-const navItems = computed(() => NAV_ITEMS.filter(item => !item.perm || has(item.perm)))
-
-const canSend = computed(() => has('email:send'))
+const navItems = computed(() => NAV_ITEMS)
 
 const currentEmail = computed(() => {
   return accountStore.currentAccount?.email || userStore.user?.email || ''
@@ -97,6 +159,100 @@ const currentEmail = computed(() => {
 const accountInitial = computed(() => {
   return (currentEmail.value[0] || '?').toUpperCase()
 })
+
+const foldersOpen = computed({
+  get: () => uiStore.foldersOpen ?? (route.name === 'folder' || emailStore.folders.length > 0),
+  set: value => { uiStore.foldersOpen = value }
+})
+
+const busy = ref(false)
+const editor = computed(() => uiStore.folderEditor)
+const {moveMessages} = useMailActions()
+const nameInput = ref(null)
+const currentFolder = useCurrentFolder()
+const currentId = computed(() => currentFolder.value?.folderId)
+
+watch([() => emailStore.foldersLoaded, () => route.params.folderName], ([loaded, name]) => {
+  if (loaded && name && !currentFolder.value) router.replace({name: 'email'})
+}, {immediate: true})
+
+onMounted(async () => {
+  // 初始化时读取失败，进入侧边栏后重试一次。
+  if (emailStore.foldersLoaded) return
+  busy.value = true
+  try {
+    await emailStore.loadFolders()
+  } catch (error) {
+    console.error(error)
+  } finally {
+    busy.value = false
+  }
+})
+
+async function saveFolder() {
+  if (busy.value) return
+  const {id, emailIds} = editor.value
+  const name = editor.value.name.trim()
+  if (!name) {
+    ElMessage.error(t('folderNameRequired'))
+    nameInput.value?.focus()
+    return
+  }
+  busy.value = true
+  try {
+    let createdId
+    if (id) {
+      await folderUpdate(id, name)
+      if (currentId.value === id) {
+        currentFolder.value.name = name
+        await router.replace({...folderRoute(name), query: route.query, hash: route.hash})
+      }
+    } else {
+      createdId = await folderAdd(name)
+    }
+    editor.value.open = false
+    foldersOpen.value = true
+    try {
+      if (createdId && emailIds.length) await moveMessages(createdId, emailIds, name)
+    } finally {
+      await emailStore.loadFolders()
+    }
+  } finally {
+    busy.value = false
+  }
+}
+
+async function folderCommand(item, command) {
+  if (busy.value) return
+  if (command === 'edit') return uiStore.openFolderEditor(item)
+  if (command === 'delete') {
+    const confirmed = await ElMessageBox.confirm(t('deleteFolderConfirm', {name: item.name}), {
+      confirmButtonText: t('delete'), cancelButtonText: t('cancel'), type: 'warning'
+    }).catch(() => false)
+    if (!confirmed) return
+  }
+  busy.value = true
+  try {
+    if (command === 'delete') {
+      await folderDelete(item.folderId)
+      const scroll = emailStore.folderScrolls[item.folderId]
+      const {text, startDate, endDate} = emailStore.mailboxSearch('folder:' + item.folderId).searchParams
+      // 搜索结果为空或列表尚未加载完成时，不能判断文件夹为空。
+      if (text || startDate || endDate || !scroll || scroll.firstLoad || scroll.loading || scroll.emailList.length) {
+        emailStore.emailScroll?.refreshList()
+        emailStore.sendScroll?.refreshList()
+      }
+      if (currentId.value === item.folderId) {
+        await router.replace({name: 'email'})
+      }
+    } else {
+      await folderSort(item.folderId, command)
+    }
+    await emailStore.loadFolders()
+  } finally {
+    busy.value = false
+  }
+}
 
 function openWrite() {
   writerStore.startNew()
@@ -114,11 +270,16 @@ function openWrite() {
 }
 
 .aside-inner {
+  width: 224px;
   height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--mail-canvas);
   overflow: hidden;
+
+  &.is-collapsed {
+    width: 64px;
+  }
 
   .scroll {
     flex: 1;
@@ -231,6 +392,109 @@ function openWrite() {
   }
 }
 
+/* 文件夹 */
+.folder-section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--mail-hairline);
+}
+
+.folder-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 4px 14px;
+}
+
+.folder-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--secondary-text-color);
+  cursor: pointer;
+}
+
+.folder-caret {
+  transition: transform 0.15s ease;
+
+  &.closed {
+    transform: rotate(-90deg);
+  }
+}
+
+.folder-action {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  color: var(--secondary-text-color);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+
+  &:hover {
+    background: var(--mail-nav-hover);
+    color: var(--el-text-color-primary);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+
+.folder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.folder-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+
+  .folder-item {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+  }
+
+  .folder-more {
+    opacity: 0;
+    flex-shrink: 0;
+  }
+
+  &:hover .folder-more,
+  &:focus-within .folder-more {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .folder-row .folder-more {
+    opacity: 1;
+  }
+}
+
+.folder-name {
+  min-width: 0;
+}
+
+.folder-empty {
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--secondary-text-color);
+}
+
+.delete-folder {
+  color: var(--el-color-danger);
+}
+
 /* 收起为图标栏 */
 .is-collapsed {
   .aside-body {
@@ -339,5 +603,22 @@ function openWrite() {
 .account-caret {
   flex-shrink: 0;
   color: var(--secondary-text-color);
+}
+
+.folder-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.folder-dialog-label {
+  font-size: 12.5px;
+  color: var(--secondary-text-color);
+}
+
+.folder-submit {
+  border-radius: 999px;
+  padding-left: 22px;
+  padding-right: 22px;
 }
 </style>

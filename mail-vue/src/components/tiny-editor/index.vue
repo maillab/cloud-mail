@@ -159,7 +159,13 @@ function initEditor() {
 
 function focus() {
   nextTick(() => {
-    editor.value?.focus()
+    // 编辑器还没完成初始化时调用 focus 会触发 TinyMCE 内部异常；它本身有 autofocus
+    if (!editor.value || !isInitialized.value) return
+    try {
+      editor.value.focus()
+    } catch (error) {
+      console.warn('editor focus skipped', error)
+    }
   })
 }
 

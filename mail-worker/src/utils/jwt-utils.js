@@ -1,3 +1,5 @@
+import BizError from '../error/biz-error';
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -12,8 +14,20 @@ const base64urlDecode = (str) => {
 	return Uint8Array.from(atob(str), c => c.charCodeAt(0));
 };
 
+// importKey 收到空密钥只会抛 "Imported HMAC key length (0)..."，看不出是 jwt_secret
+// 没配；verifyToken 又把这条错误吞成“登录失效”。这里先给出能直接行动的报错。
+const secretOf = (c) => {
+	const secret = c?.env?.jwt_secret;
+	if (typeof secret !== 'string' || secret.trim() === '') {
+		throw new BizError('JWT 密钥未配置<br/>JWT secret is not configured', 500);
+	}
+	return secret;
+};
+
 const jwtUtils = {
 	async generateToken(c, payload, expiresInSeconds) {
+		const secret = secretOf(c);
+
 		const header = {
 			alg: 'HS256',
 			typ: 'JWT'
@@ -34,7 +48,7 @@ const jwtUtils = {
 
 		const key = await crypto.subtle.importKey(
 			'raw',
-			encoder.encode(c.env.jwt_secret),
+			encoder.encode(secret),
 			{ name: 'HMAC', hash: 'SHA-256' },
 			false,
 			['sign']
@@ -47,6 +61,8 @@ const jwtUtils = {
 	},
 
 	async verifyToken(c, token) {
+		if (!token) return null;
+		const secret = secretOf(c);
 		try {
 			const [headerB64, payloadB64, signatureB64] = token.split('.');
 
@@ -55,7 +71,7 @@ const jwtUtils = {
 			const data = `${headerB64}.${payloadB64}`;
 			const key = await crypto.subtle.importKey(
 				'raw',
-				encoder.encode(c.env.jwt_secret),
+				encoder.encode(secret),
 				{ name: 'HMAC', hash: 'SHA-256' },
 				false,
 				['verify']

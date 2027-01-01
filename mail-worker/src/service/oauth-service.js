@@ -16,20 +16,14 @@ const oauthService = {
 
 		const oauthRow = await this.getById(c, oauthUserId);
 
-		let userRow = await userService.selectByIdIncludeDel(c, oauthRow.userId);
+		if (!oauthRow) throw new BizError(t('authExpired'));
+		if (oauthRow.userId !== 0) throw new BizError('用户已绑定有邮箱');
 
-		if (userRow) {
-			throw new BizError('用户已绑定有邮箱')
-		}
+		const { userId } = await loginService.register(c, { email, password: cryptoUtils.genRandomPwd(), code }, oauthRow);
 
-		await loginService.register(c, { email, password: cryptoUtils.genRandomPwd(), code }, true);
-
-		userRow = await userService.selectByEmail(c, email);
-
-		orm(c).update(oauth).set({ userId: userRow.userId }).where(eq(oauth.oauthUserId, oauthUserId)).run();
 		const jwtToken = await loginService.login(c, { email, password: null }, true);
 
-		return { userInfo: oauthRow, token: jwtToken}
+		return { userInfo: { ...oauthRow, userId }, token: jwtToken };
 	},
 
 	async linuxDoLogin(c, params) {

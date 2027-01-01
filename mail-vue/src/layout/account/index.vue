@@ -31,13 +31,13 @@
             <button type="button" class="icon-btn" @click="copyAccount(item.email)">
               <Icon icon="fluent:clipboard-24-regular" width="17" height="17"/>
             </button>
-            <el-dropdown v-if="!showNullSetting(item)" trigger="click" placement="bottom-end">
+            <el-dropdown trigger="click" placement="bottom-end">
               <button type="button" class="icon-btn">
                 <Icon icon="material-symbols-light:more-vert" width="18" height="18"/>
               </button>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item v-if="hasPerm('email:send')" @click="openSetName(item)">{{ $t('rename') }}</el-dropdown-item>
+                  <el-dropdown-item @click="openSetName(item)">{{ $t('changeSender') }}</el-dropdown-item>
                   <el-dropdown-item v-if="item.accountId !== userStore.user.account.accountId" @click="setAsTop(item, index)">{{ $t('pin') }}</el-dropdown-item>
                   <el-dropdown-item v-if="item.accountId !== userStore.user.account.accountId && hasPerm('account:delete')"
                                     @click="remove(item)">{{ $t('delete') }}
@@ -132,10 +132,10 @@
         <span style="font-size: 12px;color: #F56C6C" v-if="botJsError">{{ $t('verifyModuleFailed', {action: $t('add')}) }}</span>
       </div>
     </el-dialog>
-    <el-dialog v-model="setNameShow" :title="$t('changeUserName')" width="380px" align-center class="acct-dialog">
+    <el-dialog v-model="setNameShow" :title="$t('changeSender')" width="380px" align-center class="acct-dialog">
       <div class="dialog-body">
-        <label class="dialog-label">{{ $t('username') }}</label>
-        <el-input v-model="accountName" type="text" :placeholder="$t('username')" autocomplete="off"
+        <label class="dialog-label">{{ $t('sender') }}</label>
+        <el-input v-model="accountName" type="text" :placeholder="$t('sender')" autocomplete="off"
                   size="large" @keyup.enter="setName"/>
       </div>
       <template #footer>
@@ -222,10 +222,6 @@ if (hasPerm('account:query')) {
   getAccountList()
 }
 
-watch(() => accountStore.changeUserAccountName, () => {
-  accounts[0].name = accountStore.changeUserAccountName
-})
-
 watch(() => settingStore.domainList, (list) => {
   if (!addForm.suffix && list.length > 0) {
     addForm.suffix = list[0]
@@ -297,7 +293,7 @@ function setName() {
 
   if (!name) {
     ElMessage({
-      message: t('emptyUserNameMsg'),
+      message: t('emptySenderNameMsg'),
       type: 'error',
       plain: true,
     })
@@ -343,10 +339,6 @@ function setAllReceive(account) {
   })
 }
 
-
-function showNullSetting(item) {
-  return !hasPerm('email:send') && !(item.accountId !== userStore.user.account.accountId && hasPerm('account:delete'))
-}
 
 function itemBg(accountId) {
   return accountStore.currentAccountId === accountId ? 'item-choose' : ''

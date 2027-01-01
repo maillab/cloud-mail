@@ -1,14 +1,24 @@
+import {emailMessage} from '@/request/email.js'
+import {folderList} from '@/request/folder.js'
 import { defineStore } from 'pinia'
-import { EmailUnreadEnum } from '@/enums/email-enum.js'
-import { proxyEmailImages, sanitizeEmailHtml } from '@/utils/email-html.js'
+import { proxyEmailImages } from '@/utils/email-html.js'
+
+const DETAIL_LIMIT = 50
+const detailKey = (id, admin) => admin ? 'admin:' + id : 'mail:' + id
 
 export const useEmailStore = defineStore('email', {
     state: () => ({
-        deleteIds: 0,
+        currentDetail: null,
+        details: new Map(),
+        detailRequests: new Map(),
+        mailChange: null,
+        folders: [],
+        foldersLoaded: false,
+        folderScrolls: {},
+        mailboxSearches: {},
         starScroll: null,
+        trashScroll: null,
         emailScroll: null,
-        cancelStarEmailId: 0,
-        addStarEmailId: 0,
         contentData: {
             email: null,
             delType: null,
@@ -17,7 +27,6 @@ export const useEmailStore = defineStore('email', {
             showUnread: false
         },
         sendScroll: null,
-        detailMap: {},
         searchParams: {
             text: '',
             type: 'subject',
@@ -26,70 +35,110 @@ export const useEmailStore = defineStore('email', {
         },
     }),
     persist: {
-        pick: ['contentData'],
+        pick: ['contentData', 'currentDetail'],
+        omit: ['contentData.email.content', 'contentData.email.text', 'contentData.email.attList'],
     },
     actions: {
+        mailboxSearch(key) {
+            const searches = this.mailboxSearches
+            const empty = {text: '', type: 'subject', startDate: '', endDate: ''}
+            return {
+                get searchParams() { return searches[key] ?? empty },
+                setSearchParams(params) { searches[key] = params }
+            }
+        },
+        async loadFolders() {
+            const folders = await folderList()
+            this.folders = folders
+            this.foldersLoaded = true
+        },
         setSearchParams(params) {
             this.searchParams = {
                 ...this.searchParams,
                 ...params,
             }
         },
-        fetchList(request) {
-            return request(0).then(data => {
-                request(1).then(fullData => {
-                    const list = Array.isArray(fullData) ? fullData : fullData?.list
-                    this.applyFullList(list)
-                }).catch(e => {
-                    console.error(e)
-                })
-                return data
+        // Persist only the open message. Restore it into the memory cache on reload.
+        openDetail(emailId, admin, userId) {
+            const key = detailKey(emailId, admin)
+            const saved = this.currentDetail
+            let detail = this.details.get(key)
+            if (!detail && userId && saved?.userId === userId && saved.key === key) {
+                detail = saved.email
+                this.details.set(key, detail)
+            }
+            this.currentDetail = detail ? {key, userId, email: detail} : null
+            return detail
+        },
+        cachedDetail(emailId, admin = false) {
+            return this.details.get(detailKey(emailId, admin))
+        },
+        async loadDetail(emailId, admin = false, prefetch = false) {
+            const key = detailKey(emailId, admin)
+            const cached = this.details.get(key)
+            if (cached) {
+                // 最近打开的邮件移到末尾，优先淘汰最久未访问的正文。
+                this.details.delete(key)
+                this.details.set(key, cached)
+                return cached
+            }
+            const pending = this.detailRequests.get(key)
+            if (pending) {
+                // Retry a failed silent prefetch normally if the user has since clicked.
+                if (pending.prefetch && !prefetch) {
+                    return pending.request.catch(() => this.loadDetail(emailId, admin))
+                }
+                return pending.request
+            }
+
+            const controller = new AbortController()
+            const request = emailMessage(emailId, admin, controller.signal, prefetch).then(detail => {
+                // 切换账号或删除邮件后，丢弃尚未完成的旧请求。
+                if (controller.signal.aborted) return null
+                if (detail.content) {
+                    // 缓存的 HTML 尚未清理，展示或引用到编辑器时再清理。
+                    detail.content = proxyEmailImages(detail.content, detail.emailId)
+                }
+                this.details.set(key, detail)
+                if (this.details.size > DETAIL_LIMIT) this.details.delete(this.details.keys().next().value)
+                return this.details.get(key)
+            }).catch(error => {
+                if (controller.signal.aborted) return null
+                throw error
+            }).finally(() => {
+                if (this.detailRequests.get(key)?.request === request) this.detailRequests.delete(key)
             })
+            this.detailRequests.set(key, {request, controller, prefetch})
+            return request
         },
-        applyFullList(list) {
-            if (!list?.length) return
-            const currentId = this.contentData.email?.emailId
-            for (const item of list) {
-                if (!item?.emailId) continue
-                if (item.content) {
-                    item.content = sanitizeEmailHtml(item.content)
-                    item.content = proxyEmailImages(item.content, item.emailId)
-                }
-                if (!item.attList) item.attList = []
-                // 完整列表可能早于「标已读」返回，避免把本地已读状态盖回未读
-                const prev = this.detailMap[item.emailId]
-                const keepRead = prev?.unread === EmailUnreadEnum.READ
-                    || (currentId === item.emailId && this.contentData.email?.unread === EmailUnreadEnum.READ)
-                if (keepRead) {
-                    item.unread = EmailUnreadEnum.READ
-                }
-                this.detailMap[item.emailId] = item
-                if (currentId && item.emailId === currentId) {
-                    this.contentData.email = item
+        clearDetails() {
+            this.currentDetail = null
+            this.details.clear()
+            for (const {controller} of this.detailRequests.values()) controller.abort()
+            this.detailRequests.clear()
+        },
+        removeDetails(ids) {
+            for (const id of ids) {
+                for (const key of [detailKey(id, false), detailKey(id, true)]) {
+                    if (this.currentDetail?.key === key) this.currentDetail = null
+                    this.details.delete(key)
+                    this.detailRequests.get(key)?.controller.abort()
+                    this.detailRequests.delete(key)
                 }
             }
         },
-        toContentEmail(email) {
-            const id = email?.emailId
-            if (id && this.detailMap[id]) {
-                return this.detailMap[id]
+        updateCachedEmail(emailId, changes) {
+            for (const admin of [false, true]) {
+                const detail = this.details.get(detailKey(emailId, admin))
+                if (detail) Object.assign(detail, changes)
             }
-            return {
-                ...email,
-                emailId: id || 0,
-                content: '',
-                text: '',
-                attList: [],
-                recipient: email?.recipient || '[]',
-            }
-        },
-        markListRead(emailId) {
-            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll]
+            if (this.contentData.email?.emailId === emailId) Object.assign(this.contentData.email, changes)
+            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll, this.trashScroll, ...Object.values(this.folderScrolls)]
             for (const scroll of scrolls) {
                 const list = scroll?.emailList
                 if (!list?.length) continue
                 const item = list.find(e => e.emailId === emailId)
-                if (item) item.unread = EmailUnreadEnum.READ
+                if (item) Object.assign(item, changes)
             }
         },
     },

@@ -1,3 +1,4 @@
+import cache from './infra/cache';
 import app from './hono/webs';
 import { email } from './email/email';
 import userService from './service/user-service';
@@ -50,9 +51,9 @@ export default {
 			return;
 		}
 
+		await cache({ env }).clearExpired();
 		await verifyRecordService.clearRecord({ env })
 		await userService.resetDaySendCount({ env })
-		await emailService.completeReceiveAll({ env })
 		await emailService.autoClean({ env })
 		await analysisService.refreshEchartsCache({ env })
 		await oauthService.clearNoBindOathUser({ env })

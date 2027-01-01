@@ -1,4 +1,6 @@
-import {createApp} from 'vue';
+import {useAccountStore} from '@/store/account.js'
+import {useEmailStore} from '@/store/email.js'
+import {createApp, watch} from 'vue';
 import App from './App.vue';
 import router from './router';
 import './style.css';
@@ -12,6 +14,7 @@ const pinia = createPinia().use(piniaPersistedState)
 import i18n from "@/i18n/index.js";
 const app = createApp(App).use(pinia)
 await init()
+watch(() => useAccountStore().currentAccountId, () => useEmailStore().clearDetails(), {flush: 'sync'})
 app.use(router).use(i18n).directive('perm',perm)
 app.config.devtools = true;
 

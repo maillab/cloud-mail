@@ -70,16 +70,17 @@ function updateContent() {
   const content = document.createElement('div')
   content.className = 'shadow-content'
 
-  const doc = new DOMParser().parseFromString(sanitizeEmailHtml(props.html) || '', 'text/html')
+  const root = sanitizeEmailHtml(props.html, { returnDom: true })
+  const body = root.querySelector('body')
   // 只取 CSSOM 解析后的声明。属性值里的标签不会再被当成 HTML。
-  if (doc.body?.style?.cssText) {
-    content.style.cssText = doc.body.style.cssText
+  if (body?.style?.cssText) {
+    content.style.cssText = body.style.cssText
   }
 
-  for (const node of doc.head.querySelectorAll('style')) {
+  for (const node of root.querySelectorAll('head style')) {
     content.appendChild(document.importNode(node, true))
   }
-  for (const node of [...doc.body.childNodes]) {
+  for (const node of body?.childNodes ?? []) {
     if (node.nodeType === Node.ELEMENT_NODE && BLOCKED_TAGS.has(node.tagName)) continue
     content.appendChild(document.importNode(node, true))
   }
