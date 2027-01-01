@@ -65,18 +65,21 @@
   </div>
 </template>
 
-<script setup>
-import '@/icons/mail-ui.js'
+<script setup lang="ts">
+import '@/icons/mail-ui'
+import type { RegKeyVo } from '@entity/vo/reg-key'
+import type { RegHistory } from '@/types/user'
+import type { RoleOption } from '@/types/role'
 import {defineOptions, nextTick, reactive, ref, watch} from "vue"
 import {Icon} from "@iconify/vue";
 import loading from "@/components/loading/index.vue";
-import {useSettingStore} from "@/store/setting.js";
-import {roleSelectUse} from "@/request/role.js";
-import {useRoleStore} from "@/store/role.js";
-import {regKeyAdd, regKeyList, regKeyClearNotUse, regKeyDelete, regKeyHistory} from "@/request/reg-key.js";
-import {getTextWidth} from "@/utils/text.js";
+import {useSettingStore} from "@/store/setting";
+import {roleSelectUse} from "@/request/role";
+import {useRoleStore} from "@/store/role";
+import {regKeyAdd, regKeyList, regKeyClearNotUse, regKeyDelete, regKeyHistory} from "@/request/reg-key";
+import {getTextWidth} from "@/utils/text";
 import dayjs from "dayjs";
-import {tzDayjs} from "@/utils/day.js";
+import {tzDayjs} from "@/utils/day";
 import {useI18n} from "vue-i18n";
 
 defineOptions({
@@ -90,13 +93,13 @@ const params = reactive({
 })
 
 const {t} = useI18n()
-const roleList = reactive([])
+const roleList = reactive<RoleOption[]>([])
 const addLoading = ref(false)
 const showAdd = ref(false)
 const regKeyLoading = ref(true)
 const regKeyFirst = ref(true)
 const showRegKeyHistory = ref(false)
-const historyList = reactive([])
+const historyList = reactive<RegHistory[]>([])
 const emailColumnWidth = ref(0)
 const createTimeColumnWidth = ref(0)
 const historyLoading = ref(false)
@@ -105,11 +108,11 @@ const isMobile = window.innerWidth < 1025
 const addForm = reactive({
   code: '',
   count: 1,
-  roleId: null,
-  expireTime: null
+  roleId: null as number | null,
+  expireTime: null as Date | null
 })
 
-const regKeyData = reactive([])
+const regKeyData = reactive<RegKeyVo[]>([])
 
 getList(true)
 
@@ -125,7 +128,7 @@ watch(() => roleStore.refresh, () => {
   })
 })
 
-function openHistory(regKey) {
+function openHistory(regKey: RegKeyVo) {
 
   historyList.length = 0
   historyLoading.value = true
@@ -143,7 +146,7 @@ function openHistory(regKey) {
       const createTime = list.reduce((a, b) =>
           compareByLengthAndUpperCase(a, b, 'createTime')
       ).createTime;
-      createTimeColumnWidth.value = getTextWidth(createTime)
+      createTimeColumnWidth.value = getTextWidth(createTime ?? '')
     }
 
   }).finally(() => {
@@ -153,15 +156,18 @@ function openHistory(regKey) {
   showRegKeyHistory.value = true
 }
 
-const compareByLengthAndUpperCase = (a, b, key) => {
-  const getUpperCaseCount = (str) => (str.match(/[A-Z]/g) || []).length;
-  if (a[key].length === b[key].length) {
-    return getUpperCaseCount(a[key]) > getUpperCaseCount(b[key]) ? a : b;
+const compareByLengthAndUpperCase = (a: RegHistory, b: RegHistory, key: keyof RegHistory) => {
+  const getUpperCaseCount = (str: string) => (str.match(/[A-Z]/g) || []).length;
+  const left = a[key] ?? ''
+  const right = b[key] ?? ''
+  if (left.length === right.length) {
+    return getUpperCaseCount(left) > getUpperCaseCount(right) ? a : b;
   }
-  return a[key].length > b[key].length ? a : b;
+  return left.length > right.length ? a : b;
 };
 
-function formatUserCreateTime(regKey) {
+function formatUserCreateTime(regKey: RegHistory) {
+  if (!regKey.createTime) return ''
   const createTime = tzDayjs(regKey.createTime);
   const currentYear = dayjs().year();
   const expireYear = createTime.year();
@@ -186,11 +192,11 @@ function formatUserCreateTime(regKey) {
 
 }
 
-function toExpireUtc(expireTime) {
+function toExpireUtc(expireTime: string | Date) {
   return dayjs(expireTime).add(1, 'day').startOf('day').utc().format('YYYY-MM-DD HH:mm:ss')
 }
 
-function formatExpireTime(expireTime) {
+function formatExpireTime(expireTime: string) {
   const expireDate = tzDayjs(expireTime).subtract(1, 'second');
   const currentYear = dayjs().year();
   const expireYear = expireDate.year();
@@ -211,7 +217,7 @@ function formatExpireTime(expireTime) {
 }
 
 function refresh() {
-  params.code = null
+  params.code = ''
   getList(true)
 }
 
@@ -233,7 +239,7 @@ function getList(showLoading = false) {
   })
 }
 
-async function copyCode(code) {
+async function copyCode(code: string) {
   try {
     await navigator.clipboard.writeText(code);
     ElMessage({
@@ -287,7 +293,7 @@ function submit() {
 
   if (!addForm.code) {
     ElMessage({
-      message: $('emptyRegKeyMsg'),
+      message: t('emptyRegKeyMsg'),
       type: "error",
       plain: true
     })
@@ -322,7 +328,7 @@ function submit() {
   }
 
   addLoading.value = true
-  regKeyAdd({...addForm, expireTime: toExpireUtc(addForm.expireTime)}).then(() => {
+  regKeyAdd({...addForm, roleId: addForm.roleId, expireTime: toExpireUtc(addForm.expireTime)}).then(() => {
     showAdd.value = false
     resetForm()
     ElMessage({
@@ -336,7 +342,7 @@ function submit() {
   })
 }
 
-function deleteRegKey(regKey) {
+function deleteRegKey(regKey: RegKeyVo) {
   ElMessageBox.confirm(t('delConfirm', {msg: regKey.code}), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),

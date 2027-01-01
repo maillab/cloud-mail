@@ -28,7 +28,7 @@
   </el-container>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import Aside from '@/layout/aside/index.vue'
 import Header from '@/layout/header/index.vue'
 import Main from '@/layout/main/index.vue'
@@ -36,23 +36,23 @@ import account from '@/layout/account/index.vue'
 import writer from '@/layout/write/index.vue'
 import { computed, watch, ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import {useMediaQuery} from '@vueuse/core'
-import {useUiStore} from "@/store/ui.js";
-import {useSettingStore} from '@/store/setting.js';
-import {useWriterStore} from "@/store/writer.js";
+import {useUiStore} from "@/store/ui";
+import {useSettingStore} from '@/store/setting';
+import {useWriterStore} from "@/store/writer";
 
 const uiStore = useUiStore();
 const settingStore = useSettingStore();
 const writerStore = useWriterStore();
 const isMobile = useMediaQuery('(max-width: 1024px)')
-const accountPanelRef = ref(null)
-const asideRef = ref(null)
-let drawerPreviousFocus = null
-let previousFocus = null
+const accountPanelRef = ref<HTMLElement | null>(null)
+const asideRef = ref<{ $el?: HTMLElement } | null>(null)
+let drawerPreviousFocus: HTMLElement | null = null
+let previousFocus: HTMLElement | null = null
 watch(() => uiStore.accountPanel, async open => {
   if (open) {
-    previousFocus = document.activeElement
+    previousFocus = document.activeElement as HTMLElement | null
     await nextTick()
-    accountPanelRef.value?.querySelector('button:not([disabled])')?.focus()
+    accountPanelRef.value?.querySelector<HTMLElement>('button:not([disabled])')?.focus()
   } else {
     await nextTick()
     if (previousFocus?.isConnected) previousFocus.focus()
@@ -60,17 +60,17 @@ watch(() => uiStore.accountPanel, async open => {
 })
 watch(() => isMobile.value && uiStore.asideShow, async open => {
   if (open) {
-    drawerPreviousFocus = document.activeElement
+    drawerPreviousFocus = document.activeElement as HTMLElement | null
     await nextTick()
-    asideRef.value?.$el?.querySelector('.close-nav')?.focus()
+    asideRef.value?.$el?.querySelector<HTMLElement>('.close-nav')?.focus()
   } else {
     await nextTick()
     if (!writerStore.open && drawerPreviousFocus?.isConnected) drawerPreviousFocus.focus()
   }
 })
-function onOverlayKeydown(event) {
+function onOverlayKeydown(event: KeyboardEvent) {
   if (Array.from(document.querySelectorAll('.el-overlay-dialog')).some(el => el.getClientRects().length)) return
-  const panel = uiStore.accountPanel ? accountPanelRef.value : isMobile.value && uiStore.asideShow ? asideRef.value?.$el : null
+  const panel: HTMLElement | null = uiStore.accountPanel ? accountPanelRef.value : isMobile.value && uiStore.asideShow ? asideRef.value?.$el ?? null : null
   if (!panel) return
   if (event.key === 'Escape') {
     if (uiStore.accountPanel) uiStore.closeAccountPanel()
@@ -79,7 +79,7 @@ function onOverlayKeydown(event) {
     return
   }
   if (event.key !== 'Tab') return
-  const nodes = Array.from(panel.querySelectorAll('button:not([disabled]), [tabindex="0"], input:not([disabled])')).filter(el => el.getClientRects().length)
+  const nodes = Array.from(panel.querySelectorAll<HTMLElement>('button:not([disabled]), [tabindex="0"], input:not([disabled])')).filter(el => el.getClientRects().length)
   const first = nodes[0], last = nodes.at(-1)
   if (!panel.contains(document.activeElement) || (!event.shiftKey && document.activeElement === last)) { event.preventDefault(); first?.focus() }
   else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }

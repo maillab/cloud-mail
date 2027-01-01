@@ -32,17 +32,18 @@
   </el-dropdown>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import type { FolderRow } from '@/types/folder'
 import {Icon} from '@iconify/vue'
 import {useMediaQuery} from '@vueuse/core'
-import {useUiStore} from '@/store/ui.js'
+import {useUiStore} from '@/store/ui'
 
-const props = defineProps({folders: Array, currentId: Number, moving: Boolean, emailIds: Array})
+const props = defineProps<{folders: FolderRow[]; currentId?: number | null; moving?: boolean; emailIds: number[]}>()
 const emit = defineEmits(['move', 'create'])
 const uiStore = useUiStore()
 const canHover = useMediaQuery('(hover: hover)')
 
-function handleCommand(command) {
+function handleCommand(command: number | 'create') {
   if (command !== 'create') return emit('move', command)
   emit('create')
   uiStore.openFolderEditor(null, props.emailIds)

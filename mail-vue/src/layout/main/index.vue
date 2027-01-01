@@ -32,16 +32,19 @@
     </div>
   </div>
 </template>
-<script setup>
-import {useUiStore} from "@/store/ui.js";
-import {useSettingStore} from "@/store/setting.js";
+<script setup lang="ts">
+import { settingConst } from '@entity-const'
+import type { NoticeSettings } from '@/types/setting'
+import type { Component } from 'vue'
+import {useUiStore} from "@/store/ui";
+import {useSettingStore} from "@/store/setting";
 import {computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, ref, watch} from "vue";
-import {useEmailStore} from '@/store/email.js'
-import {useCurrentFolder} from '@/composables/useCurrentFolder.js'
+import {useEmailStore} from '@/store/email'
+import {useCurrentFolder} from '@/composables/useCurrentFolder'
 import {useRoute} from 'vue-router'
 import {useMediaQuery} from '@vueuse/core'
-import {useAccountStore} from '@/store/account.js'
-import {useUserStore} from '@/store/user.js'
+import {useAccountStore} from '@/store/account'
+import {useUserStore} from '@/store/user'
 import {useI18n} from 'vue-i18n'
 
 const settingStore = useSettingStore()
@@ -53,7 +56,7 @@ const {t} = useI18n()
 const accountStore = useAccountStore()
 const userStore = useUserStore()
 const wideScreen = useMediaQuery('(min-width: 1200px)')
-const mailComponents = {
+const mailComponents: Record<string, Component> = {
   email: defineAsyncComponent(() => import('@/views/email/index.vue')),
   send: defineAsyncComponent(() => import('@/views/send/index.vue')),
   draft: defineAsyncComponent(() => import('@/views/draft/index.vue')),
@@ -64,17 +67,18 @@ const mailComponents = {
 }
 const isDetail = computed(() => route.name === 'content')
 const listName = computed(() => isDetail.value
-  ? ({inbox: 'email', sent: 'send', starred: 'star', trash: 'trash', folder: 'folder', 'all-mail': 'all-email'}[route.params.mailbox] || 'email')
+  ? ({inbox: 'email', sent: 'send', starred: 'star', trash: 'trash', folder: 'folder', 'all-mail': 'all-email'} as Record<string, string>)[String(route.params.mailbox)] || 'email'
   : String(route.name))
 const isMailWorkspace = computed(() => !!mailComponents[listName.value])
 const selectedFolder = computed(() => currentFolder.value || (isDetail.value && listName.value === 'folder'
   ? emailStore.folders.find(folder => folder.folderId === emailStore.contentData.email?.folderId) : undefined))
 const splitView = computed(() => wideScreen.value && isMailWorkspace.value && listName.value !== 'draft')
 provide('compactMailList', splitView)
+const mailboxKeys: Record<string, string> = {email: 'inbox', send: 'sent', star: 'starred', trash: 'trash', draft: 'drafts', 'all-email': 'allMail'}
 const mailboxTitle = computed(() => listName.value === 'folder' ? selectedFolder.value?.name || t('folders')
-  : t(({email: 'inbox', send: 'sent', star: 'starred', trash: 'trash', draft: 'drafts', 'all-email': 'allMail'})[listName.value] || 'inbox'))
+  : t(mailboxKeys[listName.value] || 'inbox'))
 const accountEmail = computed(() => accountStore.currentAccount?.email || userStore.user?.email)
-const cachedFolderIds = ref([])
+const cachedFolderIds = ref<number[]>([])
 const folderCacheLimit = 8
 
 // 每个文件夹独立缓存，删除或淘汰时只卸载对应的 KeepAlive。
@@ -85,7 +89,7 @@ watch([() => selectedFolder.value?.folderId, () => emailStore.folders], ([id, fo
   cachedFolderIds.value = recent.slice(-folderCacheLimit)
 }, {immediate: true})
 
-let elNotification = null
+let elNotification: ReturnType<typeof ElNotification> | null = null
 
 watch(() => uiStore.changeNotice, () => {
 
@@ -109,9 +113,9 @@ watch(() => uiStore.changePreview, () => {
   showNotice(uiStore.previewData)
 })
 
-function showNotice(data) {
+function showNotice(data: Partial<NoticeSettings>) {
 
-  if (data.notice === 1) {
+  if (data.notice === settingConst.notice.CLOSE) {
     return;
   }
 
@@ -128,12 +132,14 @@ function showNotice(data) {
 
   document.head.appendChild(style);
 
+  const type = (['primary', 'success', 'warning', 'info', 'error'] as const).find(value => value === data.noticeType)
+  const position = (['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).find(value => value === data.noticePosition)
   elNotification = ElNotification({
     title: data.noticeTitle,
     message: `<div style="width: 100%;height: 100%;">${data.noticeContent}</div>`,
-    type: data.noticeType === 'none' ? '' : data.noticeType,
+    type: type ?? '',
     duration: data.noticeDuration,
-    position: data.noticePosition,
+    position,
     offset: data.noticeOffset,
     dangerouslyUseHTMLString: true,
     customClass: 'custom-notice'

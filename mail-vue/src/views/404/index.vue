@@ -9,11 +9,11 @@
     </div>
   </main>
 </template>
-<script setup>
-import '@/icons/mail-ui.js'
+<script setup lang="ts">
+import '@/icons/mail-ui'
 import {Icon} from '@iconify/vue';
-import router from '@/router/index.js';
-import {useSettingStore} from '@/store/setting.js';
+import router from '@/router/index';
+import {useSettingStore} from '@/store/setting';
 const settingStore = useSettingStore();
 </script>
 <style scoped>

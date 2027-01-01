@@ -10,8 +10,8 @@
           <div class="settings-content">
             <section v-if="activeSection === 'account'" id="settings-panel-account" role="tabpanel" aria-labelledby="settings-tab-account" class="settings-panel container">
               <div class="panel-heading"><h2>{{ $t('profile') }}</h2><p>{{ settingStore.lang === 'zh' ? '当前登录账户的基本信息。' : 'Basic information for your signed-in account.' }}</p></div>
-              <div class="item setting-row"><div>{{ $t('emailAccount') }}</div><div>{{ userStore.user.email }}</div></div>
-              <div v-if="userStore.user.name" class="item setting-row"><div>{{ settingStore.lang === 'zh' ? '名称' : 'Name' }}</div><div>{{ userStore.user.name }}</div></div>
+              <div class="item setting-row"><div>{{ $t('emailAccount') }}</div><div>{{ userStore.user?.email }}</div></div>
+              <div v-if="userStore.user?.name" class="item setting-row"><div>{{ settingStore.lang === 'zh' ? '名称' : 'Name' }}</div><div>{{ userStore.user?.name }}</div></div>
             </section>
             <section v-if="activeSection === 'appearance'" id="settings-panel-appearance" role="tabpanel" aria-labelledby="settings-tab-appearance" class="settings-panel appearance-panel">
               <div class="panel-heading"><h2>{{ settingStore.lang === 'zh' ? '外观与语言' : 'Appearance & language' }}</h2><p>{{ settingStore.lang === 'zh' ? '选择适合你的显示方式。' : 'Choose how your mailbox looks and feels.' }}</p></div>
@@ -40,14 +40,14 @@
     </el-scrollbar>
   </div>
 </template>
-<script setup>
+<script setup lang="ts">
 import {computed, nextTick, reactive, ref} from 'vue'
-import {resetPassword, userDelete} from "@/request/my.js";
-import {useUserStore} from "@/store/user.js";
-import router from "@/router/index.js";
+import {resetPassword, userDelete} from "@/request/my";
+import {useUserStore} from "@/store/user";
+import router from "@/router/index";
 import {useI18n} from "vue-i18n";
-import {useSettingStore} from "@/store/setting.js";
-import {useUiStore} from "@/store/ui.js";
+import {useSettingStore} from "@/store/setting";
+import {useUiStore} from "@/store/ui";
 import ThemeSelector from "@/components/theme-selector/index.vue";
 
 const { t } = useI18n()
@@ -64,7 +64,7 @@ const sections = computed(() => [
   { id: 'security', label: settingStore.lang === 'zh' ? '账户安全' : 'Security' },
 ])
 
-function onSectionKeydown(event) {
+function onSectionKeydown(event: KeyboardEvent) {
   const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']
   if (!keys.includes(event.key)) return
   event.preventDefault()
@@ -79,7 +79,7 @@ defineOptions({
   name: 'setting'
 })
 
-function changeLang(lang) {
+function changeLang(lang: "zh" | "en") {
   let setting = {}
   try {
     setting = JSON.parse(localStorage.getItem('setting') || '{}')

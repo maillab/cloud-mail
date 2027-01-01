@@ -5,7 +5,7 @@
     </svg>
   </button>
 </template>
-<script setup>
+<script setup lang="ts">
 defineProps({isActive: Boolean, expanded: Boolean, label: {type: String, default: 'Toggle navigation'}})
 defineEmits(['toggleClick'])
 </script>

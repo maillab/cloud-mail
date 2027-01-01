@@ -2,13 +2,12 @@
   <div class="user-box">
     <header class="admin-heading"><div class="heading-copy"><h1>{{ $t('allUsers') }}</h1><p>{{ locale === 'zh' ? '集中管理用户、邮箱与访问权限。' : 'Manage users, mailboxes, and account access.' }}</p></div><el-button type="primary" @click="openAdd"><Icon icon="mail-ui:plus" width="18" height="18"/>{{ $t('addUser') }}</el-button></header>
     <div class="header-actions">
-
       <div class="search"><el-input v-model="params.email" :placeholder="$t('searchByEmail')" :aria-label="$t('searchByEmail')" clearable @keyup.enter="search"/></div>
       <el-select v-model="params.status" :aria-label="$t('tabStatus')" class="status-select">
-        <el-option :label="$t('all')" :value="-1"/><el-option :label="$t('active')" :value="0"/><el-option :label="$t('banned')" :value="1"/><el-option :label="$t('deleted')" :value="-2"/>
+        <el-option :label="$t('all')" :value="statusFilter.ALL"/><el-option :label="$t('active')" :value="userConst.status.NORMAL"/><el-option :label="$t('banned')" :value="userConst.status.BAN"/><el-option :label="$t('deleted')" :value="statusFilter.DELETED"/>
       </el-select>
       <el-button class="icon-button" text circle :aria-label="$t('searchByEmail')" :title="$t('searchByEmail')" @click="search"><Icon icon="mail-ui:magnifying-glass" width="20" height="20"/></el-button>
-      <el-button class="icon-button" text circle :aria-label="$t('tabRegisteredAt')" :title="$t('tabRegisteredAt')" @click="changeTimeSort"><Icon :icon="params.timeSort === 1 ? 'mail-ui:sort-descending' : 'mail-ui:sort-ascending'" width="20" height="20"/></el-button>
+      <el-button class="icon-button" text circle :aria-label="$t('tabRegisteredAt')" :title="$t('tabRegisteredAt')" @click="changeTimeSort"><Icon :icon="params.timeSort === timeSortConst.ASC ? 'mail-ui:sort-descending' : 'mail-ui:sort-ascending'" width="20" height="20"/></el-button>
       <el-button class="icon-button" text circle :aria-label="locale === 'zh' ? '刷新' : 'Refresh'" :title="locale === 'zh' ? '刷新' : 'Refresh'" @click="refresh"><Icon icon="mail-ui:arrow-clockwise" width="20" height="20"/></el-button>
       <el-button class="icon-button danger-action" text circle :aria-label="$t('delete')" :title="$t('delete')" @click="delUser"><Icon icon="mail-ui:trash" width="20" height="20"/></el-button>
     </div>
@@ -20,7 +19,7 @@
         </div>
         <el-table
             @filter-change="tableFilter"
-            :empty-text="first ? '' : null"
+            :empty-text="first ? '' : undefined"
             :data="users"
             :preserve-expanded-content="preserveExpanded"
             style="width: 100%;"
@@ -28,19 +27,19 @@
             @cell-contextmenu="handleContextmenu"
             :cell-class-name="cellClassName"
         >
-          <el-table-column :width="expandWidth" type="selection" :selectable="row => row.type !== 0" />
+          <el-table-column :width="expandWidth" type="selection" :selectable="row => row.type !== userConst.type.ADMIN" />
           <el-table-column show-overflow-tooltip :tooltip-formatter="tableRowFormatter" :label="$t('tabEmailAddress')"
                            :min-width="emailWidth">
             <template #default="props">
               <div style="display: flex;gap: 5px;align-items: center">
                 <div class="email-row">{{ props.row.email }}</div>
                 <template v-if="oauthPlatform(props.row)">
-                  <el-avatar v-if="oauthPlatform(props.row).iconType === 'image'"
-                             :src="oauthPlatform(props.row).icon"
+                  <el-avatar v-if="oauthPlatform(props.row)?.iconType === 'image'"
+                             :src="oauthPlatform(props.row)?.icon ?? ''"
                              :size="16"
                              class="oauth-platform-icon"/>
                   <Icon v-else
-                        :icon="oauthPlatform(props.row).icon"
+                        :icon="oauthPlatform(props.row)?.icon ?? ''"
                         width="16"
                         height="16"
                         class="oauth-platform-icon"/>
@@ -66,9 +65,9 @@
           </el-table-column>
           <el-table-column v-if="statusShow" min-width="60px" :label="$t('tabStatus')" prop="status">
             <template #default="props">
-              <el-tag disable-transitions v-if="props.row.isDel === 1" type="info">{{ $t('deleted') }}</el-tag>
-              <el-tag disable-transitions v-else-if="props.row.status === 0" type="primary">{{ $t('active') }}</el-tag>
-              <el-tag disable-transitions v-else-if="props.row.status === 1" type="danger">{{ $t('banned') }}</el-tag>
+              <el-tag disable-transitions v-if="props.row.isDel === isDel.DELETE" type="info">{{ $t('deleted') }}</el-tag>
+              <el-tag disable-transitions v-else-if="props.row.status === userConst.status.NORMAL" type="primary">{{ $t('active') }}</el-tag>
+              <el-tag disable-transitions v-else-if="props.row.status === userConst.status.BAN" type="danger">{{ $t('banned') }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column v-if="typeShow" :label="$t('tabRole')" min-width="140" prop="type">
@@ -80,15 +79,15 @@
           </el-table-column>
           <el-table-column :label="$t('tabSetting')" :width="settingWidth">
             <template #default="props">
-              <el-button size="small" type="primary" v-if="(props.row.type === 0 && userStore.user.type !== 0)" >{{ $t('action') }}</el-button>
+              <el-button size="small" type="primary" v-if="(props.row.type === userConst.type.ADMIN && userStore.user?.type !== userConst.type.ADMIN)" >{{ $t('action') }}</el-button>
               <el-dropdown v-else >
                 <el-button size="small" type="primary">{{ $t('action') }}</el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item @click="openSetPwd(props.row)" >{{ $t('chgPwd') }}</el-dropdown-item>
                     <el-dropdown-item @click="openSetType(props.row)" >{{ $t('perm') }}</el-dropdown-item>
-                    <template v-if="props.row.type !== 0">
-                      <el-dropdown-item v-if="props.row.isDel !== 1" @click="setStatus(props.row)">
+                    <template v-if="props.row.type !== userConst.type.ADMIN">
+                      <el-dropdown-item v-if="props.row.isDel !== isDel.DELETE" @click="setStatus(props.row)">
                         {{ setStatusName(props.row) }}
                       </el-dropdown-item>
                       <el-dropdown-item v-else @click="restore(props.row)">{{ $t('restore') }}</el-dropdown-item>
@@ -141,11 +140,11 @@
     </el-dialog>
     <el-dialog class="dialog" v-model="setTypeShow" :title="$t('changePerm')" @closed="resetUserForm">
       <div class="dialog-box">
-        <el-input disabled :model-value="$t('admin')" v-if="userForm.type === 0"/>
+        <el-input disabled :model-value="$t('admin')" v-if="userForm.type === userConst.type.ADMIN"/>
         <el-select v-else v-model="userForm.type" placeholder="Select">
           <el-option v-for="item in roleList" :label="item.name" :value="item.roleId" :key="item.roleId"/>
         </el-select>
-        <el-button :disabled="userForm.type === 0" class="btn" :loading="settingLoading" type="primary" @click="setType"
+        <el-button :disabled="userForm.type === userConst.type.ADMIN" class="btn" :loading="settingLoading" type="primary" @click="setType"
         >{{ $t('save') }}
         </el-button>
       </div>
@@ -187,7 +186,7 @@
       </div>
     </el-dialog>
     <el-dialog class="account-dialog" v-model="accountShow" :title="t('userAccount')" @closed="resetAccountList" >
-      <el-table :data="accountList" style="height: 480px" v-loading="accountLoading" element-loading-background="transparent" :empty-text="accountLoading ? '' : null">
+      <el-table :data="accountList" style="height: 480px" v-loading="accountLoading" element-loading-background="transparent" :empty-text="accountLoading ? '' : undefined">
         <el-table-column property="email" :label="t('emailAccount')" >
           <template #default="props">
             <div class="email-row">{{ props.row.email }}</div>
@@ -195,8 +194,8 @@
         </el-table-column>
         <el-table-column property="address" :label="t('tabStatus')"  :width="locale === 'en' ? 75 : 65" >
           <template #default="props">
-            <el-tag type="primary" disable-transitions v-if="props.row.isDel === 0">{{$t('active')}}</el-tag>
-            <el-tag type="info" disable-transitions v-if="props.row.isDel === 1">{{$t('deleted')}}</el-tag>
+            <el-tag type="primary" disable-transitions v-if="props.row.isDel === isDel.NORMAL">{{$t('active')}}</el-tag>
+            <el-tag type="info" disable-transitions v-if="props.row.isDel === isDel.DELETE">{{$t('deleted')}}</el-tag>
           </template>
         </el-table-column>
         <el-table-column :label="t('action')" :width="locale === 'en' ? 75 : 65" >
@@ -224,10 +223,13 @@
         />
       </div>
     </el-dialog>
-    <el-dialog class="account-dialog" v-model="detailsShow" :title="t('userDetails')"  >
+    <el-dialog class="account-dialog" v-if="userDetails" v-model="detailsShow" :title="t('userDetails')">
       <div class="details">
+        <div class="email-row" :title="userDetails.email">
+          <span class="details-item-title">{{ $t('tabEmailAddress') }}:</span>{{ userDetails.email }}
+        </div>
         <div v-if="userDetails.platform || userDetails.username" class="oauth-details">
-          <el-avatar :src="userDetails.avatar" :size="30" class="oauth-avatar"/>
+          <el-avatar :src="userDetails.avatar ?? undefined" :size="30" class="oauth-avatar"/>
           <span>{{ $t('username') }}：{{ userDetails.username }}</span>
           <span v-if="userDetails.trustLevel != null">
             {{ $t('trustLevel') }}：<el-tag type="success">{{ userDetails.trustLevel }}</el-tag>
@@ -241,7 +243,7 @@
           }}
         </div>
         <div v-if="!createTimeShow"><span class="details-item-title">{{ $t('tabRegisteredAt') }}:</span>{{
-            tzDayjs(userDetails.createTime).format('YYYY-MM-DD HH:mm')
+            userDetails.createTime ? tzDayjs(userDetails.createTime).format('YYYY-MM-DD HH:mm') : ''
           }}
         </div>
         <div v-if="!typeShow"><span class="details-item-title">{{ $t('perm') }}:</span>
@@ -249,10 +251,10 @@
         </div>
         <div v-if="!statusShow">
           <span class="details-item-title">{{ $t('tabStatus') }}:</span>
-          <el-tag disable-transitions v-if="userDetails.isDel === 1" type="info">{{ $t('deleted') }}</el-tag>
-          <el-tag disable-transitions v-else-if="userDetails.status === 0" type="primary">{{ $t('active') }}
+          <el-tag disable-transitions v-if="userDetails.isDel === isDel.DELETE" type="info">{{ $t('deleted') }}</el-tag>
+          <el-tag disable-transitions v-else-if="userDetails.status === userConst.status.NORMAL" type="primary">{{ $t('active') }}
           </el-tag>
-          <el-tag disable-transitions v-else-if="userDetails.status === 1" type="danger">{{ $t('banned') }}
+          <el-tag disable-transitions v-else-if="userDetails.status === userConst.status.BAN" type="danger">{{ $t('banned') }}
           </el-tag>
         </div>
         <div><span class="details-item-title">{{ $t('registrationIp') }}:</span>{{
@@ -303,7 +305,7 @@
         placement="bottom-start"
     >
       <template #dropdown>
-        <el-dropdown-menu>
+        <el-dropdown-menu v-if="rightClickUser">
           <el-dropdown-item @click="openSetPwd(rightClickUser)">
             <template #default>
               <div class="right-dropdown-item">
@@ -320,10 +322,10 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="rightClickUser.type !== 0">
+          <el-dropdown-item v-if="rightClickUser.type !== userConst.type.ADMIN">
             <template #default>
-              <div class="right-dropdown-item" v-if="rightClickUser.isDel !== 1" @click="setStatus(rightClickUser)" >
-                <Icon icon="ion:reload" v-if="rightClickUser.status" style="margin-left: 1px;margin-right: 1px" width="19" height="19" />
+              <div class="right-dropdown-item" v-if="rightClickUser.isDel !== isDel.DELETE" @click="setStatus(rightClickUser)" >
+                <Icon icon="ion:reload" v-if="rightClickUser.status === userConst.status.BAN" style="margin-left: 1px;margin-right: 1px" width="19" height="19" />
                 <Icon icon="ion:ban-outline" v-else style="margin-left: 1px;margin-right: 1px" width="19" height="19" />
                 <span>{{ setRightStatusName(rightClickUser) }}</span>
               </div>
@@ -349,7 +351,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="rightClickUser.type !== 0" @click="delOneUser(rightClickUser)" >
+          <el-dropdown-item v-if="rightClickUser.type !== userConst.type.ADMIN" @click="delOneUser(rightClickUser)" >
             <template #default>
               <div class="right-dropdown-item" >
                 <Icon icon="uiw:delete" width="18" height="18" style="margin-left: 1px;margin-right: 1px" />
@@ -363,8 +365,15 @@
   </div>
 </template>
 
-<script setup>
-import '@/icons/mail-ui.js'
+<script setup lang="ts">
+import '@/icons/mail-ui'
+import { isDel, roleConst, timeSortConst, userConst } from '@entity-const'
+import type { Account } from '@entity/account'
+import type { UserListDto } from '@entity/dto/user'
+import type { DropdownInstance, ScrollbarInstance } from 'element-plus'
+import type { UserVo } from '@entity/vo/user'
+import type {UserQuery} from '@/types/user'
+import type {RoleOption} from '@/types/role'
 import {onActivated, onBeforeUnmount, defineOptions, h, reactive, ref, watch} from 'vue'
 import {
   userList,
@@ -377,16 +386,18 @@ import {
   userRestore,
   userDeleteAccount,
   userAllAccount
-} from '@/request/user.js'
-import {roleSelectUse} from "@/request/role.js";
+} from '@/request/user'
+import {roleSelectUse} from "@/request/role";
 import {Icon} from "@iconify/vue";
 import loading from "@/components/loading/index.vue";
-import {tzDayjs} from "@/utils/day.js";
-import {useSettingStore} from "@/store/setting.js";
-import {isEmail} from "@/utils/verify-utils.js";
-import {useRoleStore} from "@/store/role.js";
-import {useUserStore} from "@/store/user.js";
+import {tzDayjs} from "@/utils/day";
+import {useSettingStore} from "@/store/setting";
+import {isEmail} from "@/utils/verify-utils";
+import {useRoleStore} from "@/store/role";
+import {useUserStore} from "@/store/user";
 import {useI18n} from 'vue-i18n';
+
+type User = UserVo & {checkedClass: string}
 
 defineOptions({
   name: 'user'
@@ -401,8 +412,8 @@ const oauthPlatformMap = {
   github: { key: 'github', label: 'GitHub', icon: 'codicon:github-inverted', iconType: 'iconify' },
   linuxdo: { key: 'linuxdo', label: 'LinuxDo', icon: '/image/linuxdo.webp', iconType: 'image' },
 }
-function oauthPlatform(row) {
-  if (row?.platform && oauthPlatformMap[row.platform]) {
+function oauthPlatform(row: User) {
+  if (row.platform === 'google' || row.platform === 'github' || row.platform === 'linuxdo') {
     return oauthPlatformMap[row.platform]
   }
   // 旧数据可能只有 username、无 platform
@@ -412,29 +423,29 @@ function oauthPlatform(row) {
 const filteredValue = ['normal', 'del']
 const filters = [{text: t('active'), value: 'normal'}, {text: t('deleted'), value: 'del'}]
 const preserveExpanded = ref(false)
-const emailWidth = ref(230)
+const emailWidth = ref<number | undefined>(230)
 const expandWidth = ref(40)
-const settingWidth = ref(null)
+const settingWidth = ref<number>()
 const sendNumShow = ref(true)
 const accountNumShow = ref(true)
 const createTimeShow = ref(true)
 const statusShow = ref(true)
 const typeShow = ref(true)
-const receiveWidth = ref(null)
+const receiveWidth = ref<number>()
 const phonePageShow = ref(false)
 const detailsShow = ref(false);
 const layout = ref('prev, pager, next,  sizes, total')
-const pageSize = ref('')
-const users = ref([])
-const tableRef = ref({})
-const userDetails = ref({})
+const pageSize = ref<'' | 'small'>('')
+const users = ref<User[]>([])
+const tableRef = ref<{getSelectionRows(): User[]} | null>(null)
+const userDetails = ref<User | null>(null)
 const total = ref(0)
 const first = ref(true)
-const scrollbarRef = ref(null)
+const scrollbarRef = ref<ScrollbarInstance | null>(null)
 const accountLoading = ref(false)
-const dropdownRef = ref(null);
+const dropdownRef = ref<DropdownInstance | null>(null);
 const dropdownShow = ref(false);
-const rightClickUser = ref({});
+const rightClickUser = ref<User | null>(null);
 const position = ref(
     DOMRect.fromRect({
       x: 0,
@@ -453,19 +464,20 @@ const addForm = reactive({
   email: '',
   suffix: settingStore.domainList[0],
   password: '',
-  type: null,
+  type: null as number | null,
 })
 
-const params = reactive({
+const statusFilter = { ALL: -1, DELETED: -2 } as const
+const params = reactive<UserListDto>({
   email: '',
   num: 1,
   size: 15,
-  timeSort: 0,
-  status: -1
+  timeSort: timeSortConst.DESC,
+  status: statusFilter.ALL
 })
-let chooseUser = {}
+let chooseUser: User | undefined
 const userForm = reactive({
-  password: null,
+  password: '',
   type: -1,
   userId: 0,
 })
@@ -478,12 +490,12 @@ const setPwdShow = ref(false)
 const pagerCount = ref(10)
 const settingLoading = ref(false)
 const tableLoading = ref(true)
-const roleList = reactive([])
-const mySelect = ref({})
-const accountList = reactive([])
+const roleList = reactive<RoleOption[]>([])
+const mySelect = ref<{toggleMenu(): void} | null>(null)
+const accountList = reactive<Account[]>([])
 const accountParams = reactive({
   size: 10,
-  num: 0,
+  num: 1,
   total: 0,
   userId: 0,
 })
@@ -529,28 +541,26 @@ const filterItem = reactive({
 
 window.addEventListener('wheel', (event) => {
   if (dropdownShow.value) {
-    dropdownRef.value.handleClose();
+    dropdownRef.value?.handleClose();
   }
 })
 
-function visibleChange(e) {
+function visibleChange(e: boolean) {
   dropdownShow.value = e;
-  if (!e) {
-    rightClickUser.value.checkedClass = '';
-  }
+  if (!e && rightClickUser.value) rightClickUser.value.checkedClass = '';
 }
 
-function cellClassName({ row }) {
+function cellClassName({row}: {row: User}) {
   return row.checkedClass;
 }
 
-const handleContextmenu = (row, column, cell, event) => {
+const handleContextmenu = (row: User, column: unknown, cell: unknown, event: MouseEvent) => {
 
-  if (row.type === 0 && userStore.user.type !== 0) {
+  if (row.type === userConst.type.ADMIN && userStore.user?.type !== userConst.type.ADMIN) {
     return
   }
 
-  rightClickUser.value.checkedClass = '';
+  if (rightClickUser.value) rightClickUser.value.checkedClass = '';
 
   const { clientX, clientY } = event
   position.value = DOMRect.fromRect({
@@ -564,7 +574,7 @@ const handleContextmenu = (row, column, cell, event) => {
   rightClickUser.value = row;
 }
 
-function deleteAccount(account) {
+function deleteAccount(account: Account) {
   ElMessageBox.confirm(t('delConfirm', {msg: account.email}), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),
@@ -580,25 +590,25 @@ function deleteAccount(account) {
     })
   });
 }
-function accountCurChange(e) {
+function accountCurChange(e: number) {
   accountParams.num = e
   getAccountList()
 }
 
 function resetAccountList() {
   accountList.length = 0
-  accountParams.num = 0
+  accountParams.num = 1
   accountParams.size = 10
   accountParams.total = 0
 }
 
-function openAccountList(userId) {
+function openAccountList(userId: number) {
   accountParams.userId = userId
   getAccountList(true)
   accountShow.value = true
 }
 
-function openDetails(user) {
+function openDetails(user: User) {
   userDetails.value = user;
   detailsShow.value = true;
 }
@@ -609,11 +619,12 @@ function getAccountList(loading = false) {
     accountList.length = 0
     accountList.push(...list)
     accountParams.total = total
+  }).finally(() => {
     accountLoading.value = false
   })
 }
 
-function tableFilter(e) {
+function tableFilter(e: Partial<typeof filterItem>) {
 
   if (e.send) filterItem.send = e.send
   if (e.account) filterItem.account = e.account
@@ -621,76 +632,76 @@ function tableFilter(e) {
 
 }
 
-function formatterSend(e) {
+function formatterSend(e: User) {
 
   if (filterItem.send.length === 2) {
-    return e.sendEmailCount + e.delSendEmailCount
+    return String(e.sendEmailCount + e.delSendEmailCount)
   }
 
   if (filterItem.send.includes('normal')) {
-    return e.sendEmailCount
+    return String(e.sendEmailCount)
   }
 
   if (filterItem.send.includes('del')) {
-    return e.delSendEmailCount
+    return String(e.delSendEmailCount)
   }
 
-  return 0
+  return '0'
 }
 
-function formatterAccount(e) {
+function formatterAccount(e: User) {
 
   if (filterItem.account.length === 2) {
-    return e.accountCount + e.delAccountCount
+    return String(e.accountCount + e.delAccountCount)
   }
 
   if (filterItem.account.includes('normal')) {
-    return e.accountCount
+    return String(e.accountCount)
   }
 
   if (filterItem.account.includes('del')) {
-    return e.delAccountCount
+    return String(e.delAccountCount)
   }
 
-  return 0
+  return '0'
 }
 
-function formatterReceive(e) {
+function formatterReceive(e: User) {
 
 
   if (filterItem.receive.length === 2) {
-    return e.receiveEmailCount + e.delReceiveEmailCount
+    return String(e.receiveEmailCount + e.delReceiveEmailCount)
   }
 
   if (filterItem.receive.includes('normal')) {
-    return e.receiveEmailCount
+    return String(e.receiveEmailCount)
   }
 
   if (filterItem.receive.includes('del')) {
-    return e.delReceiveEmailCount
+    return String(e.delReceiveEmailCount)
   }
 
-  return 0
+  return '0'
 }
 
-function setStatusName(user) {
-  if (user.isDel === 1) return t('restore')
-  if (user.status === 0) return t('btnBan')
-  if (user.status === 1) return t('enable')
+function setStatusName(user: User) {
+  if (user.isDel === isDel.DELETE) return t('restore')
+  if (user.status === userConst.status.NORMAL) return t('btnBan')
+  if (user.status === userConst.status.BAN) return t('enable')
 }
 
-function setRightStatusName(user) {
-  if (user.isDel === 1) return t('adminDeleteUser')
-  if (user.status === 0) return t('banUser')
-  if (user.status === 1) return t('enableUser')
+function setRightStatusName(user: User) {
+  if (user.isDel === isDel.DELETE) return t('adminDeleteUser')
+  if (user.status === userConst.status.NORMAL) return t('banUser')
+  if (user.status === userConst.status.BAN) return t('enableUser')
 }
 
-const tableRowFormatter = (data) => {
+const tableRowFormatter = (data: {row: User}) => {
   return data.row.email
 }
 
 const openSelect = () => {
-  mySelect.value.toggleMenu()
+  mySelect.value?.toggleMenu()
 }
 
 function resetAddForm() {
@@ -752,8 +763,7 @@ function submit() {
   }
 
   addLoading.value = true
-  const form = {...addForm}
-  form.email = form.email + form.suffix
+  const form = {email: addForm.email + addForm.suffix, password: addForm.password, type: addForm.type}
   userAdd(form).then(() => {
     addLoading.value = false
     showAdd.value = false
@@ -763,23 +773,23 @@ function submit() {
       plain: true
     })
     getUserList(false)
-  }).finally(res => {
+  }).finally(() => {
     addLoading.value = false
   })
 }
 
 
-function canSend(user) {
-  return user.sendAction.hasPerm && user.sendAction.sendType !== 'ban'
+function canSend(user: User) {
+  return user.sendAction.hasPerm && user.sendAction.sendType !== roleConst.sendType.BAN
 }
 
-function formatSendType(user) {
-  if (user.sendAction.sendType === 'day') return t('daily')
-  if (user.sendAction.sendType === 'count') return t('total')
-  if (user.sendAction.sendType === 'internal') return t('sendInternal')
+function formatSendType(user: User) {
+  if (user.sendAction.sendType === roleConst.sendType.DAY) return t('daily')
+  if (user.sendAction.sendType === roleConst.sendType.COUNT) return t('total')
+  if (user.sendAction.sendType === roleConst.sendType.INTERNAL) return t('sendInternal')
 }
 
-function formatSendCount(user) {
+function formatSendCount(user: User) {
 
   if (!canSend(user)) {
     return t('unauthorized')
@@ -794,9 +804,9 @@ function formatSendCount(user) {
   return count
 }
 
-function toRoleName(type) {
+function toRoleName(type: number) {
 
-  if (type === 0) {
+  if (type === userConst.type.ADMIN) {
     return t('admin')
   }
 
@@ -807,7 +817,7 @@ function toRoleName(type) {
   return ""
 }
 
-function resetSendCount(user) {
+function resetSendCount(user: User) {
 
   ElMessageBox.confirm(t('reSendConfirm', {msg: user.email}), {
     confirmButtonText: t('confirm'),
@@ -820,13 +830,13 @@ function resetSendCount(user) {
         type: "success",
         plain: true
       })
-      user.sendCount = 0
+      user.sendCount = '0'
     })
   });
 }
 
-function delUser(user) {
-  const rows = tableRef.value.getSelectionRows();
+function delUser() {
+  const rows = tableRef.value?.getSelectionRows() ?? [];
   const userIds = rows.map(row => row.userId);
   if (userIds.length === 0) {
     return;
@@ -847,7 +857,7 @@ function delUser(user) {
   });
 }
 
-function delOneUser(user) {
+function delOneUser(user: User) {
   ElMessageBox.confirm(t('delConfirm', {msg: user.email}), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),
@@ -864,27 +874,15 @@ function delOneUser(user) {
   });
 }
 
-function restore(user) {
+function restore(user: User) {
 
-  const type = ref(0)
-
-  ElMessageBox.confirm(null, {
+  ElMessageBox.confirm(t('restoreConfirm', {msg: user.email}), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),
-    message: () => h('div', [
-      h('div', {class: 'mb-2'}, t('restoreConfirm', {msg: user.email}))
-      // h(ElRadioGroup, {
-      //   modelValue: type.value,
-      //   'onUpdate:modelValue': (val) => (type.value = val),
-      // }, [
-      //   h(ElRadio, {label: 'option1', value: 0}, t('normalRestore')),
-      //   h(ElRadio, {label: 'option2', value: 1}, t('allRestore')),
-      // ])
-    ]),
     type: 'warning'
   }).then(() => {
-    userRestore(user.userId, type.value).then(() => {
-      user.isDel = 0
+    userRestore(user.userId, userConst.restoreType.USER_ONLY).then(() => {
+      user.isDel = isDel.NORMAL
       ElMessage({
         message: t('restoreSuccessMsg'),
         type: "success",
@@ -894,12 +892,12 @@ function restore(user) {
   });
 }
 
-function setStatus(user) {
+function setStatus(user: User) {
   httpSetStatus(user);
 }
 
-function httpSetStatus(user) {
-  let status = user.status ? 0 : 1
+function httpSetStatus(user: User) {
+  const status = user.status === userConst.status.BAN ? userConst.status.NORMAL : userConst.status.BAN
   userSetStatus({status: status, userId: user.userId}).then(() => {
     user.status = status
     ElMessage({
@@ -914,7 +912,7 @@ function setType() {
   if (settingLoading.value) return
   settingLoading.value = true
   userSetType({type: userForm.type, userId: userForm.userId}).then(() => {
-    chooseUser.type = userForm.type
+    if (chooseUser) chooseUser.type = userForm.type
     setTypeShow.value = false
     ElMessage({
       message: t('saveSuccessMsg'),
@@ -929,7 +927,7 @@ function setType() {
 
 
 function resetUserForm() {
-  userForm.password = null
+  userForm.password = ''
   userForm.userId = 0
 }
 
@@ -973,14 +971,14 @@ function updatePwd() {
   })
 }
 
-function openSetType(user) {
+function openSetType(user: User) {
   chooseUser = user
   userForm.userId = user.userId
   userForm.type = user.type
   setTypeShow.value = true
 }
 
-function openSetPwd(user) {
+function openSetPwd(user: User) {
   userForm.userId = user.userId
   setPwdShow.value = true
 }
@@ -988,8 +986,8 @@ function openSetPwd(user) {
 function refresh() {
   params.email = ''
   params.num = 1
-  params.status = -1
-  params.timeSort = 0
+  params.status = statusFilter.ALL
+  params.timeSort = timeSortConst.DESC
   getUserList();
   roleSelectUse().then(list => {
     roleList.length = 0
@@ -999,16 +997,16 @@ function refresh() {
 
 function changeTimeSort() {
   params.num = 1
-  params.timeSort = params.timeSort ? 0 : 1
+  params.timeSort = params.timeSort === timeSortConst.ASC ? timeSortConst.DESC : timeSortConst.ASC
   getUserList()
 }
 
-function numChange(num) {
+function numChange(num: number) {
   params.num = num
   getUserList(false)
 }
 
-function sizeChange(size) {
+function sizeChange(size: number) {
   params.size = size
   getUserList(false)
 }
@@ -1016,11 +1014,11 @@ function sizeChange(size) {
 function getUserList(loading = true) {
 
   tableLoading.value = loading
-  const newParams = {...params}
+  const newParams: UserQuery = {...params}
 
-  if (newParams.status === -2) {
+  if (newParams.status === statusFilter.DELETED) {
     delete newParams.status
-    newParams.isDel = 1
+    newParams.isDel = isDel.DELETE
   }
   userList(newParams).then(data => {
     users.value = data.list.map(item => ({...item, checkedClass: ''}))
@@ -1047,11 +1045,11 @@ function adjustWidth() {
   accountNumShow.value = width > 650
   sendNumShow.value = width > 685
   typeShow.value = width > 767
-  emailWidth.value = width > 480 ? 230 : null
-  settingWidth.value = width < 480 ? (locale.value === 'en' ? 85 : 75) : null
+  emailWidth.value = width > 480 ? 230 : undefined
+  settingWidth.value = width < 480 ? (locale.value === 'en' ? 85 : 75) : undefined
   expandWidth.value = width < 480 ? 30 : 35
   pagerCount.value = width < 768 ? 7 : 11
-  receiveWidth.value = width < 480 ? 90 : null
+  receiveWidth.value = width < 480 ? 90 : undefined
   layout.value = width < 768 ? 'pager' : 'prev, pager, next,sizes, total'
   phonePageShow.value = width < 768
   pageSize.value = width < 380 ? 'small' : ''

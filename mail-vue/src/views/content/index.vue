@@ -8,9 +8,9 @@
         <ActionTip v-if="hasPerm('email:delete')" :label="t(emailStore.contentData.delType === 'trash' ? 'deletePermanently' : 'delete')">
           <button type="button" class="message-action" :aria-label="t('delete')" @click="handleDelete"><Icon class="icon" icon="uiw:delete" width="16" height="16"/></button>
         </ActionTip>
-        <ActionTip v-if="summary && emailStore.contentData.showStar" :label="t(summary.isStar ? 'unstar' : 'star')">
-          <button type="button" class="message-action" :aria-label="t(summary.isStar ? 'unstar' : 'star')" :aria-pressed="!!summary.isStar" @click="changeStar">
-            <Icon v-if="summary.isStar" icon="fluent-color:star-16" width="20" height="20"/>
+        <ActionTip v-if="summary && emailStore.contentData.showStar" :label="t(summary.isStar === emailConst.isStar.YES ? 'unstar' : 'star')">
+          <button type="button" class="message-action" :aria-label="t(summary.isStar === emailConst.isStar.YES ? 'unstar' : 'star')" :aria-pressed="summary.isStar === emailConst.isStar.YES" @click="changeStar">
+            <Icon v-if="summary.isStar === emailConst.isStar.YES" icon="fluent-color:star-16" width="20" height="20"/>
             <Icon v-else icon="solar:star-line-duotone" width="19" height="19"/>
           </button>
         </ActionTip>
@@ -20,7 +20,7 @@
         <ActionTip v-if="emailStore.contentData.showReply" :label="t('forward')">
           <button type="button" class="message-action" :aria-label="t('forward')" @click="openForward"><Icon class="icon" icon="iconoir:arrow-up-right" width="20" height="20" /></button>
         </ActionTip>
-        <folder-menu v-if="canMove" :folders="emailStore.folders" :current-id="email.folderId"
+        <folder-menu v-if="canMove" :email-ids="[email.emailId]" :folders="emailStore.folders" :current-id="currentFolder(email)"
                      :moving="moving" @move="handleMove" />
         <ActionTip v-if="emailStore.contentData.delType === 'trash'" :label="t('restore')">
           <el-button link class="restore-button"
@@ -40,8 +40,8 @@
             <div class="address-meta">
               <div class="send">
                 <div class="send-name" ref="sendNameRef" :class="{ 'is-wrapped': senderWrapped }">
-                  <span class="send-name-title">{{ email.name }}</span>
-                  <span class="send-email">&lt;{{ email.sendEmail }}&gt;</span>
+                  <span v-if="senderName" class="send-name-title">{{ senderName }}</span>
+                  <span class="send-email">{{ senderName ? '<' + email.sendEmail + '>' : email.sendEmail }}</span>
                   <span class="sent-via" v-if="sentViaEmail">
                     <el-tooltip effect="dark" :content="$t('sentVia', { email: sentViaEmail })">
                       <span>
@@ -51,21 +51,26 @@
                   </span>
                 </div>
               </div>
-              <div class="receive"><span class="source">{{$t('recipient')}}</span><span class="receive-email">{{  formateReceive(email.recipient) }}</span></div>
+              <div class="receive">
+                <span class="source">{{$t('recipient')}}</span>
+                <span class="receive-email">
+                  <template v-for="(item, index) in toRecipients" :key="index">{{ index ? ', ' : '' }}<span v-if="item.name" class="recipient-name">{{ item.name + ' ' }}</span>{{ item.address }}</template>
+                </span>
+              </div>
               <div class="receive" v-if="ccText"><span class="source">{{$t('cc')}}</span><span class="receive-email">{{ ccText }}</span></div>
               <div class="date">
                 <div>{{ formatDetailDate(email.createTime) }}</div>
               </div>
             </div>
-            <el-alert v-if="email.status === 3" :closable="false" :title="toMessage(email.message)" class="email-msg" type="error" show-icon />
-            <el-alert v-if="email.status === 4" :closable="false" :title="$t('complained')" class="email-msg" type="warning" show-icon />
-            <el-alert v-if="email.status === 5" :closable="false" :title="$t('delayed')" class="email-msg" type="warning" show-icon />
+            <el-alert v-if="email.status === emailConst.status.BOUNCED" :closable="false" :title="toMessage(email.message)" class="email-msg" type="error" show-icon />
+            <el-alert v-if="email.status === emailConst.status.COMPLAINED" :closable="false" :title="$t('complained')" class="email-msg" type="warning" show-icon />
+            <el-alert v-if="email.status === emailConst.status.DELAYED" :closable="false" :title="$t('delayed')" class="email-msg" type="warning" show-icon />
           </div>
           <el-scrollbar v-if="detail" class="htm-scrollbar" :class="!email.attList?.length ? 'bottom-distance' : ''">
             <ShadowHtml class="shadow-html" :html="formatImage(email.content)" v-if="email.content" />
             <pre v-else class="email-text" >{{email.text}}</pre>
           </el-scrollbar>
-          <div class="att" v-if="email.attList?.length > 0">
+          <div class="att" v-if="email.attList?.length">
             <div class="att-title">
               <span>{{$t('attachments')}}</span>
               <span>{{$t('attCount',{total: email.attList.length})}}</span>
@@ -73,16 +78,16 @@
             <div class="att-box">
 
               <div class="att-item" v-for="att in email.attList" :key="att.attId">
-                <button type="button" class="att-icon" :aria-label="t('preview') + ' ' + att.filename" :disabled="!isImage(att.filename)" @click="showImage(att.key)">
-                  <Icon v-bind="getIconByName(att.filename)" />
+                <button type="button" class="att-icon" :aria-label="t('preview') + ' ' + att.filename" :disabled="!isImage(att.filename ?? '')" @click="showImage(att.key)">
+                  <Icon v-bind="getIconByName(att.filename ?? '')" />
                 </button>
-                <button type="button" class="att-name" :title="att.filename" :aria-label="t('preview') + ' ' + att.filename" :disabled="!isImage(att.filename)" @click="showImage(att.key)">
+                <button type="button" class="att-name" :title="att.filename ?? ''" :aria-label="t('preview') + ' ' + (att.filename ?? '')" :disabled="!isImage(att.filename ?? '')" @click="showImage(att.key)">
                   {{ att.filename }}
                 </button>
-                <div class="att-size">{{ formatBytes(att.size) }}</div>
+                <div class="att-size">{{ formatBytes(att.size ?? 0) }}</div>
                 <div class="opt-icon att-icon">
-                  <button v-if="isImage(att.filename)" type="button" class="attachment-preview" :aria-label="t('preview') + ' ' + att.filename" @click="showImage(att.key)"><Icon icon="hugeicons:view" width="22" height="22"/></button>
-                  <a :href="cvtR2Url(att.key)" download :aria-label="att.filename">
+                  <button v-if="isImage(att.filename ?? '')" type="button" class="attachment-preview" :aria-label="t('preview') + ' ' + att.filename" @click="showImage(att.key)"><Icon icon="hugeicons:view" width="22" height="22"/></button>
+                  <a :href="cvtR2Url(att.key)" download :aria-label="att.filename ?? ''">
                     <Icon icon="system-uicons:push-down" width="22" height="22"/>
                   </a>
                 </div>
@@ -104,30 +109,32 @@
     />
   </div>
 </template>
-<script setup>
+<script setup lang="ts">
+import { emailConst } from '@entity-const'
+import type { EmailDetailVo } from '@entity/vo/email'
+import {recipients} from '@/utils/mail-recipients'
 import ActionTip from '@/components/email-scroll/action-tip.vue'
-import {hasPerm} from '@/perm/perm.js'
+import {hasPerm} from '@/perm/perm'
 import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
 import {useRoute, useRouter} from 'vue-router'
 import FolderMenu from '@/components/email-scroll/folder-menu.vue'
-import {useMailDetail} from '@/composables/useMailDetail.js'
-import {useMailActions} from '@/composables/useMailActions.js'
-import {emailDelete, emailRead, trashDelete} from "@/request/email.js";
+import {useMailDetail} from '@/composables/useMailDetail'
+import {useMailActions} from '@/composables/useMailActions'
+import {emailDelete, emailRead, trashDelete} from "@/request/email";
 import {Icon} from "@iconify/vue";
-import {useEmailStore} from "@/store/email.js";
-import {useUserStore} from '@/store/user.js'
-import {useAccountStore} from "@/store/account.js";
-import {formatDetailDate} from "@/utils/day.js";
-import {starAdd, starCancel} from "@/request/star.js";
-import {getExtName, formatBytes} from "@/utils/file-utils.js";
-import {cvtR2Url,toOssDomain} from "@/utils/convert.js";
-import {getIconByName} from "@/utils/icon-utils.js";
-import {useSettingStore} from "@/store/setting.js";
-import {allEmailDelete} from "@/request/all-email.js";
-import {useWriterStore} from "@/store/writer.js";
+import {useEmailStore} from "@/store/email";
+import {useUserStore} from '@/store/user'
+import {useAccountStore} from "@/store/account";
+import {formatDetailDate} from "@/utils/day";
+import {starAdd, starCancel} from "@/request/star";
+import {getExtName, formatBytes} from "@/utils/file-utils";
+import {cvtR2Url,toOssDomain} from "@/utils/convert";
+import {getIconByName} from "@/utils/icon-utils";
+import {useSettingStore} from "@/store/setting";
+import {allEmailDelete} from "@/request/all-email";
+import {useWriterStore} from "@/store/writer";
 import {useI18n} from "vue-i18n";
-import {EmailUnreadEnum} from "@/enums/email-enum.js";
 const { t } = useI18n()
 
 const writerStore = useWriterStore();
@@ -136,26 +143,28 @@ const accountStore = useAccountStore();
 const emailStore = useEmailStore();
 const router = useRouter()
 const route = useRoute()
-const sendNameRef = ref(null)
+const sendNameRef = ref<HTMLElement | null>(null)
 const senderWrapped = ref(false)
-let senderResizeObserver = null
+let senderResizeObserver: ResizeObserver | null = null
 
 const showPreview = ref(false)
-const srcList = reactive([])
+const srcList = reactive<string[]>([])
 
 
 const summary = computed(() => emailStore.contentData.email)
 const admin = computed(() => route.params.mailbox === 'all-mail')
-const messageScrollbar = ref(null)
-const userId = useUserStore().user.userId
+const messageScrollbar = ref<{ setScrollTop: (top: number) => void } | null>(null)
+const userId = useUserStore().user?.userId
 const readDetail = useMailDetail()
-const detail = ref(null)
+const detail = ref<EmailDetailVo | null>(null)
 // 列表提供当前邮件状态，缓存的详情只补充正文和附件。
 const email = computed(() => {
   if (!detail.value) return summary.value
   const { content, text, attList } = detail.value
-  return { ...detail.value, ...summary.value, content, text, attList }
+  return { ...detail.value, ...(summary.value ?? {}), content, text, attList }
 })
+
+const {changeMail, restoreMail, moveMessages, moving, currentFolder, readState, setReadState} = useMailActions()
 
 // The reader stays mounted in split view, so each selection must load its own body.
 watch([() => summary.value?.emailId, admin], async ([id, isAdmin], previous, onCleanup) => {
@@ -179,8 +188,8 @@ watch([() => summary.value?.emailId, admin], async ([id, isAdmin], previous, onC
   if (cancelled) return
   messageScrollbar.value?.setScrollTop(0)
   updateSenderWrap()
-  if (emailStore.contentData.showUnread && !isAdmin && summary.value?.unread === EmailUnreadEnum.UNREAD) {
-    emailRead([id]).then(() => emailStore.updateCachedEmail(id, {unread: EmailUnreadEnum.READ})).catch(console.error)
+  if (emailStore.contentData.showUnread && !isAdmin && email.value && readState(email.value) === emailConst.unread.UNREAD) {
+    setReadState([id], emailConst.unread.READ, emailRead)
   }
 }, {immediate: true})
 
@@ -190,14 +199,25 @@ onMounted(() => {
   nextTick(updateSenderWrap)
 })
 
-const ccText = computed(() => formateReceive(email.value?.cc))
+function displayName(name?: string | null, address?: string | null) {
+  const label = name?.trim() || ''
+  const prefix = address?.trim().split('@')[0]
+  return label.toLowerCase() === prefix?.toLowerCase() ? '' : label
+}
+
+const senderName = computed(() => displayName(email.value?.name, email.value?.sendEmail))
+const toRecipients = computed(() => recipients(email.value ?? {}).map(({name, address}) => ({
+  name: displayName(name, address),
+  address
+})))
+const ccText = computed(() => recipients({recipient: email.value?.cc}).map(item => item.address).join(', '))
 
 const sentViaEmail = computed(() => {
   const raw = String(email.value?.senderEmail || '').trim()
   if (!raw) return ''
   const matched = raw.match(/<([^>]+)>/)
   const address = (matched ? matched[1] : raw).trim()
-  if (!address || address.toLowerCase() === String(email.value.sendEmail || '').trim().toLowerCase()) return ''
+  if (!address || address.toLowerCase() === String(email.value?.sendEmail || '').trim().toLowerCase()) return ''
   return address
 })
 
@@ -206,7 +226,7 @@ watch(() => accountStore.currentAccountId, () => {
 })
 
 
-function contentWidth(el) {
+function contentWidth(el: Element) {
   const range = document.createRange()
   range.selectNodeContents(el)
   const width = range.getBoundingClientRect().width
@@ -246,11 +266,11 @@ onUnmounted(() => {
   senderResizeObserver?.disconnect()
 })
 
-function handleKeyDown(event) {
+function handleKeyDown(event: KeyboardEvent) {
   if (event.key !== 'Escape') return;
   if (showPreview.value) return;
   if (document.querySelector('.el-message-box')) return;
-  const writeBox = document.querySelector('.write-box');
+  const writeBox = document.querySelector<HTMLElement>('.write-box');
   if (writeBox && writeBox.offsetParent !== null) return;
   // The floating composer handles Escape while it is open.
   if (document.querySelector('.compose-page')) return;
@@ -258,26 +278,26 @@ function handleKeyDown(event) {
 }
 
 function openReply() {
-  if (!detail.value) return
+  if (!detail.value || !email.value) return
   writerStore.startReply(email.value)
 }
 
 function openForward() {
-  if (!detail.value) return
+  if (!detail.value || !email.value) return
   writerStore.startForward(email.value)
 }
 
-function toMessage(message) {
+function toMessage(message?: string | null) {
   return  message ? JSON.parse(message).message : '';
 }
 
-function formatImage(content) {
+function formatImage(content: string) {
   content = content || '';
   const domain = settingStore.settings.r2Domain;
   return content.replace(/{{domain}}/g, toOssDomain(domain) + '/');
 }
 
-function showImage(key) {
+function showImage(key: string) {
   if (!isImage(key)) return;
   const url = cvtR2Url(key)
   srcList.length = 0
@@ -285,33 +305,30 @@ function showImage(key) {
   showPreview.value = true
 }
 
-function isImage(filename) {
+function isImage(filename: string) {
   return ['png', 'jpg', 'jpeg', 'bmp', 'gif','jfif'].includes(getExtName(filename))
-}
-
-function formateReceive(recipient) {
-  if (!recipient) return ''
-  recipient = JSON.parse(recipient)
-  return recipient.map(item => item.address).join(', ')
 }
 
 async function changeStar() {
   const item = summary.value
+  if (!item) return
   const id = item.emailId
   const inTrash = emailStore.contentData.delType === 'trash'
-  const next = item.isStar ? 0 : 1
+  const previous = item.isStar
+  const adding = previous !== emailConst.isStar.YES
+  const next = adding ? emailConst.isStar.YES : emailConst.isStar.NO
   item.isStar = next
   try {
-    await (next ? starAdd(id) : starCancel(id))
+    await (adding ? starAdd(id) : starCancel(id))
   } catch (error) {
-    item.isStar = 1 - next
+    item.isStar = previous
     console.error(error)
     return
   }
   emailStore.updateCachedEmail(id, {isStar: next})
   // 回收站的邮件在恢复后才进入星标列表。
   if (inTrash) return
-  if (next) emailStore.starScroll?.addItem(item)
+  if (adding) emailStore.starScroll?.addItem(item)
   else emailStore.starScroll?.deleteEmail([id])
 }
 
@@ -319,36 +336,31 @@ const handleBack = () => {
   router.back()
 }
 
-const {changeMail, restoreMail, moveMessages, moving} = useMailActions()
 const canMove = computed(() => email.value?.emailId
-    && ['inbox', 'sent', 'folder', 'starred'].includes(route.params.mailbox))
+    && ['inbox', 'sent', 'folder', 'starred'].includes(String(route.params.mailbox)))
 
-async function handleMove(folderId) {
-  const id = email.value.emailId
-  const source = route.fullPath
-  if (await moveMessages(folderId, [id]) && route.fullPath === source && email.value.emailId === id) {
-    router.back()
-  }
+function handleMove(folderId: number) {
+  if (!email.value) return
+  return moveMessages(folderId, [email.value.emailId], undefined, handleBack)
 }
 
-// 恢复成功后返回回收站列表，列表通过 mailChange 移除已恢复的邮件。
-async function handleRestore() {
-  if (await restoreMail([email.value.emailId])) router.back()
+function handleRestore() {
+  if (!email.value) return
+  return restoreMail([email.value.emailId], handleBack)
 }
 
 // 同一封邮件可以从不同列表打开。根据来源选择删除接口和确认流程。
-async function handleDelete() {
+function handleDelete() {
+  if (!email.value) return
   const ids = [email.value.emailId]
   const type = emailStore.contentData.delType
-  let success
   if (type === 'physics') {
-    success = await changeMail('physics', ids, allEmailDelete, 'delEmailConfirm')
+    return changeMail('physics', ids, allEmailDelete, 'delEmailConfirm', handleBack)
   } else if (type === 'trash') {
-    success = await changeMail('trashDelete', ids, trashDelete, 'trashDeleteConfirm')
+    return changeMail('trashDelete', ids, trashDelete, 'trashDeleteConfirm', handleBack)
   } else {
-    success = await changeMail('move', ids, emailDelete)
+    return changeMail('move', ids, emailDelete, undefined, handleBack)
   }
-  if (success) router.back()
 }
 </script>
 <style scoped lang="scss">

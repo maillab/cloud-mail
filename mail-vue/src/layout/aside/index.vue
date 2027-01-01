@@ -101,21 +101,22 @@
   </div>
 </template>
 
-<script setup>
-import router from "@/router/index.js";
+<script setup lang="ts">
+import type { FolderRow } from '@/types/folder'
+import router from "@/router/index";
 import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
 import {computed, onMounted, ref, watch} from "vue";
 import {useI18n} from "vue-i18n";
-import {useSettingStore} from "@/store/setting.js";
-import {useUiStore} from "@/store/ui.js";
-import {useAccountStore} from "@/store/account.js";
-import {useUserStore} from "@/store/user.js";
-import {useWriterStore} from "@/store/writer.js";
-import {useEmailStore} from "@/store/email.js";
-import {folderRoute, useCurrentFolder} from "@/composables/useCurrentFolder.js";
-import {useMailActions} from "@/composables/useMailActions.js";
-import {folderAdd, folderUpdate, folderSort, folderDelete} from "@/request/folder.js";
+import {useSettingStore} from "@/store/setting";
+import {useUiStore} from "@/store/ui";
+import {useAccountStore} from "@/store/account";
+import {useUserStore} from "@/store/user";
+import {useWriterStore} from "@/store/writer";
+import {useEmailStore} from "@/store/email";
+import {folderRoute, useCurrentFolder} from "@/composables/useCurrentFolder";
+import {useMailActions} from "@/composables/useMailActions";
+import {folderAdd, folderUpdate, folderSort, folderDelete} from "@/request/folder";
 
 defineProps({
   collapsed: {
@@ -132,7 +133,6 @@ const userStore = useUserStore();
 const writerStore = useWriterStore();
 const emailStore = useEmailStore();
 const route = useRoute();
-
 const NAV_ITEMS = [
   {name: 'email', icon: 'hugeicons:mailbox-01', label: 'inbox'},
   {name: 'send', icon: 'cil:send', label: 'sent'},
@@ -145,7 +145,7 @@ const NAV_ITEMS = [
 const navItems = computed(() => NAV_ITEMS)
 const activeNav = computed(() => {
   if (route.name !== 'content') return route.meta.name
-  return {inbox: 'email', sent: 'send', starred: 'star', trash: 'trash', 'all-mail': 'all-email'}[route.params.mailbox]
+  return {inbox: 'email', sent: 'send', starred: 'star', trash: 'trash', 'all-mail': 'all-email'}[String(route.params.mailbox)]
 })
 
 const currentEmail = computed(() => {
@@ -164,7 +164,7 @@ const foldersOpen = computed({
 const busy = ref(false)
 const editor = computed(() => uiStore.folderEditor)
 const {moveMessages} = useMailActions()
-const nameInput = ref(null)
+const nameInput = ref<HTMLInputElement | null>(null)
 const currentFolder = useCurrentFolder()
 const currentId = computed(() => currentFolder.value?.folderId || (route.name === 'content' && route.params.mailbox === 'folder' ? emailStore.contentData.email?.folderId : undefined))
 
@@ -219,7 +219,7 @@ async function saveFolder() {
   }
 }
 
-async function folderCommand(item, command) {
+async function folderCommand(item: FolderRow, command: 'edit' | 'up' | 'down' | 'delete') {
   if (busy.value) return
   if (command === 'edit') return uiStore.openFolderEditor(item)
   if (command === 'delete') {

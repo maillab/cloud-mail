@@ -53,10 +53,10 @@
     />
     <div class="toolbar">
       <button type="button" class="icon-item settings-entry" :aria-label="$t('settings')" :title="$t('settings')" @click="router.push({name: 'setting'})"><Icon icon="fluent:settings-48-regular" width="20" height="20"/></button>
-      <button type="button" v-if="uiStore.dark" class="sun-icon icon-item" :aria-label="$t('lightTheme')" :title="$t('lightTheme')" @click="openDark($event)">
+      <button type="button" v-if="uiStore.dark" class="sun-icon icon-item" :aria-label="$t('lightTheme')" :title="$t('lightTheme')" @click="openDark">
         <Icon icon="mingcute:sun-fill"/>
       </button>
-      <button type="button" v-else class="dark-icon icon-item" :aria-label="$t('darkTheme')" :title="$t('darkTheme')" @click="openDark($event)">
+      <button type="button" v-else class="dark-icon icon-item" :aria-label="$t('darkTheme')" :title="$t('darkTheme')" @click="openDark">
         <Icon icon="solar:moon-linear"/>
       </button>
       <button type="button" class="notice icon-item" :aria-label="$t('noticeInfo')" :title="$t('noticeInfo')" @click="openNotice">
@@ -81,20 +81,20 @@
       </el-dropdown>
       <el-dropdown ref="userDropdownRef" trigger="click" :teleported="false" popper-class="detail-dropdown"
                    @visible-change="userCardVisible = $event">
-        <button type="button" class="avatar" :aria-label="userStore.user.email" :aria-expanded="userCardVisible" aria-haspopup="menu">
+        <button type="button" class="avatar" :aria-label="userStore.user?.email" :aria-expanded="userCardVisible" aria-haspopup="menu">
           <div class="avatar-text">
-            <div>{{ formatName(userStore.user.email) }}</div>
+            <div>{{ formatName(userStore.user?.email) }}</div>
           </div>
           <Icon class="setting-icon" icon="mingcute:down-small-fill" width="24" height="24"/>
         </button>
         <template #dropdown>
           <div class="user-details">
             <div class="card-head">
-              <div class="card-avatar">{{ formatName(userStore.user.email) }}</div>
+              <div class="card-avatar">{{ formatName(userStore.user?.email) }}</div>
               <div class="card-id">
-                <div class="card-name">{{ userStore.user.name }}</div>
-                <button type="button" class="card-email" :title="$t('copyEmail')" @click="copyEmail(userStore.user.email)">
-                  {{ userStore.user.email }}
+                <div class="card-name">{{ userStore.user?.name }}</div>
+                <button type="button" class="card-email" :title="$t('copyEmail')" @click="copyEmail(userStore.user?.email)">
+                  {{ userStore.user?.email }}
                 </button>
               </div>
             </div>
@@ -109,7 +109,7 @@
               <div class="card-row">
                 <span class="row-label">{{ $t('quotaAccount') }}</span>
                 <span class="row-value">
-                  <el-tag v-if="settingStore.settings.manyEmail || settingStore.settings.addEmail" size="small" effect="plain">
+                  <el-tag v-if="settingStore.settings.manyEmail === settingConst.manyEmail.CLOSE || settingStore.settings.addEmail === settingConst.addEmail.CLOSE" size="small" effect="plain">
                     {{ $t('disabled') }}
                   </el-tag>
                   <span v-else-if="accountCount && hasPerm('account:add')" class="row-num">
@@ -126,7 +126,7 @@
               <div class="card-row">
                 <span class="row-label">{{ $t('quotaRole') }}</span>
                 <span class="row-value">
-                  <el-tag size="small" effect="plain">{{ userStore.user.role.name }}</el-tag>
+                  <el-tag size="small" effect="plain">{{ userStore.user?.role?.name }}</el-tag>
                 </span>
               </div>
             </div>
@@ -141,25 +141,27 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import { roleConst, settingConst } from '@entity-const'
+import type { DropdownInstance } from 'element-plus'
 import router from "@/router";
 import {useMediaQuery} from '@vueuse/core';
 import hanburger from '@/components/hamburger/index.vue'
-import {logout} from "@/request/login.js";
+import {logout} from "@/request/login";
 import {Icon} from "@iconify/vue";
-import {useUiStore} from "@/store/ui.js";
-import {useUserStore} from "@/store/user.js";
-import {useRoute} from "vue-router";
+import {useUiStore} from "@/store/ui";
+import {useUserStore} from "@/store/user";
+import {useRoute, type RouteLocationRaw} from "vue-router";
 import {computed, onBeforeUnmount, onMounted, ref} from "vue";
-import {useSettingStore} from "@/store/setting.js";
-import {hasPerm} from "@/perm/perm.js"
+import {useSettingStore} from "@/store/setting";
+import {hasPerm} from "@/perm/perm"
 import {useI18n} from "vue-i18n";
-import {useWriterStore} from "@/store/writer.js"
+import {useWriterStore} from "@/store/writer"
 import emailSearch from '@/components/email-search/index.vue'
 import allEmailSearch from '@/components/all-email-search/index.vue'
-import {useEmailStore} from '@/store/email.js'
-import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder.js'
-import {useSendStore} from '@/store/send.js'
+import {useEmailStore} from '@/store/email'
+import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder'
+import {useSendStore} from '@/store/send'
 
 const {t} = useI18n();
 const route = useRoute();
@@ -172,7 +174,7 @@ const emailStore = useEmailStore()
 const sendStore = useSendStore()
 const currentFolder = useCurrentFolder()
 const logoutLoading = ref(false)
-const userDropdownRef = ref(null)
+const userDropdownRef = ref<DropdownInstance | null>(null)
 const userCardVisible = ref(false)
 const manageVisible = ref(false)
 const manageItems = computed(() => [
@@ -186,7 +188,7 @@ const manageItems = computed(() => [
 
 const manageActive = computed(() => manageItems.value.some(item => isManagementPage(item.name)))
 
-function isManagementPage(name) {
+function isManagementPage(name: string) {
   return route.meta.name === name || (name === 'all-email' && isMailboxDetail('all-mail'))
 }
 
@@ -230,17 +232,17 @@ const showAllMailSearch = computed(() =>
   route.meta.name === 'all-email' || isMailboxDetail('all-mail')
 )
 
-function isMailboxDetail(mailbox) {
+function isMailboxDetail(mailbox: string) {
   return route.meta.name === 'content' && route.params.mailbox === mailbox
 }
 
-function returnToList(target) {
+function returnToList(target: RouteLocationRaw) {
   if (route.meta.name !== 'content') return
   router.push(typeof target === 'string' ? {name: target} : target)
 }
 
 const accountCount = computed(() => {
-  return userStore.user.role.accountCount
+  return userStore.user?.role?.accountCount
 })
 
 const sendType = computed(() => {
@@ -249,23 +251,23 @@ const sendType = computed(() => {
     return t('unauthorized')
   }
 
-  if (settingStore.settings.send === 1) {
+  if (settingStore.settings.send === settingConst.send.CLOSE) {
     return t('disabled')
   }
 
-  if (userStore.user.role.sendType === 'internal') {
+  if (userStore.user?.role?.sendType === roleConst.sendType.INTERNAL) {
     return t('sendInternal')
   }
 
-  if (!userStore.user.role.sendCount) {
+  if (!userStore.user?.role?.sendCount) {
     return t('unlimited')
   }
 
-  if (userStore.user.role.sendType === 'day') {
+  if (userStore.user?.role?.sendType === roleConst.sendType.DAY) {
     return t('daily')
   }
 
-  if (userStore.user.role.sendType === 'count') {
+  if (userStore.user?.role?.sendType === roleConst.sendType.COUNT) {
     return t('total')
   }
 })
@@ -277,22 +279,22 @@ const sendCount = computed(() => {
     return null
   }
 
-  if (userStore.user.role.sendType === 'internal') {
+  if (userStore.user?.role?.sendType === roleConst.sendType.INTERNAL) {
     return null
   }
 
-  if (!userStore.user.role.sendCount) {
+  if (!userStore.user?.role?.sendCount) {
     return null
   }
 
-  if (settingStore.settings.send === 1) {
+  if (settingStore.settings.send === settingConst.send.CLOSE) {
     return null
   }
 
-  return userStore.user.sendCount + '/' + userStore.user.role.sendCount
+  return userStore.user?.sendCount + '/' + userStore.user?.role?.sendCount
 })
 
-async function copyEmail(email) {
+async function copyEmail(email = '') {
   try {
     await navigator.clipboard.writeText(email);
     ElMessage({
@@ -318,7 +320,7 @@ function openDark() {
   switchDark(!uiStore.dark, document.documentElement)
 }
 
-function switchDark(nextIsDark, root) {
+function switchDark(nextIsDark: boolean, root: HTMLElement) {
   root.classList.toggle('dark', nextIsDark)
   const metaTag = document.getElementById('theme-color-meta');
   metaTag?.setAttribute('content', nextIsDark ? '#171b22' : '#f7f8fa');
@@ -348,18 +350,18 @@ function clickLogout() {
   })
 }
 
-function formatName(email) {
-  return email[0]?.toUpperCase() || ''
+function formatName(email: string | null | undefined = '') {
+  return email?.[0]?.toUpperCase() || ''
 }
 
-function isInsideUserCard(target) {
-  const element = target instanceof Element ? target : target?.parentElement
+function isInsideUserCard(target: EventTarget | null) {
+  const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null
   if (!(element instanceof Element)) return false
   if (userDropdownRef.value?.$el?.contains(element)) return true
   return !!element.closest('.detail-dropdown')
 }
 
-function handleUserCardPointerDown(event) {
+function handleUserCardPointerDown(event: PointerEvent) {
   blockOutsideClick = userCardVisible.value && !isInsideUserCard(event.target)
   if (!blockOutsideClick) return
 
@@ -368,7 +370,7 @@ function handleUserCardPointerDown(event) {
   userDropdownRef.value?.handleClose()
 }
 
-function handleUserCardPointerEvent(event) {
+function handleUserCardPointerEvent(event: Event) {
   if (!blockOutsideClick) return
   event.preventDefault()
   event.stopPropagation()

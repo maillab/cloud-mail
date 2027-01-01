@@ -26,10 +26,10 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import {useId} from 'vue'
 import {useI18n} from 'vue-i18n'
-import {useUiStore} from '@/store/ui.js'
+import {useUiStore} from '@/store/ui'
 
 const {t} = useI18n()
 const uiStore = useUiStore()
@@ -39,7 +39,7 @@ const themeOptions = [
   {label: 'darkTheme', dark: true},
 ]
 
-function changeDark(nextIsDark) {
+function changeDark(nextIsDark: boolean) {
   if (nextIsDark === uiStore.dark) return
 
   const root = document.documentElement

@@ -58,7 +58,6 @@
                 </template>
               </el-skeleton>
             </div>
-
           </div>
         </div>
       </div>
@@ -72,7 +71,7 @@
     </div>
   </div>
 </template>
-<script setup>
+<script setup lang="ts">
 const props = defineProps({
   rows: {
     type: Number,
