@@ -4,6 +4,7 @@
   </div>
   <el-scrollbar v-else class="analysis-scroll" style="height: 100%;">
     <div class="analysis" :key="boxKey">
+      <header class="dashboard-heading"><h1>{{ $t('analytics') }}</h1><p>{{ locale === 'zh' ? '邮件与用户动态，一目了然。' : 'A clear view of your mail activity and community.' }}</p></header>
       <div class="number">
         <div class="number-item">
           <div class="top">
@@ -11,11 +12,6 @@
               <div>{{ $t('totalReceived') }}</div>
               <div>
                 <el-statistic :formatter="Math.round" :value="receiveData"/>
-              </div>
-            </div>
-            <div class="right">
-              <div class="count-icon">
-                <Icon icon="hugeicons:mailbox-01" width="25" height="25"></Icon>
               </div>
             </div>
           </div>
@@ -32,11 +28,6 @@
                 <el-statistic :formatter="Math.round" :value="sendData"/>
               </div>
             </div>
-            <div class="right">
-              <div class="count-icon">
-                <Icon icon="cil:send" width="25" height="25"></Icon>
-              </div>
-            </div>
           </div>
           <div class="delete-ratio">
             <div>{{ $t('active') }} <span class="normal">{{ numberCount.normalSendTotal }}</span></div>
@@ -51,11 +42,6 @@
                 <el-statistic :formatter="Math.round" :value="accountData"/>
               </div>
             </div>
-            <div class="right">
-              <div class="count-icon">
-                <Icon icon="lets-icons:e-mail" width="23" height="23"></Icon>
-              </div>
-            </div>
           </div>
           <div class="delete-ratio">
             <div>{{ $t('active') }} <span class="normal">{{ numberCount.normalAccountTotal }}</span></div>
@@ -68,11 +54,6 @@
               <div>{{ $t('totalUsers') }}</div>
               <div>
                 <el-statistic :formatter="Math.round" :value="userData"/>
-              </div>
-            </div>
-            <div class="right">
-              <div class="count-icon">
-                <Icon icon="iconoir:user" width="25" height="25"></Icon>
               </div>
             </div>
           </div>
@@ -119,9 +100,8 @@
 </template>
 
 <script setup lang="ts">
-import {Icon} from "@iconify/vue";
 import {useTransition} from "@vueuse/core";
-import {defineOptions, onActivated, onDeactivated, onMounted, reactive, ref, watch, computed} from "vue";
+import {defineOptions, nextTick, onBeforeUnmount, onActivated, onDeactivated, onMounted, reactive, ref, watch, computed} from "vue";
 import echarts from "@/echarts/index";
 import dayjs from "dayjs";
 import {analysisEcharts} from "@/request/analysis";
@@ -138,7 +118,7 @@ defineOptions({
   name: 'analysis'
 })
 
-const {t} = useI18n();
+const {t, locale} = useI18n();
 const route = useRoute();
 const uiStore = useUiStore()
 const checkedSourceType = ref('sender')
@@ -188,17 +168,25 @@ const emailColumnData = {
   daysData: [] as string[]
 }
 
-const topic = computed(() => ({
-  color: uiStore.dark ? '#E5EAF3' : '#303133',
-  background: uiStore.dark ? '#141414' : '#FFFFFF',
-  borderColor: uiStore.dark ? '#141414' : '#FFFFFF',
-  scaleLineColor: uiStore.dark ? '#636466' : '#CDD0D6',
-  crossColor: uiStore.dark ? '#8D9095' : '#A8ABB2',
-  axisColor: uiStore.dark ? '#A3A6AD' : '#909399',
-  splitLineColor: uiStore.dark ? '#58585B' : '#D4D7DE',
-  gaugeSplitLine: uiStore.dark ? '#CFD3DC' : '#606266',
-  containerBackground: uiStore.dark ? '#6C6E72' : '#E6EBF8'
-}))
+const topic = computed(() => {
+  const dark = uiStore.dark
+  return {
+    color: dark ? '#e6eaf2' : '#20232b',
+    background: dark ? '#202630' : '#ffffff',
+    borderColor: dark ? '#202630' : '#ffffff',
+    scaleLineColor: dark ? '#363e4b' : '#e4e8ef',
+    crossColor: dark ? '#97a4ba' : '#a0aabd',
+    axisColor: dark ? '#a7b2c5' : '#727b8b',
+    splitLineColor: dark ? '#363e4b' : '#edf0f5',
+    gaugeSplitLine: dark ? '#a7b2c5' : '#727b8b',
+    containerBackground: dark ? '#363e4b' : '#edf1f7',
+    accent: dark ? '#9bbcff' : '#2563eb',
+    secondary: dark ? '#70c6b4' : '#329b87',
+    areaStart: dark ? 'rgba(155,188,255,0.18)' : 'rgba(37,99,235,0.14)',
+    areaEnd: dark ? 'rgba(155,188,255,0.01)' : 'rgba(37,99,235,0.01)',
+    palette: dark ? ['#9bbcff', '#70c6b4', '#dfb574', '#df9ea7', '#b4a6e0', '#99a9bf'] : ['#2563eb', '#329b87', '#c99643', '#c77281', '#9275c8', '#8192aa'],
+  }
+})
 let daySendTotal = 0
 let leaveWidth = 0
 let senderPie: Chart | null = null
@@ -207,7 +195,6 @@ let emailColumn: Chart | null = null
 let sendGauge: Chart | null = null
 let first = true
 let boxKey = ref(0)
-let senderPieLeft = window.innerWidth < 500 ? `${window.innerWidth - 110}` : '72%'
 let analysisDark = uiStore.dark
 
 onMounted(() => {
@@ -253,7 +240,7 @@ const widthChange = debounce(initPicture, 500, {
 })
 
 
-watch(() => uiStore.asideShow, () => {
+watch(() => [uiStore.asideShow, uiStore.asideCollapse], () => {
   if (window.innerWidth > 1024) {
     widthChange()
   }
@@ -275,10 +262,16 @@ onDeactivated(() => {
   leaveWidth = window.innerWidth
 })
 
-window.onresize = () => {
-  setStyle()
+function handleResize() {
   widthChange()
 }
+window.addEventListener('resize', handleResize)
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', handleResize)
+  widthChange.cancel()
+  chartVersion++
+  ;[senderPie, increaseLine, emailColumn, sendGauge].forEach(chart => chart?.dispose())
+})
 
 watch(() => uiStore.dark, () => {
   if (route.name !== 'analysis') return
@@ -286,19 +279,17 @@ watch(() => uiStore.dark, () => {
   initPicture()
 })
 
-function initPicture() {
+let chartVersion = 0
+async function initPicture() {
   if (route.name !== 'analysis') return
+  const version = ++chartVersion
   boxKey.value++
-  setTimeout(() => {
-    createSenderPie()
-    createIncreaseLine()
-    createEmailColumnChart();
-    createSendGauge();
-  })
-}
-
-function setStyle() {
-  senderPieLeft = window.innerWidth < 500 ? `${window.innerWidth - 110}` : '72%'
+  await nextTick()
+  if (version !== chartVersion || route.name !== 'analysis' || !document.querySelector('.sender-pie')) return
+  createSenderPie()
+  createIncreaseLine()
+  createEmailColumnChart()
+  createSendGauge()
 }
 
 const measureCtx = document.createElement('canvas').getContext('2d');
@@ -327,6 +318,7 @@ function createSenderPie() {
   }
   const container = document.querySelector<HTMLElement>(".sender-pie")
   if (!container) return
+  const narrow = container.clientWidth < 360
   senderPie = echarts.init(container)
   let option = {
     tooltip: {
@@ -341,14 +333,15 @@ function createSenderPie() {
     },
     legend: {
       type: 'scroll',
-      orient: 'vertical',
-      left: '10',
-      top: '20',
+      orient: narrow ? 'horizontal' : 'vertical',
+      left: narrow ? 'center' : 16,
+      top: narrow ? undefined : 'middle',
+      bottom: narrow ? 10 : undefined,
       textStyle: {
         color: topic.value.color
       },
       formatter: function (name: string) {
-        return truncateTextByWidth(name)
+        return truncateTextByWidth(name, narrow ? 80 : 120)
       }
     },
     series: [
@@ -356,8 +349,8 @@ function createSenderPie() {
         data: senderData.value,
         name: '',
         type: 'pie',
-        radius: ['40%', '65%'],
-        center: [senderPieLeft, '45%'],
+        radius: narrow ? ['35%', '60%'] : ['40%', '64%'],
+        center: narrow ? ['50%', '42%'] : ['68%', '48%'],
         avoidLabelOverlap: false,
         itemStyle: {
           borderRadius: 4,
@@ -381,7 +374,7 @@ function createSenderPie() {
         labelLine: {
           show: true
         },
-        color: ['#3CB2FF', '#13DEB9', '#FBBF24', '#FF7F50', '#BAE6FD', '#C084FC'] // 添加符合主题的配色
+        color: topic.value.palette // 添加符合主题的配色
       }
     ]
   }
@@ -510,22 +503,22 @@ function createIncreaseLine() {
         smooth: 0.1,
         symbol: 'none',
         lineStyle: {
-          color: '#1D84FF',
+          color: topic.value.accent,
           width: 2.5
         },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             {
               offset: 0,
-              color: 'rgba(29, 132, 255, 0.3)'
+              color: topic.value.areaStart
             },
             {
               offset: 1,
-              color: 'rgba(29, 132, 255, 0.03)'
+              color: topic.value.areaEnd
             }
           ])
         },
-        color: ['#1D84FF'],
+        color: [topic.value.accent],
       }
     ]
   };
@@ -635,7 +628,7 @@ function createEmailColumnChart() {
         },
         data: emailColumnData.receiveData,
         itemStyle: {
-          color: '#3CB2FF',
+          color: topic.value.accent,
         }
       },
       {
@@ -650,7 +643,7 @@ function createEmailColumnChart() {
         },
         data: emailColumnData.sendData,
         itemStyle: {
-          color: '#13deb9',
+          color: topic.value.secondary,
         }
       }
     ]
@@ -682,13 +675,13 @@ function createSendGauge() {
         show: true,
         roundCap: true,
         itemStyle: {
-          color: '#3CB2FF'
+          color: topic.value.accent
         }
       },
       // 指针颜色（新增）
       pointer: {
         itemStyle: {
-          color: '#3CB2FF'
+          color: topic.value.accent
         }
       },
       axisLabel: {
@@ -727,237 +720,45 @@ function createSendGauge() {
         }
       }]
     }],
-    color: ['#3CB2FF']
+    color: [topic.value.accent]
   };
   sendGauge.setOption(option);
 }
 
 
 </script>
-<style>
-.percentage-value {
-  display: block;
-  margin-top: 10px;
-  font-size: 28px;
-}
-
-.percentage-label {
-  display: block;
-  margin-top: 10px;
-  font-size: 12px;
-}
-</style>
 <style scoped lang="scss">
-.analysis-loading,
-.analysis-scroll {
-  height: 100%;
-  background: var(--settings-page-background);
+.analysis-loading, .analysis-scroll { height: 100%; min-height: 0; background: var(--mail-canvas); }
+.analysis-loading { display: grid; place-items: center; width: 100%; }
+.analysis { padding: 24px; display: grid; grid-auto-rows: min-content; gap: 24px; min-width: 0; max-width: 1600px; margin: 0 auto; }
+.dashboard-heading h1 { font-size: 22px; font-weight: 600; letter-spacing: -.4px; color: var(--mail-ink); line-height: 1.4; }
+.dashboard-heading p { margin-top: 6px; color: var(--mail-muted); font-size: 13px; line-height: 1.7; }
+.number { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.number-item { min-width: 0; padding: 20px; border: 1px solid var(--mail-border); border-radius: 12px; background: var(--mail-surface); }
+.top { display: flex; align-items: center; justify-content: space-between; }
+.left { min-width: 0; display: grid; gap: 8px; }
+.left > div:first-child { color: var(--mail-muted); font-size: 13px; }
+.left :deep(.el-statistic__number) { color: var(--mail-ink); font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+.delete-ratio { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--mail-border); font-size: 12px; color: var(--mail-muted); }
+.normal, .deleted { font-weight: 500; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.normal { color: var(--mail-ink); }
+.deleted { color: var(--mail-muted); }
+.picture, .picture-cs { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 24px; }
+.picture-item, .picture-cs-item { min-width: 0; border: 1px solid var(--mail-border); border-radius: 12px; background: var(--mail-surface); overflow: hidden; }
+.title { padding: 20px 24px 12px; color: var(--mail-ink); font-size: 14px; font-weight: 600; }
+.sender-pie, .increase-line, .send-count, .email-column { height: 300px; width: 100%; }
+@media(max-width:1279px) { .number { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width:900px) { .picture,.picture-cs { grid-template-columns: minmax(0,1fr); } }
+@media(max-width:767px) {
+ .analysis { padding: 22px 16px; gap: 20px; }
+ .number { gap: 12px; }
+ .number-item { padding: 18px 16px; }
+ .left :deep(.el-statistic__number) { font-size: 26px; }
+ .delete-ratio { gap: 8px; margin-top: 12px; }
+ .picture, .picture-cs { gap: 20px; }
+ .title { padding: 18px 20px 12px; }
+ .sender-pie,.send-count { height: 270px; }
+ .increase-line,.email-column { height: 280px; }
 }
-
-.analysis-loading {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.analysis {
-  height: 100%;
-  padding: 20px 20px 30px;
-  gap: 20px;
-  background: var(--settings-page-background);
-  display: grid;
-  grid-auto-rows: min-content;
-  @media (max-width: 1024px) {
-    padding: 15px 15px 30px;
-    gap: 15px
-  }
-
-  .title {
-    margin-top: 10px;
-    margin-left: 15px;
-    font-size: 18px;
-    font-weight: 500;
-  }
-
-  .number {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr 1fr;
-    gap: 20px;
-    @media (max-width: 1366px) {
-      grid-template-columns: 1fr 1fr;
-      gap: 15px;
-    }
-    @media (max-width: 767px) {
-      grid-template-columns: 1fr;
-    }
-
-    .number-item {
-      background: var(--el-bg-color);
-      border-radius: 8px;
-      border: 1px solid var(--el-border-color);
-      padding: 21px 20px;
-
-      .top {
-        display: grid;
-        justify-content: space-between;
-        align-content: center;
-        grid-template-columns: auto auto;
-
-        .left {
-          display: grid;
-          gap: 5px;
-          grid-auto-rows: min-content;
-
-          > div:first-child {
-            font-size: 15px;
-          }
-
-          > div:last-child {
-            font-size: 13px;
-          }
-
-          :deep(.el-statistic__number) {
-            font-size: 26px;
-          }
-        }
-
-        .right {
-          display: grid;
-          align-items: center;
-
-          .count-icon {
-            top: 3px;
-            position: relative;
-            display: grid;
-            align-items: center;
-            padding: 14px;
-            border-radius: 8px;
-            background: var(--el-color-primary-light-9);
-            color: var(--el-color-primary);
-          }
-        }
-
-      }
-
-      .delete-ratio {
-        width: 100%;
-        display: grid;
-        grid-template-columns:  auto auto;
-        justify-content: start;
-        gap: 20px;
-        padding-top: 5px;
-        font-size: 14px;
-
-        .normal {
-          width: fit-content;
-          color: var(--el-color-success);
-          font-weight: bold;;
-          margin-left: 3px;
-        }
-
-        .deleted {
-          width: fit-content;
-          color: var(--el-color-danger);
-          font-weight: bold;;
-          margin-left: 3px;
-        }
-      }
-
-    }
-  }
-
-  .picture {
-    display: grid;
-    grid-template-columns: 500px 1fr;
-    gap: 20px;
-    @media (max-width: 1620px) {
-      grid-template-columns: 1fr;
-    }
-    @media (max-width: 1024px) {
-      gap: 15px;
-    }
-
-    .picture-item {
-      background: var(--el-bg-color);
-      border-radius: 8px;
-      border: 1px solid var(--el-border-color);
-
-      .source-button {
-        padding-right: 15px;
-        display: flex;
-        align-items: start;
-
-        :deep(.el-radio-button__inner) {
-          padding: 6px 10px;
-        }
-      }
-
-      .sender-pie {
-        height: 330px;
-        @media (max-width: 767px) {
-          height: 200px;
-        }
-      }
-
-      .increase-line {
-        height: 330px;
-        @media (max-width: 767px) {
-          height: 280px;
-        }
-      }
-    }
-  }
-
-  .picture-cs {
-    display: grid;
-    grid-template-columns: 1fr 500px;
-    gap: 20px;
-    @media (max-width: 1620px) {
-      grid-template-columns: 1fr;
-      gap: 15px;
-    }
-
-    .picture-cs-item {
-      background: var(--el-bg-color);
-      border-radius: 8px;
-      border: 1px solid var(--el-border-color);
-
-      .send-count {
-        height: 330px;
-        @media (max-width: 767px) {
-          height: 320px;
-        }
-      }
-
-      .email-column {
-        height: 330px;
-        @media (max-width: 767px) {
-          height: 250px;
-        }
-      }
-    }
-  }
-}
-
+@media(max-width:380px) { .number { grid-template-columns: minmax(0,1fr); } }
 </style>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

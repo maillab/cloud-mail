@@ -3,24 +3,35 @@
     <div class="loading" :class="firstLoading ? 'loading-show' : 'loading-hide'">
       <loading/>
     </div>
-    <el-scrollbar class="scroll" v-if="!firstLoading">
+    <el-scrollbar ref="settingsScrollRef" class="scroll" v-if="!firstLoading">
       <div class="scroll-body">
-        <div class="card-grid">
+        <header class="system-heading"><h1>{{ $t('SystemSettings') }}</h1><p>{{ locale === 'zh' ? '在一个地方管理站点、邮件服务与安全配置。' : 'Manage your website, mail services, and security in one place.' }}</p></header>
+        <div class="system-workspace">
+          <label class="mobile-category" for="system-mobile-category">
+            <span>{{ locale === 'zh' ? '设置分类' : 'Category' }}</span>
+            <select id="system-mobile-category" :value="activeSettingSection" @change="selectSettingSection(($event.target as HTMLSelectElement).value)">
+              <option v-for="section in settingSections" :key="section.id" :value="section.id">{{ section.label }}</option>
+            </select>
+          </label>
+          <nav class="system-nav" :aria-label="$t('SystemSettings')">
+            <button v-for="section in settingSections" :key="section.id" type="button" :id="'system-tab-' + section.id" :aria-current="activeSettingSection === section.id ? 'page' : undefined" :aria-controls="'system-panel-' + section.id" :class="{ active: activeSettingSection === section.id }" @click="selectSettingSection(section.id)">{{ section.label }}</button>
+          </nav>
+          <div class="card-grid">
           <!-- Basic Settings Card -->
-          <div class="settings-card">
+          <section class="settings-card" v-show="activeSettingSection === 'website'" id="system-panel-website" aria-labelledby="system-tab-website">
             <div class="card-title">{{ $t('websiteSetting') }}</div>
             <div class="card-content">
               <div class="setting-item">
                 <div><span>{{ $t('websiteReg') }}</span></div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.register.OPEN" :inactive-value="settingConst.register.CLOSE"
+                  <el-switch :aria-label="$t('websiteReg')" @change="change" :before-change="beforeChange" :active-value="settingConst.register.OPEN" :inactive-value="settingConst.register.CLOSE"
                              v-model="setting.register"/>
                 </div>
               </div>
               <div class="setting-item">
                 <div><span>{{ $t('loginDomain') }}</span></div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.loginDomain.HIDE" :inactive-value="settingConst.loginDomain.SHOW"
+                  <el-switch :aria-label="$t('loginDomain')" @change="change" :before-change="beforeChange" :active-value="settingConst.loginDomain.HIDE" :inactive-value="settingConst.loginDomain.SHOW"
                              v-model="setting.loginDomain"/>
                 </div>
               </div>
@@ -28,7 +39,7 @@
                 <div><span>{{ $t('regKey') }}</span></div>
                 <div>
                   <el-select
-                      @change="change"
+ :aria-label="$t('regKey')"                      @change="change"
                       :style="`width: ${ locale === 'en' ?  100 : 80 }px;`"
                       v-model="setting.regKey"
                       placeholder="Select"
@@ -45,7 +56,7 @@
               <div class="setting-item">
                 <div><span>{{ $t('addAccount') }}</span></div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.addEmail.OPEN" :inactive-value="settingConst.addEmail.CLOSE"
+                  <el-switch :aria-label="$t('addAccount')" @change="change" :before-change="beforeChange" :active-value="settingConst.addEmail.OPEN" :inactive-value="settingConst.addEmail.CLOSE"
                              v-model="setting.addEmail"/>
                 </div>
               </div>
@@ -57,7 +68,7 @@
                   </el-tooltip>
                 </div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.manyEmail.OPEN" :inactive-value="settingConst.manyEmail.CLOSE"
+                  <el-switch :aria-label="$t('multipleEmail')" @change="change" :before-change="beforeChange" :active-value="settingConst.manyEmail.OPEN" :inactive-value="settingConst.manyEmail.CLOSE"
                              v-model="setting.manyEmail"/>
                 </div>
               </div>
@@ -69,7 +80,7 @@
                   </el-tooltip>
                 </div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.syncDelete.OPEN" :inactive-value="settingConst.syncDelete.CLOSE"
+                  <el-switch :aria-label="$t('syncDelete')" @change="change" :before-change="beforeChange" :active-value="settingConst.syncDelete.OPEN" :inactive-value="settingConst.syncDelete.CLOSE"
                              v-model="setting.syncDelete"/>
                 </div>
               </div>
@@ -78,23 +89,23 @@
                   <span>{{ $t('emailPrefix') }}</span>
                 </div>
                 <div class="forward">
-                  <el-button class="opt-button" size="small" type="primary" @click="openEmailPrefix">
+                  <el-button :aria-label="$t('emailPrefix')" class="opt-button" size="small" type="primary" @click="openEmailPrefix">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
           <!-- Personalization Settings Card -->
-          <div class="settings-card">
+          <section class="settings-card" v-show="activeSettingSection === 'appearance'" id="system-panel-appearance" aria-labelledby="system-tab-appearance">
             <div class="card-title">{{ $t('customization') }}</div>
             <div class="card-content">
               <div class="setting-item">
                 <div class="title-item"><span>{{ $t('websiteTitle') }}</span></div>
                 <div class="email-title">
                   <span>{{ setting.title }}</span>
-                  <el-button class="opt-button" size="small" type="primary" @click="editTitleShow = true">
+                  <el-button :aria-label="$t('websiteTitle')" class="opt-button" size="small" type="primary" @click="editTitleShow = true">
                     <Icon icon="lsicon:edit-outline" width="16" height="16"/>
                   </el-button>
                 </div>
@@ -123,26 +134,26 @@
                     </template>
                   </el-image>
                   <div class="background-btn">
-                    <el-button class="opt-button" size="small" type="primary" @click="openSetBackground">
+                    <el-button :aria-label="$t('loginBackground')" class="opt-button" size="small" type="primary" @click="openSetBackground">
                       <Icon icon="lsicon:edit-outline" width="16" height="16"/>
                     </el-button>
-                    <el-button class="opt-button" size="small" type="primary" @click="delBackground">
+                    <el-button :aria-label="$t('loginBackground')" class="opt-button" size="small" type="primary" @click="delBackground">
                       <Icon icon="material-symbols:delete-outline-rounded" width="16" height="16"/>
                     </el-button>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
           <!-- Email Sending Settings Card -->
-          <div class="settings-card">
+          <section class="settings-card" v-show="activeSettingSection === 'email'" id="system-panel-email" aria-labelledby="system-tab-email">
             <div class="card-title">{{ $t('emailSetting') }}</div>
             <div class="card-content">
               <div class="setting-item">
                 <div><span>{{ $t('receiveEmail') }}</span></div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.receive.OPEN" :inactive-value="settingConst.receive.CLOSE"
+                  <el-switch :aria-label="$t('receiveEmail')" @change="change" :before-change="beforeChange" :active-value="settingConst.receive.OPEN" :inactive-value="settingConst.receive.CLOSE"
                              v-model="setting.receive"/>
                 </div>
               </div>
@@ -154,14 +165,14 @@
                   </el-tooltip>
                 </div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.autoRefresh.OPEN" :inactive-value="settingConst.autoRefresh.CLOSE"
+                  <el-switch :aria-label="$t('autoRefresh')" @change="change" :before-change="beforeChange" :active-value="settingConst.autoRefresh.OPEN" :inactive-value="settingConst.autoRefresh.CLOSE"
                              v-model="setting.autoRefresh"/>
                 </div>
               </div>
               <div class="setting-item">
                 <div><span>{{ $t('sendEmail') }}</span></div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.send.OPEN" :inactive-value="settingConst.send.CLOSE"
+                  <el-switch :aria-label="$t('sendEmail')" @change="change" :before-change="beforeChange" :active-value="settingConst.send.OPEN" :inactive-value="settingConst.send.CLOSE"
                              v-model="setting.send"/>
                 </div>
               </div>
@@ -173,7 +184,7 @@
                   </el-tooltip>
                 </div>
                 <div>
-                  <el-switch @change="change" :before-change="beforeChange" :active-value="settingConst.noRecipient.OPEN" :inactive-value="settingConst.noRecipient.CLOSE"
+                  <el-switch :aria-label="$t('noRecipientTitle')" @change="change" :before-change="beforeChange" :active-value="settingConst.noRecipient.OPEN" :inactive-value="settingConst.noRecipient.CLOSE"
                              v-model="setting.noRecipient"/>
                 </div>
               </div>
@@ -183,11 +194,11 @@
                   <span>{{ $t('enabled') }}</span>
                 </div>
                 <div v-else>
-                  <el-button class="opt-button" style="margin-top: 0" @click="openResendList" size="small"
+                  <el-button :aria-label="$t('cloudflareEmailSending')" class="opt-button" style="margin-top: 0" @click="openResendList" size="small"
                              type="primary">
                     <Icon icon="ic:round-list" width="18" height="18"/>
                   </el-button>
-                  <el-button class="opt-button" style="margin-top: 0" @click="openResendForm" size="small"
+                  <el-button :aria-label="$t('cloudflareEmailSending')" class="opt-button" style="margin-top: 0" @click="openResendForm" size="small"
                              type="primary">
                     <Icon icon="material-symbols:add-rounded" width="16" height="16"/>
                   </el-button>
@@ -196,7 +207,7 @@
               <div class="setting-item">
                 <div><span>{{ $t('blackList') }}</span></div>
                 <div>
-                  <el-button class="opt-button" style="margin-top: 0" @click="openBlackListForm" size="small"
+                  <el-button :aria-label="$t('blackList')" class="opt-button" style="margin-top: 0" @click="openBlackListForm" size="small"
                              type="primary">
                     <Icon icon="fluent:settings-48-regular" width="16" height="16"/>
                   </el-button>
@@ -218,16 +229,16 @@
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div class="settings-card">
+          <section class="settings-card" v-show="activeSettingSection === 'delivery'" id="system-panel-delivery" aria-labelledby="system-tab-delivery">
             <div class="card-title">{{ $t('emailPush') }}</div>
             <div class="card-content">
               <div class="setting-item">
                 <div><span>{{ $t('tgBot') }}</span></div>
                 <div class="forward">
                   <span>{{ setting.tgBotStatus === settingConst.tgBotStatus.OPEN ? $t('enabled') : $t('disabled') }}</span>
-                  <el-button class="opt-button" size="small" type="primary" @click="openTgSetting">
+                  <el-button :aria-label="$t('tgBot')" class="opt-button" size="small" type="primary" @click="openTgSetting">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
                 </div>
@@ -236,7 +247,7 @@
                 <div><span>{{ $t('otherEmail') }}</span></div>
                 <div class="forward">
                   <span>{{ setting.forwardStatus === settingConst.forwardStatus.OPEN ? $t('enabled') : $t('disabled') }}</span>
-                  <el-button class="opt-button" size="small" type="primary" @click="openThirdEmailSetting">
+                  <el-button :aria-label="$t('otherEmail')" class="opt-button" size="small" type="primary" @click="openThirdEmailSetting">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
                 </div>
@@ -245,7 +256,7 @@
                 <div><span>{{ $t('webhook') }}</span></div>
                 <div class="forward">
                   <span>{{ setting.webhookStatus === settingConst.webhookStatus.OPEN ? $t('enabled') : $t('disabled') }}</span>
-                  <el-button class="opt-button" size="small" type="primary" @click="openWebhookSetting">
+                  <el-button :aria-label="$t('webhook')" class="opt-button" size="small" type="primary" @click="openWebhookSetting">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
                 </div>
@@ -254,16 +265,16 @@
                 <div><span>{{ $t('forwardingRules') }}</span></div>
                 <div class="forward">
                   <span>{{ setting.ruleType === settingConst.ruleType.ALL ? $t('forwardAll') : $t('rules') }}</span>
-                  <el-button class="opt-button" size="small" type="primary" @click="openForwardRules">
+                  <el-button :aria-label="$t('forwardingRules')" class="opt-button" size="small" type="primary" @click="openForwardRules">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
           <!-- Object Storage Card -->
-          <div class="settings-card">
+          <section class="settings-card" v-show="activeSettingSection === 'storage'" id="system-panel-storage" aria-labelledby="system-tab-storage">
             <div class="card-title">{{ $t('oss') }}</div>
             <div class="card-content">
               <div class="setting-item">
@@ -271,7 +282,7 @@
                   <span>{{ $t('s3Configuration') }}</span>
                 </div>
                 <div class="r2domain">
-                  <el-button class="opt-button" size="small" type="primary" @click="addS3Show = true">
+                  <el-button :aria-label="$t('s3Configuration')" class="opt-button" size="small" type="primary" @click="addS3Show = true">
                     <Icon icon="fluent:settings-48-regular" width="16" height="16"/>
                   </el-button>
                 </div>
@@ -287,20 +298,20 @@
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
           <!-- Turnstile Verification Card -->
-          <div class="settings-card">
+          <section class="settings-card" v-show="activeSettingSection === 'verification'" id="system-panel-verification" aria-labelledby="system-tab-verification">
             <div class="card-title">{{ $t('turnstileSetting') }}</div>
             <div class="card-content">
               <div class="setting-item">
                 <div><span>{{ $t('signUpVerification') }}</span></div>
                 <div>
-                  <el-button class="opt-button" size="small" type="primary" @click="openRegVerifyCount">
+                  <el-button :aria-label="$t('signUpVerification')" class="opt-button" size="small" type="primary" @click="openRegVerifyCount">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
                   <el-select
-                      @change="change"
+ :aria-label="$t('signUpVerification')"                      @change="change"
                       :style="`width: ${ locale === 'en' ? 100 : 80 }px;`"
                       v-model="setting.registerVerify"
                       placeholder="Select"
@@ -320,7 +331,7 @@
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
                   <el-select
-                      :model-value="setting.loginVerify"
+ :aria-label="$t('loginVerification')"                      :model-value="setting.loginVerify"
                       @change="changeField('loginVerify', $event)"
                       :style="`width: ${ locale === 'en' ? 100 : 80 }px;`"
                       class="bot-verify-select"
@@ -334,11 +345,11 @@
               <div class="setting-item">
                 <div><span>{{ $t('addEmailVerification') }}</span></div>
                 <div>
-                  <el-button class="opt-button" size="small" type="primary" @click="openAddVerifyCount">
+                  <el-button :aria-label="$t('addEmailVerification')" class="opt-button" size="small" type="primary" @click="openAddVerifyCount">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
                   <el-select
-                      @change="change"
+ :aria-label="$t('addEmailVerification')"                      @change="change"
                       :style="`width: ${ locale === 'en' ? 100 : 80 }px;`"
                       v-model="setting.addEmailVerify"
                       placeholder="Select"
@@ -369,16 +380,16 @@
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div class="settings-card">
+          <section class="settings-card" v-show="activeSettingSection === 'notice'" id="system-panel-notice" aria-labelledby="system-tab-notice">
             <div class="card-title">{{ $t('noticeTitle') }}</div>
             <div class="card-content">
               <div class="setting-item">
                 <div><span>{{ $t('noticePopup') }}</span></div>
                 <div class="forward">
                   <span>{{ setting.notice === settingConst.notice.OPEN ? $t('enabled') : $t('disabled') }}</span>
-                  <el-button class="opt-button" size="small" type="primary" @click="openNoticePopupSetting">
+                  <el-button :aria-label="$t('noticePopup')" class="opt-button" size="small" type="primary" @click="openNoticePopupSetting">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
                 </div>
@@ -386,37 +397,37 @@
               <div class="setting-item">
                 <div><span>{{ $t('popUp') }}</span></div>
                 <div class="forward">
-                  <el-button class="opt-button" size="small" type="primary" @click="openNoticePopup">
+                  <el-button :aria-label="$t('popUp')" class="opt-button" size="small" type="primary" @click="openNoticePopup">
                     <Icon icon="mynaui:click-solid" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div class="settings-card">
+          <section class="settings-card" v-show="activeSettingSection === 'ai'" id="system-panel-ai" aria-labelledby="system-tab-ai">
             <div class="card-title">Workers AI</div>
             <div class="card-content">
               <div class="setting-item">
                 <div><span>{{ $t('codeRecognition') }}</span></div>
                 <div>
-                  <el-switch @change="changeField('aiCode', $event)" :before-change="beforeChange" :active-value="settingConst.aiCode.OPEN" :inactive-value="settingConst.aiCode.CLOSE"
+                  <el-switch :aria-label="$t('codeRecognition')" @change="changeField('aiCode', $event)" :before-change="beforeChange" :active-value="settingConst.aiCode.OPEN" :inactive-value="settingConst.aiCode.CLOSE"
                              v-model="setting.aiCode"/>
                 </div>
               </div>
               <div class="setting-item">
                 <div><span>{{ $t('codeRecognitionRules') }}</span></div>
                 <div class="forward">
-                  <el-button class="opt-button" size="small" type="primary" @click="openAiCodeFilter">
+                  <el-button :aria-label="$t('codeRecognitionRules')" class="opt-button" size="small" type="primary" @click="openAiCodeFilter">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
           <!-- OAuth Login Card -->
-          <div class="settings-card">
+          <section class="settings-card" v-show="activeSettingSection === 'oauth'" id="system-panel-oauth" aria-labelledby="system-tab-oauth">
             <div class="card-title">{{ $t('oauthLogin') }}</div>
             <div class="card-content">
               <div class="setting-item" v-for="p in oauthPlatforms" :key="p.key">
@@ -427,21 +438,21 @@
                 </div>
                 <div class="forward">
                   <span>{{ setting[`${p.key}Switch`] === settingConst.oauthSwitch.OPEN ? $t('enabled') : $t('disabled') }}</span>
-                  <el-button class="opt-button" size="small" type="primary" @click="openOauthSetting(p)">
+                  <el-button :aria-label="$t('enabled')" class="opt-button" size="small" type="primary" @click="openOauthSetting(p)">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div class="settings-card about">
+          <section class="settings-card about" v-show="activeSettingSection === 'about'" id="system-panel-about" aria-labelledby="system-tab-about">
             <div class="card-title">{{ $t('about') }}</div>
             <div class="card-content">
               <div class="concerning-item">
                 <span>{{ $t('version') }} :</span>
                 <el-badge is-dot :hidden="!hasUpdate">
-                  <el-button @click="jump('https://github.com/maillab/cloud-mail/releases')">
+                  <el-button :aria-label="$t('enabled')" @click="jump('https://github.com/maillab/cloud-mail/releases')">
                     {{ currentVersion }}
                     <template #icon>
                       <Icon icon="qlementine-icons:version-control-16" style="font-size: 20px" color="#1890FF"/>
@@ -452,13 +463,13 @@
               <div class="concerning-item">
                 <span>{{ $t('community') }} : </span>
                 <div class="community">
-                  <el-button @click="jump('https://github.com/maillab/cloud-mail')">
+                  <el-button :aria-label="$t('enabled')" @click="jump('https://github.com/maillab/cloud-mail')">
                     Github
                     <template #icon>
                       <Icon icon="codicon:github-inverted" width="22" height="22"/>
                     </template>
                   </el-button>
-                  <el-button @click="jump('https://t.me/cloud_mail_tg')">
+                  <el-button :aria-label="$t('enabled')" @click="jump('https://t.me/cloud_mail_tg')">
                     Telegram
                     <template #icon>
                       <Icon icon="logos:telegram" width="30" height="30"/>
@@ -468,7 +479,7 @@
               </div>
               <div class="concerning-item">
                 <span>{{ $t('support') }} : </span>
-                <el-button @click="jump('https://docs.skymail.ink/support.html')">
+                <el-button :aria-label="$t('enabled')" @click="jump('https://docs.skymail.ink/support.html')">
                   {{ t('supportDesc') }}
                   <template #icon>
                     <Icon color="#79D6B5" icon="simple-icons:buymeacoffee" width="20" height="20"/>
@@ -477,7 +488,7 @@
               </div>
               <div class="concerning-item">
                 <span>{{ $t('help') }} : </span>
-                <el-button @click="jump('https://docs.skymail.ink')">
+                <el-button :aria-label="$t('enabled')" @click="jump('https://docs.skymail.ink')">
                   {{ t('document') }}
                   <template #icon>
                     <Icon color="#79D6B5" icon="fluent-color:document-32" width="18" height="18"/>
@@ -485,6 +496,7 @@
                 </el-button>
               </div>
             </div>
+          </section>
           </div>
         </div>
       </div>
@@ -492,7 +504,7 @@
       <!-- Dialogs remain the same -->
       <el-dialog v-model="editTitleShow" :title="$t('changeTitle')" width="340" @closed="editTitle = setting.title ?? ''">
         <form @submit.prevent>
-          <el-input type="text" :placeholder="$t('websiteTitle')" v-model="editTitle" @keyup.enter="saveTitle"/>
+          <el-input :aria-label="$t('websiteTitle')" type="text" :placeholder="$t('websiteTitle')" v-model="editTitle" @keyup.enter="saveTitle"/>
           <el-button type="primary" :loading="settingLoading" @click="saveTitle">{{ $t('save') }}</el-button>
         </form>
       </el-dialog>
@@ -506,7 +518,7 @@
                 :value="item"
             />
           </el-select>
-          <el-input type="text" :placeholder="$t('addResendTokenDesc')" v-model="resendTokenForm.token" @keyup.enter="saveResendToken"/>
+          <el-input :aria-label="$t('addResendTokenDesc')" type="text" :placeholder="$t('addResendTokenDesc')" v-model="resendTokenForm.token" @keyup.enter="saveResendToken"/>
           <el-button type="primary" :loading="settingLoading" @click="saveResendToken">{{ $t('save') }}</el-button>
         </form>
       </el-dialog>
@@ -521,8 +533,8 @@
       <el-dialog v-model="oauthSettingShow" :title="$t('oauthSetting') + ' - ' + oauthForm.label" width="340"
                  @closed="oauthForm.clientId = ''; oauthForm.clientSecret = ''; oauthForm.switch = settingConst.oauthSwitch.CLOSE">
         <div class="dialog-content">
-          <el-input type="text" :placeholder="$t('clientId')" v-model="oauthForm.clientId"/>
-          <el-input type="text" style="margin-top: 15px" :placeholder="$t('clientSecret')" v-model="oauthForm.clientSecret"/>
+          <el-input :aria-label="$t('clientId')" type="text" :placeholder="$t('clientId')" v-model="oauthForm.clientId"/>
+          <el-input :aria-label="$t('clientSecret')" type="text" style="margin-top: 15px" :placeholder="$t('clientSecret')" v-model="oauthForm.clientSecret"/>
         </div>
         <template #footer>
           <div class="dialog-footer">
@@ -548,7 +560,7 @@
             </el-tooltip>
           </span>
         </template>
-        <el-input :placeholder="$t('backgroundUrlDesc')" v-model="backgroundUrl" v-if="!localUpShow"
+        <el-input :aria-label="$t('backgroundUrlDesc')" :placeholder="$t('backgroundUrlDesc')" v-model="backgroundUrl" v-if="!localUpShow"
                   class="background-url" @keyup.enter="saveBackground"/>
         <el-image
             v-if="localUpShow"
@@ -581,10 +593,10 @@
           </div>
         </template>
         <div class="forward-set-body">
-          <el-input :placeholder="setting.tgBotToken || $t('tgBotToken')" v-model="tgBotToken" @keyup.enter="tgBotSave"></el-input>
-          <el-input-tag tag-type="warning" :placeholder="$t('toBotTokenDesc')" v-model="tgChatId"
+          <el-input :aria-label="setting.tgBotToken || $t('tgBotToken')" :placeholder="setting.tgBotToken || $t('tgBotToken')" v-model="tgBotToken" @keyup.enter="tgBotSave"></el-input>
+          <el-input-tag :aria-label="$t('toBotTokenDesc')" tag-type="warning" :placeholder="$t('toBotTokenDesc')" v-model="tgChatId"
                         @add-tag="addChatTag"></el-input-tag>
-          <el-input tag-type="warning" :placeholder="$t('customDomainDesc')" v-model="customDomain" @keyup.enter="tgBotSave"></el-input>
+          <el-input :aria-label="$t('customDomainDesc')" tag-type="warning" :placeholder="$t('customDomainDesc')" v-model="customDomain" @keyup.enter="tgBotSave"></el-input>
           <div class="tg-msg-label">
             <span>{{t('from')}}</span>
             <el-select  v-model="tgMsgFrom" >
@@ -642,7 +654,7 @@
           </div>
         </template>
         <div class="forward-set-body">
-          <el-input-tag tag-type="warning" :placeholder="$t('otherEmailInputDesc')" v-model="forwardEmail"
+          <el-input-tag :aria-label="$t('otherEmailInputDesc')" tag-type="warning" :placeholder="$t('otherEmailInputDesc')" v-model="forwardEmail"
                         @add-tag="emailAddTag"></el-input-tag>
         </div>
         <template #footer>
@@ -669,8 +681,8 @@
           </div>
         </template>
         <div class="forward-set-body">
-          <el-input :placeholder="$t('webhookUrl')" v-model="webhookUrl" @keyup.enter="webhookSave"></el-input>
-          <el-input :placeholder="$t('webhookSecret')" v-model="webhookSecret" @keyup.enter="webhookSave"></el-input>
+          <el-input :aria-label="$t('webhookUrl')" :placeholder="$t('webhookUrl')" v-model="webhookUrl" @keyup.enter="webhookSave"></el-input>
+          <el-input :aria-label="$t('webhookSecret')" :placeholder="$t('webhookSecret')" v-model="webhookSecret" @keyup.enter="webhookSave"></el-input>
           <div class="tg-msg-label">
             <span>{{ t('webhookRetry') }}</span>
             <el-input-number v-model="webhookRetry" :min="0" :max="5" controls-position="right"/>
@@ -710,7 +722,7 @@ Authorization: &lt;secret&gt;</pre>
           </div>
         </template>
         <div class="forward-set-body">
-          <el-input-tag :placeholder="$t('ruleUsersInputDesc')" tag-type="warning" v-model="ruleEmail"
+          <el-input-tag :aria-label="$t('ruleUsersInputDesc')" :placeholder="$t('ruleUsersInputDesc')" tag-type="warning" v-model="ruleEmail"
                         @add-tag="ruleEmailAddTag"/>
         </div>
         <template #footer>
@@ -758,7 +770,7 @@ Authorization: &lt;secret&gt;</pre>
       <el-dialog top="5vh" v-model="noticePopupShow" :title="$t('noticePopup')" class="notice-popup"
                  @closed="resetNoticeForm">
         <form @submit.prevent>
-          <el-input v-model="noticeForm.noticeTitle" :placeholder="t('titleDesc')" @keyup.enter="saveNoticePopup"/>
+          <el-input :aria-label="t('titleDesc')" v-model="noticeForm.noticeTitle" :placeholder="t('titleDesc')" @keyup.enter="saveNoticePopup"/>
           <div class="notice-line-item">
             <el-select v-model="noticeForm.noticeType">
               <template #prefix>
@@ -805,7 +817,7 @@ Authorization: &lt;secret&gt;</pre>
             </el-input-number>
           </div>
           <div class="notice-popup-item">
-            <el-input
+            <el-input :aria-label="t('noticeContentDesc')"
                 v-model="noticeForm.noticeContent"
                 :autosize="{ minRows: 15, maxRows: 25 }"
                 type="textarea"
@@ -833,9 +845,9 @@ Authorization: &lt;secret&gt;</pre>
           <el-input class="dialog-input" type="text" placeholder="Bucket" v-model="s3.bucket" @keyup.enter="saveS3"/>
           <el-input class="dialog-input" type="text" placeholder="Endpoint" v-model="s3.endpoint" @keyup.enter="saveS3"/>
           <el-input class="dialog-input" type="text" placeholder="Region" v-model="s3.region" @keyup.enter="saveS3"/>
-          <el-input class="dialog-input" type="text" :placeholder="setting.s3AccessKey || 'Access key'"
+          <el-input :aria-label="setting.s3AccessKey || 'Access key'" class="dialog-input" type="text" :placeholder="setting.s3AccessKey || 'Access key'"
                     v-model="s3.s3AccessKey" @keyup.enter="saveS3"/>
-          <el-input style="margin-bottom: 10px" type="text" :placeholder="setting.s3SecretKey || 'Secret key'" v-model="s3.s3SecretKey" @keyup.enter="saveS3"/>
+          <el-input :aria-label="setting.s3SecretKey || 'Secret key'" style="margin-bottom: 10px" type="text" :placeholder="setting.s3SecretKey || 'Secret key'" v-model="s3.s3SecretKey" @keyup.enter="saveS3"/>
           <div class="force-path-style">
             <div class="force-path-style-left">
               <span>ForcePathStyle</span>
@@ -895,7 +907,7 @@ Authorization: &lt;secret&gt;</pre>
             <el-input-number v-model="autoCleanDays" :min="0" :max="3650" :precision="0" style="width: 100%"/>
           </el-form-item>
           <el-form-item v-if="cleanupRule.key === 'autoClean'" :label="t('autoCleanExclude')" label-position="top">
-            <el-input-tag
+            <el-input-tag :aria-label="$t('autoCleanExcludeDesc')"
                 tag-type="warning"
                 :placeholder="$t('autoCleanExcludeDesc')"
                 v-model="autoCleanExclude"
@@ -928,6 +940,7 @@ Authorization: &lt;secret&gt;</pre>
 <script setup lang="ts">
 import { settingConst, verifyMode } from '@entity-const'
 import type { SettingVo } from '@entity/vo/setting'
+import type { ScrollbarInstance } from 'element-plus'
 import type {NoticeSettings, SettingUpdate} from '@/types/setting'
 import {computed, defineOptions, nextTick, reactive, ref} from "vue";
 import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet} from "@/request/setting";
@@ -957,6 +970,24 @@ const hasUpdate = ref(false)
 let getUpdateErrorCount = 1;
 const {t, locale} = useI18n();
 const firstLoading = ref(true)
+const settingsScrollRef = ref<ScrollbarInstance | null>(null)
+const activeSettingSection = ref('website')
+const settingSections = computed(() => [
+  { id: 'website', label: t('websiteSetting') },
+  { id: 'appearance', label: t('customization') },
+  { id: 'email', label: t('emailSetting') },
+  { id: 'delivery', label: t('emailPush') },
+  { id: 'storage', label: t('oss') },
+  { id: 'verification', label: t('turnstileSetting') },
+  { id: 'notice', label: t('noticeTitle') },
+  { id: 'ai', label: 'Workers AI' },
+  { id: 'oauth', label: t('oauthLogin') },
+  { id: 'about', label: t('about') },
+])
+function selectSettingSection(id: string) {
+  activeSettingSection.value = id
+  settingsScrollRef.value?.setScrollTop(0)
+}
 const settingReady = ref(false)
 const backgroundImage = ref('')
 const localUpShow = ref(false)
@@ -1751,72 +1782,40 @@ function editSetting(settingForm: SettingUpdate, refreshStatus = true) {
 
 <style scoped lang="scss">
 .settings-container {
-  height: 100%;
-  overflow: hidden;
-  background: var(--settings-page-background) !important;
-  position: relative;
-
-  .loading {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 100%;
-    z-index: 2;
-    width: 100%;
-    position: absolute;
-    top: 0;
-    left: 0;
-  }
-
-  .loading-show {
-    transition: all 200ms ease 200ms;
-    opacity: 1;
-  }
-
-  .loading-hide {
-    transition: var(--loading-hide-transition);
-    pointer-events: none;
-    opacity: 0;
-  }
+  height: 100%; min-height: 0; overflow: hidden; background: var(--mail-canvas); position: relative;
+  .loading { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; display: grid; place-items: center; background: var(--loadding-background); }
+  .loading-show { opacity: 1; transition: opacity 200ms; }
+  .loading-hide { opacity: 0; pointer-events: none; transition: opacity 200ms; }
 }
 
 .scroll {
-  width: 100%;
-  min-height: 100%;
-
-  :deep(.el-scrollbar__view) {
-    height: 100%;
-  }
-
-  .scroll-body {
-    min-height: 100%;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
+  width: 100%; height: 100%;
+  .scroll-body { min-height: 100%; display: flex; flex-direction: column; width: min(100%, 1180px); margin: 0 auto; padding: 28px 32px; }
+  .system-heading { margin-bottom: 28px; }
+  .system-heading h1 { color: var(--mail-ink); font-size: 24px; font-weight: 600; letter-spacing: -.5px; line-height: 1.4; }
+  .system-heading p { color: var(--mail-muted); margin-top: 6px; font-size: 13px; }
 }
-
-.card-grid {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 20px;
-  gap: 20px;
-  @media (max-width: 1023px) {
-    gap: 15px;
-    padding: 15px;
-  }
+.system-workspace { display: grid; grid-template-columns: 184px minmax(0,1fr); gap: 32px; align-items: start; min-width: 0; }
+.mobile-category { display: none; }
+.system-nav { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 24px; }
+.system-nav button { min-height: 40px; padding: 10px 12px; border-radius: 8px; text-align: left; color: var(--mail-muted); cursor: pointer; font-size: 13px; line-height: 1.5; }
+.system-nav button:hover { color: var(--mail-ink); background: var(--mail-hover); }
+.system-nav button.active { color: var(--mail-accent); background: var(--mail-selected); font-weight: 600; }
+.card-grid { min-width: 0; width: 100%; }
+@media(max-width: 767px) {
+ .scroll .scroll-body { padding: 22px 16px; }
+ .scroll .system-heading { margin-bottom: 20px; }
+ .scroll .system-heading h1 { font-size: 22px; }
+ .system-workspace { grid-template-columns: minmax(0,1fr); gap: 20px; }
+ .system-nav { display: none; }
+ .mobile-category { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 16px; align-items: center; color: var(--mail-muted); font-size: 13px; }
+ .mobile-category select { min-width: 0; width: 100%; min-height: 40px; padding: 8px 12px; color: var(--mail-ink); background: var(--mail-surface); border: 1px solid var(--mail-border); border-radius: 8px; cursor: pointer; }
+ .mobile-category select:focus-visible { outline: 2px solid var(--mail-accent); outline-offset: 2px; }
 }
 
 .background {
-  width: 249px;
-  height: 140px;
-  border-radius: 4px;
-  border: 1px solid var(--light-border);
-  @media (max-width: 500px) {
-    width: 160px;
-    height: 90px;
-  }
+  width: 249px; max-width: 100%; height: 140px; border-radius: 10px; border: 1px solid var(--mail-border);
+  @media (max-width: 500px) { width: 130px; height: 80px; }
 }
 
 .background-btn {
@@ -1830,48 +1829,26 @@ function editSetting(settingForm: SettingUpdate, refreshStatus = true) {
 }
 
 .settings-card {
-  background-color: var(--el-bg-color);
-  border-radius: 6px;
-  border: 1px solid var(--el-border-color);
-  transition: all 300ms;
-  overflow: hidden;
-  max-width: 900px;
-  width: 100%;
+  background: var(--mail-surface); border-radius: 12px; border: 1px solid var(--mail-border); overflow: hidden; width: 100%; min-width: 0;
 }
 
 
 .card-title {
-  font-size: 15px;
-  font-weight: bold;
-  padding: 15px 20px 12px;
-  border-bottom: 1px solid var(--el-border-color);
+  color: var(--mail-ink); font-size: 16px; font-weight: 600; padding: 20px 24px; border-bottom: 1px solid var(--mail-border);
+  @media (max-width: 767px) { padding: 18px 20px; }
 }
 
 .card-content {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  padding: 4px 24px; display: flex; flex-direction: column;
+  @media (max-width: 767px) { padding: 4px 20px; }
 }
 
 .setting-item {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 10px;
-  font-weight: normal;
-
-  > div:first-child {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-  }
-
-  > div:last-child {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    justify-items: flex-end;
-    font-weight: normal;
-  }
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 15px 0; min-height: 62px; font-weight: 400; border-bottom: 1px solid var(--mail-border);
+  &:last-child { border-bottom: 0; }
+  > div:first-child { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 13px; line-height: 1.8; }
+  > div:last-child { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; max-width: min(420px, 50vw); font-weight: 400; }
+  @media (max-width: 480px) { gap: 12px; > div:last-child { max-width: 48vw; } }
 }
 
 .oauth-icon {
@@ -1890,14 +1867,12 @@ function editSetting(settingForm: SettingUpdate, refreshStatus = true) {
 }
 
 .warning {
-  margin-left: 2px;
-  color: grey;
-  cursor: pointer;
+  margin-left: 2px; color: var(--mail-muted); cursor: pointer; flex-shrink: 0;
 }
 
 .cropper {
-  border-radius: 4px;
-  border: 1px solid #D4D7DE;
+  border-radius: 10px;
+  border: 1px solid var(--mail-border);
   height: 397px;
   width: 705px;
   @media (max-width: 767px) {
@@ -2101,7 +2076,7 @@ function editSetting(settingForm: SettingUpdate, refreshStatus = true) {
     font-size: 12px;
     line-height: 1.5;
     overflow-x: auto;
-    border-radius: 4px;
+    border-radius: 10px;
     background: var(--el-fill-color-light);
   }
 }
@@ -2199,6 +2174,9 @@ function editSetting(settingForm: SettingUpdate, refreshStatus = true) {
   display: flex;
   align-items: center;
 
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 0;
   .community {
     display: flex;
     row-gap: 10px;
@@ -2208,6 +2186,9 @@ function editSetting(settingForm: SettingUpdate, refreshStatus = true) {
   :deep(.el-button) {
     padding: 0 10px;
     font-weight: normal;
+    max-width: 100%;
+    white-space: normal;
+    height: auto;
 
     i {
       font-size: 22px;
@@ -2258,18 +2239,11 @@ form .el-button {
 
 
 :deep(.el-button--small) {
-  margin-top: 2px !important;
-  margin-bottom: 2px !important;
-  height: 24px;
+  margin-top: 0; margin-bottom: 0; min-height: 32px; height: 32px; padding: 6px 10px;
 }
 
 :deep(.el-select__wrapper) {
-  min-height: 28px;
+  min-height: 36px;
 }
 
-</style>
-
-<style>
-.el-popper.is-dark {
-}
 </style>

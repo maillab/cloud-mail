@@ -7,8 +7,10 @@
       :class="{ 'is-selected': uiStore.dark === option.dark }"
     >
       <span class="theme-preview" :class="{ 'preview-dark': option.dark }" aria-hidden="true">
+        <span class="preview-header"><i/><i/></span>
         <span class="preview-sidebar"><i/><i/><i/></span>
         <span class="preview-main"><i/><i/><i/></span>
+        <span class="preview-reader"><i/><i/><i/></span>
       </span>
       <span class="theme-caption">
         <span>{{ t(option.label) }}</span>
@@ -42,10 +44,9 @@ function changeDark(nextIsDark: boolean) {
 
   const root = document.documentElement
   root.classList.toggle('dark', nextIsDark)
-  const isMobile = !window.matchMedia("(pointer: fine) and (hover: hover)").matches
   document.getElementById('theme-color-meta')?.setAttribute(
     'content',
-    nextIsDark ? (isMobile ? '#141414' : '#000000') : (isMobile ? '#191A23' : '#F1F1F1')
+    nextIsDark ? '#171b22' : '#f7f8fa'
   )
   uiStore.dark = nextIsDark
 }
@@ -62,8 +63,8 @@ function changeDark(nextIsDark: boolean) {
 
 .theme-card {
   min-width: 0;
-  padding: 8px;
-  border: 1px solid var(--el-border-color);
+  padding: 10px;
+  border: 1px solid var(--mail-border);
   border-radius: 8px;
   cursor: pointer;
 
@@ -83,60 +84,35 @@ function changeDark(nextIsDark: boolean) {
 }
 
 .theme-preview {
-  display: flex;
+  display: grid;
+  grid-template-columns: 24% 32% minmax(0,1fr);
+  grid-template-rows: 18px minmax(0,1fr);
   aspect-ratio: 1.6;
   overflow: hidden;
-  border: 1px solid #dfe1e5;
+  border: 1px solid #e4e8ef;
   border-radius: 4px;
   background: #ffffff;
-
-  i {
-    display: block;
-    height: 6px;
-    border-radius: 2px;
-    background: #e2e4e8;
-  }
-
-  .preview-sidebar {
-    display: grid;
-    align-content: start;
-    gap: 8px;
-    width: 28%;
-    padding: 12px 6px;
-    background: #f0f1f3;
-
-    i:first-child {
-      background: #91caff;
-    }
-  }
-
-  .preview-main {
-    display: grid;
-    flex: 1;
-    align-content: start;
-    gap: 12px;
-    padding: 12px;
-
-    i:first-child {
-      width: 55%;
-    }
-  }
-
+  i { display: block; height: 4px; border-radius: 1px; background: #dce3ee; }
+  .preview-header { grid-column: 1/-1; display: flex; align-items: center; gap: 10px; padding: 5px 7px; background: #f7f8fa; border-bottom: 1px solid #e4e8ef; }
+  .preview-header i:first-child { width: 20%; background: #2563eb; }
+  .preview-header i:last-child { width: 45%; height: 7px; background: #e4e8ef; }
+  .preview-sidebar { display: grid; align-content: start; gap: 7px; padding: 10px 5px; background: #f7f8fa; }
+  .preview-sidebar i:first-child { background: #c9dafa; }
+  .preview-main { display: grid; align-content: start; gap: 9px; padding: 10px 5px; border-right: 1px solid #e4e8ef; }
+  .preview-main i:first-child { background: #c9dafa; }
+  .preview-reader { display: grid; align-content: start; gap: 8px; padding: 10px 7px; }
+  .preview-reader i:first-child { width: 60%; }
+  .preview-reader i:last-child { width: 80%; }
   &.preview-dark {
-    background: #202124;
-    border-color: #45474b;
-
-    i {
-      background: #505359;
-    }
-
-    .preview-sidebar {
-      background: #303236;
-
-      i:first-child {
-        background: #409eff;
-      }
-    }
+    background: #202630;
+    border-color: #363e4b;
+    i { background: #445067; }
+    .preview-header { background: #171b22; border-color: #363e4b; }
+    .preview-header i:first-child { background: #9bbcff; }
+    .preview-header i:last-child { background: #363e4b; }
+    .preview-sidebar { background: #171b22; }
+    .preview-main { border-color: #363e4b; }
+    .preview-sidebar i:first-child, .preview-main i:first-child { background: #496798; }
   }
 }
 

@@ -1,70 +1,89 @@
 <template>
-  <div class="account-box">
+  <div class="account-box" :class="{ 'panel-mode': panel }">
     <div class="head-opt">
-      <Icon v-perm="'account:add'" class="icon add" icon="ion:add-outline" width="23" height="23" @click="add"/>
-      <Icon class="icon refresh" icon="ion:reload" width="18" height="18" @click="refresh"/>
+      <span class="head-title" v-if="panel">{{ $t('account') }}</span>
+      <div class="head-actions">
+        <button v-perm="'account:add'" type="button" class="icon-btn" :aria-label="$t('addAccount')" :title="$t('addAccount')" @click="add">
+          <Icon icon="ion:add-outline" width="18" height="18"/>
+        </button>
+        <button type="button" class="icon-btn" :aria-label="$t('refresh')" :title="$t('refresh')" @click="refresh">
+          <Icon icon="ion:reload" width="17" height="17"/>
+        </button>
+        <button v-if="panel" type="button" class="icon-btn" :aria-label="settingStore.lang === 'zh' ? '关闭' : 'Close'" @click="uiStore.closeAccountPanel()"><span aria-hidden="true" class="close-glyph">×</span></button>
+      </div>
     </div>
-    <el-scrollbar class="scrollbar" ref="scrollbarRef">
+    <el-scrollbar class="scrollbar" ref="scrollbarRef" :style="panelScrollStyle">
       <div v-infinite-scroll="getAccountList" :infinite-scroll-distance="600" :infinite-scroll-immediate="false">
-        <el-card class="item" :class="itemBg(item.accountId)" v-for="(item, index) in accounts" :key="item.accountId"
-                 @click="changeAccount(item)">
-          <div class="account">
-            {{ item.email }}
-          </div>
-          <div class="opt">
-            <div class="send-email" @click.stop>
-              <Icon @click="setAllReceive(item)" v-if="item.allReceive !== accountConst.allReceive.OPEN" icon="eva:email-fill" width="22" height="22" color="#fccb1a"/>
-              <Icon @click="setAllReceive(item)" v-else icon="flat-color-icons:folder" width="22" height="22" color="#23c4f1" />
-            </div>
-            <div class="settings" @click.stop>
-              <Icon icon="fluent-color:clipboard-24" width="22" height="22" @click.stop="copyAccount(item.email)"/>
-              <el-dropdown>
-                <Icon icon="fluent:settings-24-filled" width="21" height="21" color="#909399"/>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item @click="openSetName(item)">{{ $t('changeSender') }}</el-dropdown-item>
-                    <el-dropdown-item v-if="item.accountId !== userStore.user?.account.accountId" @click="setAsTop(item, index)">{{ $t('pin') }}</el-dropdown-item>
-                    <el-dropdown-item v-if="item.accountId !== userStore.user?.account.accountId && hasPerm('account:delete')"
-                                      @click="remove(item)">{{ $t('delete') }}
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-            </div>
-          </div>
-        </el-card>
+        <div class="acct-item" role="button" tabindex="0" :aria-pressed="accountStore.currentAccountId === item.accountId" @keydown.enter.self="changeAccount(item)" @keydown.space.prevent.self="changeAccount(item)"
+             :class="{ active: accountStore.currentAccountId === item.accountId }"
+             v-for="(item, index) in accounts" :key="item.accountId"
+             @click="changeAccount(item)">
+          <span class="acct-avatar">{{ avatarInitial(item.email) }}</span>
+          <span class="acct-meta">
+            <span class="acct-email">{{ item.email }}</span>
+            <span class="acct-sub" v-if="item.name">{{ item.name }}</span>
+          </span>
+          <span class="acct-actions" @click.stop>
+            <button type="button" class="icon-btn" :class="{ 'is-on': item.allReceive }" :aria-pressed="!!item.allReceive" :aria-label="$t('receiveEmail')" :title="$t('receiveEmail')"
+                    @click="setAllReceive(item)">
+              <Icon v-if="!item.allReceive" icon="fluent:mail-24-regular" width="17" height="17"/>
+              <Icon v-else icon="fluent:folder-mail-24-regular" width="17" height="17"/>
+            </button>
+            <button type="button" class="icon-btn" :aria-label="$t('copyEmail')" :title="$t('copyEmail')" @click="copyAccount(item.email)">
+              <Icon icon="fluent:clipboard-24-regular" width="17" height="17"/>
+            </button>
+            <el-dropdown trigger="click" placement="bottom-end">
+              <button type="button" class="icon-btn" :aria-label="$t('manage')">
+                <Icon icon="material-symbols-light:more-vert" width="18" height="18"/>
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item @click="openSetName(item)">{{ $t('changeSender') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="item.accountId !== userStore.user?.account?.accountId" @click="setAsTop(item, index)">{{ $t('pin') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="item.accountId !== userStore.user?.account?.accountId && hasPerm('account:delete')"
+                                    @click="remove(item)">{{ $t('delete') }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </span>
+        </div>
 
         <!-- Initial Loading Skeleton -->
         <template v-if="loading">
-          <el-skeleton v-for="i in skeletonRows" :key="i" animated>
-            <template #template>
-              <el-card class="item">
-                <el-skeleton-item variant="p" style="width: 70%; height: 20px; margin-bottom: 25px"/>
-                <div style="display: flex; justify-content: space-between">
-                  <el-skeleton-item variant="text" style="width: 20px"/>
-                  <el-skeleton-item variant="text" style="width: 20px"/>
+          <div class="acct-item is-skeleton" v-for="i in skeletonRows" :key="i">
+            <el-skeleton animated>
+              <template #template>
+                <div class="skeleton-row">
+                  <el-skeleton-item variant="circle" style="width: 32px; height: 32px"/>
+                  <div class="skeleton-lines">
+                    <el-skeleton-item variant="text" style="width: 70%"/>
+                    <el-skeleton-item variant="text" style="width: 40%"/>
+                  </div>
                 </div>
-              </el-card>
-            </template>
-          </el-skeleton>
+              </template>
+            </el-skeleton>
+          </div>
         </template>
 
         <!-- Follow Loading Skeleton -->
         <template v-if="accounts.length > 0 && !noLoading">
-          <el-skeleton animated>
-            <template #template>
-              <el-card class="item">
-                <el-skeleton-item variant="p" style="width: 70%; height: 20px; margin-bottom: 20px"/>
-                <div style="display: flex; justify-content: space-between">
-                  <el-skeleton-item variant="text" style="width: 20px"/>
-                  <el-skeleton-item variant="text" style="width: 20px"/>
+          <div class="acct-item is-skeleton">
+            <el-skeleton animated>
+              <template #template>
+                <div class="skeleton-row">
+                  <el-skeleton-item variant="circle" style="width: 32px; height: 32px"/>
+                  <div class="skeleton-lines">
+                    <el-skeleton-item variant="text" style="width: 70%"/>
+                    <el-skeleton-item variant="text" style="width: 40%"/>
+                  </div>
                 </div>
-              </el-card>
-            </template>
-          </el-skeleton>
+              </template>
+            </el-skeleton>
+          </div>
         </template>
 
-        <div class="noLoading" v-if="noLoading && accounts.length > 0">
+        <div class="noLoading" v-if="noLoading && accounts.length > 0 && !panel">
           <div>{{ $t('noMoreData') }}</div>
         </div>
         <div class="empty" v-if="noLoading && accounts.length === 0">
@@ -73,9 +92,9 @@
       </div>
 
     </el-scrollbar>
-    <el-dialog v-model="showAdd" :title="$t('addAccount')">
+    <el-dialog v-model="showAdd" :title="$t('addAccount')" append-to-body width="min(440px, calc(100vw - 32px))" align-center>
       <div class="container">
-        <el-input v-model="addForm.email" ref="addRef" type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="submit">
+        <el-input v-model="addForm.email" ref="addRef" :aria-label="$t('emailAccount')" type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="submit">
           <template #append>
             <div @click.stop="openSelect">
               <el-select
@@ -111,17 +130,21 @@
           data-callback="onTurnstileSuccess"
           data-error-callback="onTurnstileError"
       >
-        <span style="font-size: 12px;color: #F56C6C" v-if="botJsError">{{ $t('verifyModuleFailed', {action: $t('add')}) }}</span>
+        <span style="font-size: 12px;color: var(--el-color-danger)" v-if="botJsError">{{ $t('verifyModuleFailed', {action: $t('add')}) }}</span>
       </div>
     </el-dialog>
-    <el-dialog v-model="setNameShow" :title="$t('changeSender')">
-      <div class="container">
-        <el-input v-model="accountName" type="text" :placeholder="$t('sender')" autocomplete="off" @keyup.enter="setName">
-        </el-input>
-        <el-button class="btn" type="primary" @click="setName" :loading="setNameLoading"
-        >{{ $t('save') }}
-        </el-button>
+    <el-dialog append-to-body v-model="setNameShow" :title="$t('changeSender')" width="min(440px, calc(100vw - 32px))" align-center class="acct-dialog">
+      <div class="dialog-body">
+        <label class="dialog-label">{{ $t('sender') }}</label>
+        <el-input v-model="accountName" :aria-label="$t('sender')" type="text" :placeholder="$t('sender')" autocomplete="off"
+                  size="large" @keyup.enter="setName"/>
       </div>
+      <template #footer>
+        <el-button text @click="setNameShow = false">{{ $t('cancel') }}</el-button>
+        <el-button type="primary" class="dialog-submit" :loading="setNameLoading" @click="setName">
+          {{ $t('save') }}
+        </el-button>
+      </template>
     </el-dialog>
   </div>
 </template>
@@ -146,12 +169,23 @@ import {useSettingStore} from "@/store/setting";
 import {useAccountStore} from "@/store/account";
 import {useEmailStore} from "@/store/email";
 import {useUserStore} from "@/store/user";
+import {useUiStore} from "@/store/ui";
+import {avatarInitial} from "@/utils/avatar";
 import {hasPerm} from "@/perm/perm"
 import {useI18n} from "vue-i18n";
 import {reloadTurnstileScript} from "@/utils/turnstile-script";
 
+const props = defineProps({
+  // 嵌在左下角浮层里使用时的紧凑模式
+  panel: {
+    type: Boolean,
+    default: false
+  }
+})
+
 const {t} = useI18n();
 const userStore = useUserStore();
+const uiStore = useUiStore();
 const accountStore = useAccountStore();
 const settingStore = useSettingStore();
 const emailStore = useEmailStore();
@@ -185,6 +219,12 @@ let skeletonRows = 10
 const queryParams = {
   size: 30
 }
+// 浮层里按账号数量收缩高度：少量账号不留大片空白，超出上限仍可滚动。
+const panelScrollStyle = computed(() => {
+  if (!props.panel) return undefined
+  const rows = accounts.length || 3
+  return { height: `min(${Math.min(rows * 64, 320)}px, 46vh)` }
+})
 
 const mySelect = ref<{toggleMenu(): void} | null>(null)
 
@@ -355,6 +395,9 @@ function refresh() {
 function changeAccount(account: Account) {
   accountStore.currentAccountId = account.accountId
   accountStore.currentAccount = account
+  if (props.panel) {
+    uiStore.closeAccountPanel()
+  }
 }
 
 function add() {
@@ -423,7 +466,7 @@ function getAccountList() {
     if (list.length < queryParams.size) {
       noLoading.value = true
     }
-    if (accounts.length === 0) {
+    if (accounts.length === 0 && !accountStore.currentAccount?.accountId) {
       accountStore.currentAccount = list[0]
     }
 
@@ -527,51 +570,63 @@ function submit() {
   })
 }
 </script>
-<style>
-path[fill="#ffdda1"] {
-  fill: #ffdd7d;
-}
-</style>
 <style scoped lang="scss">
 .account-box {
 
-  border-right: 1px solid var(--el-border-color) !important;
-  background-color: var(--el-bg-color);
+  border-right: 1px solid var(--mail-hairline) !important;
+  background-color: var(--mail-surface);
   height: 100%;
   overflow: hidden;
 
   .head-opt {
     display: flex;
     align-items: center;
-    height: 38px;
+    justify-content: space-between;
+    gap: 6px;
+    height: 48px;
+    padding: 0 10px 0 14px;
     box-shadow: var(--header-actions-border);
-    padding-left: 10px;
-    padding-right: 10px;
 
-    .icon {
-      cursor: pointer;
+    .head-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: var(--secondary-text-color);
     }
 
-    .refresh {
-      margin-left: 10px;
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      margin-left: auto;
+    }
+  }
+
+  .icon-btn {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    color: var(--secondary-text-color);
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+
+    &:hover {
+      background: var(--mail-nav-hover);
+      color: var(--el-text-color-primary);
     }
 
-    .add + .refresh {
-      margin-left: 11px;
-    }
-
-    .add {
-      margin-left: 2px;
-    }
-
-    .head-opt:not(.add) .refresh {
-      margin-left: 5px;
+    &.is-on {
+      color: var(--el-color-primary);
     }
   }
 
   .scrollbar {
     width: 100%;
-    height: calc(100% - 38px);
+    height: calc(100% - 48px);
     overflow: auto;
     @media (max-width: 767px) {
       height: calc(100% - 98px);
@@ -593,60 +648,164 @@ path[fill="#ffdda1"] {
     }
   }
 
+  /* 账号行：头像 + 邮箱 / 备注，操作按钮只在悬停时出现 */
+  .acct-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 4px 4px;
+    padding: 12px 8px 12px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.12s ease;
+
+    &:hover {
+      background: var(--mail-nav-hover);
+    }
+
+    &.active {
+      background: var(--choose-account-background);
+    }
+
+    &.is-skeleton {
+      cursor: default;
+      pointer-events: none;
+
+      &:hover {
+        background: transparent;
+      }
+    }
+  }
+
+  .acct-avatar {
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 600;
+    background: var(--el-color-primary-light-8);
+    color: var(--el-color-primary);
+    user-select: none;
+  }
+
+  .acct-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.4;
+  }
+
+  .acct-email {
+    font-size: 13px;
+    color: var(--el-text-color-primary);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .acct-sub {
+    font-size: 11.5px;
+    color: var(--secondary-text-color);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .acct-actions {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+
+    .icon-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+    }
+  }
+
+  .acct-item:focus-within .acct-actions,
+  .acct-item:hover .acct-actions,
+  .acct-item.active .acct-actions {
+    opacity: 1;
+  }
+
+  /* 触屏没有悬停，直接常显 */
+  @media (hover: none) {
+    .acct-actions {
+      opacity: 1;
+    }
+  }
+
+  .skeleton-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .skeleton-lines {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
   .btn {
     width: 100%;
     margin-top: 15px;
   }
 
-  .item {
-    background-color: var(--el-bg-color);
+  .dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .dialog-label {
+    font-size: 12.5px;
+    color: var(--secondary-text-color);
+  }
+
+  .dialog-submit {
     border-radius: 8px;
-    padding: 10px;
-    margin-bottom: 11px;
-    margin-left: 10px;
-    margin-right: 10px;
-    cursor: pointer;
-
-    .account {
-      font-weight: 400;
-      font-size: 15px;
-      margin-bottom: 20px;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    }
-
-    .opt {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      color: #888;
-
-      .settings {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-
-      .send-email {
-        display: flex;
-        align-items: center;
-      }
-    }
-
-    :deep(.el-card__body) {
-      padding: 0;
-    }
+    padding-left: 22px;
+    padding-right: 22px;
   }
 
-  .item:first-child {
-    margin-top: 10px;
-  }
+  /* 左下角浮层里的紧凑模式 */
+  &.panel-mode {
+    border-right: none !important;
+    height: auto;
 
-  .item-choose {
-    background: var(--choose-account-background);
+    .head-opt {
+      height: 34px;
+      box-shadow: none;
+      padding: 0 2px 0 4px;
+      margin-bottom: 4px;
+    }
+
+    .scrollbar {
+      height: auto;
+    }
+
+    .acct-item {
+      margin-left: 0;
+      margin-right: 0;
+    }
+
+    .noLoading {
+      padding: 6px 0;
+    }
   }
 }
+
 
 
 .setting-icon {
@@ -660,14 +819,7 @@ path[fill="#ffdda1"] {
   background: var(--el-bg-color);
 }
 
-:deep(.el-dialog) {
-  width: 400px !important;
-  @media (max-width: 440px) {
-    width: calc(100% - 40px) !important;
-    margin-right: 20px !important;
-    margin-left: 20px !important;
-  }
-}
+.close-glyph { font-size: 24px; line-height: 1; }
 
 .select {
   position: absolute;

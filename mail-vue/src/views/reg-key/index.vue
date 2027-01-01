@@ -1,68 +1,38 @@
 <template>
   <div class="reg-key">
+    <header class="admin-heading"><div class="heading-copy"><h1>{{ $t('inviteCode') }}</h1><p>{{ settingStore.lang === 'zh' ? '创建和管理邀请密钥，轻松掌握注册与使用情况。' : 'Create invitation codes and keep track of registrations.' }}</p></div><el-button type="primary" @click="openAdd"><Icon icon="mail-ui:plus" width="18" height="18"/>{{ $t('addRegKey') }}</el-button></header>
     <div class="header-actions">
-      <Icon class="icon" icon="ion:add-outline" width="23" height="23" @click="openAdd"/>
-      <div class="search">
-        <el-input
-            v-model="params.code"
-            class="search-input"
-            :placeholder="$t('searchRegKeyDesc')"
-        >
-        </el-input>
-      </div>
-      <Icon class="icon" icon="iconoir:search" @click="search" width="20" height="20"/>
-      <Icon class="icon" icon="ion:reload" width="18" height="18" @click="refresh"/>
-      <Icon class="icon" icon="fluent:broom-sparkle-16-regular" width="22" height="22" @click="clearNotUse"/>
-    </div>
 
+      <div class="search"><el-input v-model="params.code" :placeholder="$t('searchRegKeyDesc')" :aria-label="$t('searchRegKeyDesc')" clearable @keyup.enter="search"/></div>
+      <el-button class="icon-button" text circle :aria-label="$t('searchRegKeyDesc')" :title="$t('searchRegKeyDesc')" @click="search"><Icon icon="mail-ui:magnifying-glass" width="20" height="20"/></el-button>
+      <el-button class="icon-button" text circle :aria-label="settingStore.lang === 'zh' ? '刷新' : 'Refresh'" :title="settingStore.lang === 'zh' ? '刷新' : 'Refresh'" @click="refresh"><Icon icon="mail-ui:arrow-clockwise" width="20" height="20"/></el-button>
+      <el-button class="icon-button danger-action" text circle :aria-label="$t('clear')" :title="$t('clear')" @click="clearNotUse"><Icon icon="mail-ui:broom" width="20" height="20"/></el-button>
+    </div>
     <el-scrollbar class="scrollbar">
       <div  class="loading" :class="regKeyLoading ? 'loading-show' : 'loading-hide'" :style="regKeyFirst ? 'background: transparent' : ''">
         <loading/>
       </div>
-      <div class="code-box">
-        <div class="code-item" v-for="item in regKeyData">
-          <div class="code-info">
-            <div class="info-left">
-              <div class="info-left-item">
-                <span class="code" @click="copyCode(item.code)">{{ item.code }}</span>
-              </div>
-              <div class="info-left-item">
-                <div>{{ $t('remainingUses') }}：</div>
-                <div v-if="item.count">{{ item.count }}</div>
-                <el-tag v-else type="danger">{{ $t('exhausted') }}</el-tag>
-              </div>
-              <div class="info-left-item">
-                <div>{{ $t('roleDesc') }}：</div>
-                <el-tag>{{ item.roleName }}</el-tag>
-              </div>
-              <div class="info-left-item">
-                <div>{{ $t('validUntil') }}：</div>
-                <div v-if="item.expireTime">{{ formatExpireTime(item.expireTime) }}</div>
-                <el-tag v-else type="danger">{{ $t('expired') }}</el-tag>
-              </div>
-            </div>
-            <div class="info-right">
-              <el-dropdown class="setting">
-                <Icon icon="fluent:settings-24-filled" width="21" height="21" color="#909399"/>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item @click="copyCode(item.code)">{{ $t('copy') }}</el-dropdown-item>
-                    <el-dropdown-item @click="openHistory(item)">{{ $t('history') }}</el-dropdown-item>
-                    <el-dropdown-item @click="deleteRegKey(item)">{{ $t('delete') }}</el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="empty" v-if="regKeyData.length === 0">
-        <el-empty v-if="!regKeyFirst" :image-size="isMobile ? 120 : undefined" :description="$t('noCodeFound')"/>
-      </div>
+      <el-table class="code-table" :data="regKeyData" :empty-text="regKeyFirst ? ' ' : $t('noCodeFound')">
+        <el-table-column :label="$t('regKey')" min-width="240">
+          <template #default="{row}"><button type="button" class="code" :aria-label="$t('copy') + ' ' + row.code" @click="copyCode(row.code)">{{ row.code }}</button></template>
+        </el-table-column>
+        <el-table-column :label="$t('remainingUses')" min-width="130">
+          <template #default="{row}"><span v-if="row.count">{{ row.count }}</span><el-tag v-else type="info">{{ $t('exhausted') }}</el-tag></template>
+        </el-table-column>
+        <el-table-column :label="$t('roleDesc')" min-width="140" prop="roleName"/>
+        <el-table-column :label="$t('validUntil')" min-width="180">
+          <template #default="{row}"><span v-if="row.expireTime">{{ formatExpireTime(row.expireTime) }}</span><el-tag v-else type="info">{{ $t('expired') }}</el-tag></template>
+        </el-table-column>
+        <el-table-column :label="$t('tabSetting')" width="100" fixed="right">
+          <template #default="{row}"><el-dropdown trigger="click"><el-button size="small">{{ $t('action') }}</el-button><template #dropdown><el-dropdown-menu>
+            <el-dropdown-item @click="copyCode(row.code)">{{ $t('copy') }}</el-dropdown-item><el-dropdown-item @click="openHistory(row)">{{ $t('history') }}</el-dropdown-item><el-dropdown-item @click="deleteRegKey(row)">{{ $t('delete') }}</el-dropdown-item>
+          </el-dropdown-menu></template></el-dropdown></template>
+        </el-table-column>
+      </el-table>
     </el-scrollbar>
     <el-dialog v-model="showAdd" :title="$t('addRegKey')">
       <div class="container">
-        <el-input v-model="addForm.code" :placeholder="$t('regKey')" @keyup.enter="submit">
+        <el-input :aria-label="$t('regKey')" v-model="addForm.code" :placeholder="$t('regKey')" @keyup.enter="submit">
           <template #suffix>
             <Icon @click.stop="genCode" class="gen-code" icon="bitcoin-icons:refresh-filled" width="24" height="24"/>
           </template>
@@ -96,6 +66,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/icons/mail-ui'
 import type { RegKeyVo } from '@entity/vo/reg-key'
 import type { RegHistory } from '@/types/user'
 import type { RoleOption } from '@/types/role'
@@ -400,182 +371,46 @@ function openAdd() {
 </script>
 
 <style scoped lang="scss">
-.reg-key {
-  height: 100%;
-  overflow: hidden;
-}
 
-.scrollbar {
-  height: calc(100% - 48px);
-  position: relative;
-  background: var(--settings-page-background);
-  @media (max-width: 372px) {
-    height: calc(100% - 85px);
-  }
+.admin-heading { padding: 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; border-bottom: 1px solid var(--mail-border); background: var(--mail-surface); }
+.heading-copy { min-width: 0; }
+.admin-heading > .el-button { flex-shrink: 0; gap: 7px; }
+.admin-heading h1 { font-size: 22px; line-height: 1.4; font-weight: 600; letter-spacing: -.5px; color: var(--mail-ink); }
+.admin-heading p { margin-top: 5px; color: var(--mail-muted); font-size: 13px; line-height: 1.7; }
+.header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 24px; border-bottom: 1px solid var(--mail-border); background: var(--mail-surface); flex-shrink: 0; }
+.header-actions .search { flex: 1; min-width: 150px; max-width: 300px; }
+.header-actions .el-button { margin-left: 0; min-height: 36px; gap: 7px; }
+.header-actions .icon-button { width: 36px; padding: 0; color: var(--mail-muted); }
+.header-actions .icon-button:hover { color: var(--mail-accent); }
+.header-actions .danger-action:hover { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
+.loading { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; display: flex; align-items: center; justify-content: center; background: var(--loadding-background); }
+.loading-show { opacity: 1; transition: opacity 200ms; }
+.loading-hide { opacity: 0; pointer-events: none; transition: opacity 200ms; }
+@media (max-width: 767px) { .admin-heading { padding: 20px 16px; align-items: flex-start; flex-wrap: wrap; gap: 12px; } .admin-heading h1 { font-size: 20px; } .header-actions { padding: 12px 16px; gap: 8px; } .header-actions .search { max-width: none; } }
 
-  .code-box {
-    padding: 15px 15px 25px 15px;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 15px;
-
-    .code-item {
-      background: var(--el-bg-color);
-      border-radius: 8px;
-      border: 1px solid var(--el-border-color);
-      transition: all 200ms;
-      padding: 15px;
-
-      .code-info {
-        display: flex;
-
-        .info-left {
-          flex: 1;
-          min-width: 0;
-
-          .info-left-item {
-            display: flex;
-            padding-top: 5px;
-
-            .code {
-              font-weight: bold;;
-              font-size: 16px;
-              white-space: nowrap;
-              overflow: hidden;
-              text-overflow: ellipsis;
-              cursor: pointer;
-            }
-          }
-
-          .info-left-item:first-child {
-            padding-top: 0;
-          }
-        }
-
-        .info-right {
-          display: flex;
-          flex-direction: column;
-          padding-top: 2px;
-          gap: 5px;
-        }
-      }
-    }
-  }
-}
-
-.empty {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100%;
-}
-
-:deep(.history-list.el-dialog) {
-  min-height: 300px;
-  width: 500px !important;
-  @media (max-width: 540px) {
-    width: calc(100% - 40px) !important;
-    margin-right: 20px !important;
-    margin-left: 20px !important;
-  }
-}
-
-.history-list .loading {
-  position: absolute;
-  top: 10px;
-  z-index: 0;
-  background: rgba(255, 255, 255, 0);
-}
-
-:deep(.history-list .el-dialog__header) {
-  padding-bottom: 5px;
-}
-
-:deep(.el-scrollbar__view) {
-  height: calc(100% - 80px);
-}
-
-.loading {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background: var(--loadding-background);
-  z-index: 2;
-}
-
-.loading-show {
-  transition: all 200ms ease 200ms;
-  opacity: 1;
-}
-
-.loading-hide {
-  pointer-events: none;
-  transition: var(--loading-hide-transition);
-  opacity: 0;
-}
-
-.container {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 15px;
-}
-
-:deep(.el-dialog) {
-  width: 400px !important;
-  @media (max-width: 440px) {
-    width: calc(100% - 40px) !important;
-    margin-right: 20px !important;
-    margin-left: 20px !important;
-  }
-}
-
-.setting {
-  cursor: pointer;
-}
-
-.gen-code {
-  color: #606266;
-  cursor: pointer;
-}
-
-.header-actions {
-  padding: 9px 15px;
-  display: flex;
-  gap: 18px;
-  flex-wrap: wrap;
-  align-items: center;
-  box-shadow: inset 0 -1px 0 0 rgba(100, 121, 143, 0.12);
-  font-size: 18px;
-  @media (max-width: 767px) {
-    gap: 15px;
-  }
-
-  .search-input {
-    width: min(200px, calc(100vw - 140px));
-  }
-
-  .search {
-    :deep(.el-input-group) {
-      height: 28px;
-    }
-
-    :deep(.el-input__inner) {
-      height: 28px;
-    }
-  }
-
-  .icon {
-    cursor: pointer;
-  }
-}
-
-:deep(.el-table__inner-wrapper:before) {
-  background: var(--el-bg-color);
-}
+.reg-key { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; background: var(--mail-surface); }
+.scrollbar { flex: 1; min-height: 0; position: relative; }
+.scrollbar :deep(.el-scrollbar__view) { min-height: 100%; }
+.code-box { padding: 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 20px; }
+.code-item { min-width: 0; padding: 22px; background: var(--mail-surface); border: 1px solid var(--mail-border); border-radius: 12px; transition: border-color 160ms, box-shadow 160ms; }
+.code-item:hover { border-color: var(--mail-accent); box-shadow: var(--mail-shadow); }
+.code-info { display: flex; justify-content: space-between; gap: 8px; }
+.info-left { flex: 1; min-width: 0; }
+.info-left-item { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding-top: 14px; font-size: 13px; }
+.info-left-item > div:first-child { color: var(--mail-muted); }
+.info-left-item:first-child { padding-top: 0; padding-bottom: 8px; }
+.code { max-width: 100%; color: var(--mail-accent); font-size: 13px; font-weight: 550; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; text-align: left; }
+.code:hover { text-decoration: underline; }
+.info-right { flex-shrink: 0; }
+.empty { display: flex; justify-content: center; align-items: center; min-height: 260px; }
+:deep(.history-list.el-dialog) { width: min(540px, calc(100% - 32px)) !important; min-height: 300px; }
+.history-list .loading { background: transparent; }
+.container { display: grid; gap: 16px; }
+.container > * { width: 100%; }
+:deep(.el-dialog) { width: min(420px, calc(100% - 32px)) !important; }
+.setting { cursor: pointer; }
+.gen-code { color: var(--mail-muted); cursor: pointer; }
+@media (max-width: 767px) { .code-box { padding: 16px; gap: 16px; } .code-item { padding: 20px; } }
+@media (max-width: 480px) {  .header-actions .search { min-width: 120px; } }
 
 </style>

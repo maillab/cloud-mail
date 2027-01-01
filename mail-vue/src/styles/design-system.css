@@ -1,0 +1,225 @@
+/* Shared tokens also style teleported menus, notifications and dialogs. */
+:root:root {
+ color-scheme: light;
+    --mail-search:#f2f4f7;
+    --mail-canvas:#f7f8fa;
+    --mail-surface:#fff;
+    --mail-surface-raised:#fff;
+    --mail-ink:#20232b;
+    --mail-muted:#727b8b;
+    --mail-border:#e4e8ef;
+    --mail-accent:#2563eb;
+    --mail-accent-soft:#eaf1ff;
+    --mail-hover:#f0f3f8;
+    --mail-shadow:0 8px 28px rgb(24 34 52 / 10%),0 2px 6px rgb(24 34 52 / 4%);
+    --mail-hairline:var(--mail-border);
+    --mail-hairline-strong:#d8dee8;
+    --mail-selected:#eaf1ff;
+    --mail-ink-soft:var(--mail-muted);
+    --mail-nav-hover:#eceff4;
+    --mail-icon:#626c7e;
+    --mail-read-bg:#f7f8fa;
+    --mail-unread-bg:var(--mail-surface);
+    --mail-radius:12px;
+    --el-color-primary:var(--mail-accent);
+    --el-color-primary-rgb:37,99,235;
+    --el-color-primary-dark-2:#0842a0;
+    --el-color-primary-light-3:#5285de;
+    --el-color-primary-light-5:#85abea;
+    --el-color-primary-light-7:#b8d0f5;
+    --el-color-primary-light-8:#eaf1ff;
+    --el-color-primary-light-9:#edf3ff;
+    --el-color-success:#188038;
+    --el-color-warning:#b66d0a;
+    --el-color-danger:#c5221f;
+    --el-color-info:#727b8b;
+    --el-bg-color:var(--mail-surface);
+    --el-bg-color-page:var(--mail-canvas);
+    --el-bg-color-overlay:var(--mail-surface-raised);
+    --el-text-color-primary:var(--mail-ink);
+    --el-text-color-regular:#465166;
+    --el-text-color-secondary:var(--mail-muted);
+    --el-text-color-placeholder:#7b8494;
+    --el-border-color:#d8dee8;
+    --el-border-color-light:var(--mail-border);
+    --el-border-color-lighter:#edf0f5;
+    --el-border-color-extra-light:#f2f4f8;
+    --el-fill-color:#edf0f5;
+    --el-fill-color-light:#f7f8fa;
+    --el-fill-color-lighter:#f9fafe;
+    --el-fill-color-extra-light:#fafbfe;
+    --el-fill-color-blank:var(--mail-surface);
+    --el-mask-color:rgb(246 248 252 / 82%);
+    --el-mask-color-extra-light:rgb(246 248 252 / 65%);
+    --el-overlay-color-lighter:rgb(25 35 53 / 35%);
+    --el-border-radius-base:8px;
+    --el-border-radius-small:6px;
+    --el-font-family:Inter,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    --el-box-shadow-light:var(--mail-shadow);
+    --el-box-shadow:var(--mail-shadow);
+    --extra-light-fill:var(--mail-canvas);
+    --settings-page-background:var(--mail-canvas);
+    --light-ill:#f0f3f9;
+    --light-border:var(--mail-border);
+    --header-actions-border:inset 0 -1px 0 var(--mail-border);
+    --aside-backgound:var(--mail-canvas);
+    --aside-menu-active-background:var(--mail-accent-soft);
+    --loadding-background:var(--el-mask-color);
+    --dark-border:#ccd4e0;
+    --base-fill:#edf1f7;
+    --regular-text-color:var(--mail-muted);
+    --light-border-color:var(--mail-border);
+    --aside-right-border:none;
+    --choose-account-background:var(--mail-selected);
+    --email-scroll-content-color:#7a8495;
+    --search-hit-background:#fff0b3;
+    --email-hover-background:var(--mail-hover);
+    --email-right-click-background:var(--mail-selected);
+    --login-border:1px solid var(--mail-border);
+    --form-desc-color:var(--mail-muted);
+    --login-switch-color:var(--mail-accent);
+    --scrollbar-track-color:#b5c0d0;
+    --base-border-color:var(--mail-border);
+    --secondary-text-color:var(--mail-muted);
+    --message-block-color:transparent;
+    --loading-hide-transition:opacity 180ms ease;
+}
+html.dark:root {
+ color-scheme:dark;
+    --mail-search:#283241;
+    --mail-canvas:#171b22;
+    --mail-surface:#202630;
+    --mail-surface-raised:#292f3b;
+    --mail-ink:#e6eaf2;
+    --mail-muted:#a7b2c5;
+    --mail-border:#363e4b;
+    --mail-accent:#9bbcff;
+    --mail-accent-soft:#253c60;
+    --mail-hover:#2b3442;
+    --mail-shadow:0 10px 36px rgb(0 0 0 / 28%),0 2px 8px rgb(0 0 0 / 18%);
+    --mail-hairline-strong:#445067;
+    --mail-selected:#293f60;
+    --mail-nav-hover:#282f3b;
+    --mail-icon:#aeb9cc;
+    --mail-read-bg:#1c222c;
+    --el-color-primary-rgb:155,188,255;
+    --el-color-primary-dark-2:#c2d7fc;
+    --el-color-primary-light-3:#809fce;
+    --el-color-primary-light-5:#5a78a4;
+    --el-color-primary-light-7:#3b557c;
+    --el-color-primary-light-8:#253c60;
+    --el-color-primary-light-9:#253955;
+    --el-color-success:#81c995;
+    --el-color-warning:#fdd663;
+    --el-color-danger:#f28b82;
+    --el-color-info:#a7b2c5;
+    --el-text-color-regular:#c6cfde;
+    --el-text-color-placeholder:#97a4ba;
+    --el-border-color:#445067;
+    --el-border-color-lighter:#2d3747;
+    --el-border-color-extra-light:#293341;
+    --el-fill-color:#303b4c;
+    --el-fill-color-light:#283241;
+    --el-fill-color-lighter:#242e3c;
+    --el-fill-color-extra-light:#232c39;
+    --el-mask-color:rgb(22 27 36 / 85%);
+    --el-mask-color-extra-light:rgb(22 27 36 / 65%);
+    --el-overlay-color-lighter:rgb(4 9 17 / 62%);
+    --light-ill:#283241;
+    --dark-border:#4a576e;
+    --base-fill:#303b4c;
+    --email-scroll-content-color:#a0acc0;
+    --search-hit-background:#6d5520;
+    --scrollbar-track-color:#62718a;
+}* { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; scrollbar-width:thin; scrollbar-color:var(--dark-border) transparent; }
+html,body,#app { width:100%; height:100%; }
+html,body { background:var(--mail-canvas); }
+body { font-family:var(--el-font-family); color:var(--mail-ink); font-size:14px; line-height:1.6; -webkit-font-smoothing:antialiased; }
+button,input,select,textarea { font:inherit; }
+button { border:0; background:none; color:inherit; }
+button:disabled { cursor:not-allowed; }
+button:focus-visible,a:focus-visible,[tabindex]:focus-visible,input[type="radio"]:focus-visible { outline:2px solid var(--mail-accent); outline-offset:3px; }
+a { color:var(--mail-accent); text-underline-offset:3px; }
+ul,ol { list-style:none; }
+img { display:block; max-width:100%; height:auto; }
+::selection { background:var(--mail-accent-soft); color:var(--mail-ink); }
+#nprogress .bar { background:var(--mail-accent); height:3px; }
+#nprogress .peg { box-shadow:0 0 10px var(--mail-accent); }
+/* Consistent Element Plus primitives across every view. */
+body .el-button { min-height:36px; padding:9px 18px; border-radius:8px; font-weight:500; transition:background 150ms,border-color 150ms,box-shadow 150ms; }
+body .el-button--small { min-height:28px; padding:5px 12px; }
+body .el-button--large { min-height:44px; padding:12px 24px; }
+body .el-button--primary { --el-button-text-color:#fff; --el-button-hover-text-color:#fff; --el-button-active-text-color:#fff; }
+.dark .el-button--primary { --el-button-text-color:#102c50; --el-button-hover-text-color:#102c50; --el-button-active-text-color:#102c50; }
+body .el-button.is-link, body .el-button.is-text { min-height:32px; }
+body .el-input, body .el-textarea, body .el-select { --el-input-text-color:var(--mail-ink); --el-input-height:40px; --el-component-size:40px; }
+body .el-input__wrapper, body .el-select__wrapper { min-height:40px; padding:4px 12px; border-radius:8px; }
+body .el-input--small .el-input__wrapper, body .el-select--small .el-select__wrapper { min-height:32px; }
+body .el-input--large .el-input__wrapper, body .el-select--large .el-select__wrapper { min-height:46px; }
+body .el-textarea__inner { border-radius:8px; padding:10px 12px; }
+body .el-input-group__append, body .el-input-group__prepend { color:var(--el-text-color-regular); background:var(--el-fill-color-light); }
+body .el-form-item__label { font-weight:500; color:var(--el-text-color-regular); }
+body .el-form-item__error { padding-top:5px; line-height:1.4; }
+body .el-checkbox__inner { border-radius:4px; }
+body .el-switch { --el-switch-on-color:var(--mail-accent); }
+body .el-tag { border-radius:6px; font-weight:500; }
+body .el-table { --el-table-header-bg-color:var(--mail-canvas); --el-table-header-text-color:var(--mail-muted); --el-table-row-hover-bg-color:var(--mail-hover); --el-table-border-color:var(--mail-border); font-size:13px; }
+body .el-table th.el-table__cell { height:46px; font-size:12px; font-weight:600; }
+body .el-table td.el-table__cell { height:52px; padding:8px 0; }
+body .el-table .cell { padding:0 16px; }
+body .el-pagination { gap:6px; flex-wrap:wrap; font-variant-numeric:tabular-nums; }
+body .el-pagination button, body .el-pager li { border-radius:8px; }
+body .el-pagination .el-select { --el-component-size:32px; }
+body .el-pagination .el-select__wrapper { min-height:32px; }
+body .el-tabs { --el-tabs-header-height:48px; }
+body .el-tabs__item { font-weight:500; }
+body .el-tabs__nav-wrap:after { height:1px; background-color:var(--mail-border); }
+body .el-dialog { --el-dialog-border-radius:12px; --el-dialog-padding-primary:24px; max-width:calc(100vw - 32px); padding:24px; box-shadow:var(--mail-shadow); }
+body .el-dialog__header { padding-bottom:20px; margin-right:24px; }
+body .el-dialog__title { font-size:20px; font-weight:600; line-height:1.4; letter-spacing:-.02em; }
+body .el-dialog__body { color:var(--el-text-color-regular); overflow-wrap:anywhere; }
+body .el-dialog__footer { padding-top:24px; }
+body .el-dialog__headerbtn { top:16px; right:16px; width:36px; height:36px; border-radius:50%; }
+body .el-dialog__headerbtn:hover { background:var(--mail-hover); }
+body .el-message-box { --el-messagebox-border-radius:8px; padding:24px; border:1px solid var(--mail-border); }
+body .el-message-box__header { padding-bottom:16px; }
+body .el-message-box__title { font-size:18px; font-weight:600; }
+body .el-message-box__content { padding:8px 0; }
+body .el-message-box__btns { padding-top:20px; }
+body .el-popper.is-light { border-color:var(--mail-border); box-shadow:var(--mail-shadow); }
+body .el-popper.is-pure, body .el-select__popper, body .el-picker__popper { border-radius:10px; }
+body .el-dropdown-menu { padding:6px; border-radius:10px; }
+body .el-dropdown-menu__item { gap:8px; min-height:36px; padding:8px 12px; border-radius:8px; font-size:13px; }
+body .el-dropdown-menu__item--divided { margin-top:6px; }
+body .el-select-dropdown__item { margin:2px 6px; border-radius:7px; }
+body .el-empty { padding:64px 20px; --el-empty-fill-color-0:var(--mail-surface); --el-empty-fill-color-1:var(--mail-canvas); }
+body .el-empty__description, body .el-empty__description p { color:var(--mail-muted); font-size:14px; }
+body .el-message { max-width:calc(100vw - 32px); border-radius:12px; padding:13px 18px; box-shadow:var(--mail-shadow); }
+body .el-message__content { line-height:1.6; overflow-wrap:anywhere; }
+body .el-message.message-detail.is-center { top:16px !important; left:50%; right:auto; margin:0; transition:none !important; animation:none !important; transform:translateX(-50%) !important; }
+body .el-message.message-detail .el-message__content { color:var(--mail-ink); font-weight:500; }
+body .el-message.message-detail .el-message__icon, body .message-bottom .el-icon { display:none !important; }
+.message-bottom { top:auto !important; bottom:24px !important; }
+body .el-notification { --el-notification-radius:16px; padding:20px; border-color:var(--mail-border); box-shadow:var(--mail-shadow); }
+body .el-notification__title { font-weight:600; }
+body .el-loading-mask { border-radius:inherit; }
+/* Editor dialogs mount outside the application shell. */
+.tox .tox-dialog__iframe.tox-dialog__iframe--opaque { background-color:var(--mail-surface) !important; }
+.tox .tox-dialog { border-radius:16px !important; }
+.tox .tox-dialog--width-lg { height:min(850px,calc(100dvh - 48px)) !important; }
+.tox .tox-dialog__body-content { overflow:auto !important; max-height:calc(100dvh - 160px) !important; }
+.tox-dialog__body-content { height:auto !important; flex-basis:auto !important; }
+.tox .tox-collection--grid .tox-collection__group { max-height:220px !important; }
+@media(max-width:767px) {
+ body .el-dialog { --el-dialog-margin-top:6vh; padding:20px; border-radius:8px; }
+ body .el-dialog__title { font-size:18px; }
+ body .el-dialog__header { padding-bottom:16px; }
+ body .el-dialog__footer { padding-top:20px; }
+ body .el-message-box { max-width:calc(100vw - 32px); padding:20px; }
+ body .el-notification { max-width:calc(100vw - 24px); }
+ body .el-empty { padding:40px 16px; }
+}
+@media(prefers-reduced-motion:reduce) {
+ *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
+}
+

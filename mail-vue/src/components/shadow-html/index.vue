@@ -5,7 +5,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { sanitizeEmailHtml } from '@/utils/email-html'
 
 const BLOCKED_TAGS = new Set(['SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'BASE', 'FRAME'])
@@ -60,6 +60,7 @@ const props = defineProps({
 const container = ref<HTMLElement | null>(null)
 const contentBox = ref<HTMLElement | null>(null)
 let shadowRoot: ShadowRoot | null = null
+let resizeObserver: ResizeObserver | null = null
 
 function updateContent() {
   if (!shadowRoot) return
@@ -102,7 +103,7 @@ function autoScale() {
 
   if (childWidth === 0) return
 
-  const scale = parentWidth / childWidth
+  const scale = Math.min(1, parentWidth / childWidth)
 
   const hostElement = shadowRoot.host
   if (hostElement instanceof HTMLElement) hostElement.style.zoom = String(scale)
@@ -113,11 +114,19 @@ onMounted(() => {
   shadowRoot = container.value.attachShadow({ mode: 'open' })
   updateContent()
   autoScale()
+  resizeObserver = new ResizeObserver(autoScale)
+  if (contentBox.value) resizeObserver.observe(contentBox.value)
+  shadowRoot.addEventListener('load', autoScale, true)
+})
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  shadowRoot?.removeEventListener('load', autoScale, true)
 })
 
 watch(() => props.html, () => {
   updateContent()
-  autoScale()
+  nextTick(autoScale)
 })
 </script>
 

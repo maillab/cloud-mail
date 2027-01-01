@@ -1,29 +1,15 @@
 <template>
   <div class="user-box">
+    <header class="admin-heading"><div class="heading-copy"><h1>{{ $t('allUsers') }}</h1><p>{{ locale === 'zh' ? '集中管理用户、邮箱与访问权限。' : 'Manage users, mailboxes, and account access.' }}</p></div><el-button type="primary" @click="openAdd"><Icon icon="mail-ui:plus" width="18" height="18"/>{{ $t('addUser') }}</el-button></header>
     <div class="header-actions">
-      <Icon class="icon" icon="ion:add-outline" width="23" height="23" @click="openAdd"/>
-      <div class="search">
-        <el-input
-            v-model="params.email"
-            class="search-input"
-            :placeholder="$t('searchByEmail')"
-        >
-        </el-input>
-      </div>
-      <el-select v-model="params.status" placeholder="Select" class="status-select"
-                 :style="`width: ${locale === 'en' ? 95 : 80 }px`">
-        <el-option :label="$t('all')" :value="statusFilter.ALL"/>
-        <el-option :label="$t('active')" :value="userConst.status.NORMAL"/>
-        <el-option :label="$t('banned')" :value="userConst.status.BAN"/>
-        <el-option :label="$t('deleted')" :value="statusFilter.DELETED"/>
+      <div class="search"><el-input v-model="params.email" :placeholder="$t('searchByEmail')" :aria-label="$t('searchByEmail')" clearable @keyup.enter="search"/></div>
+      <el-select v-model="params.status" :aria-label="$t('tabStatus')" class="status-select">
+        <el-option :label="$t('all')" :value="statusFilter.ALL"/><el-option :label="$t('active')" :value="userConst.status.NORMAL"/><el-option :label="$t('banned')" :value="userConst.status.BAN"/><el-option :label="$t('deleted')" :value="statusFilter.DELETED"/>
       </el-select>
-      <Icon class="icon" icon="iconoir:search" @click="search" width="20" height="20"/>
-      <Icon class="icon" @click="changeTimeSort" icon="material-symbols-light:timer-arrow-down-outline"
-            v-if="params.timeSort === timeSortConst.ASC" width="28" height="28"/>
-      <Icon class="icon" @click="changeTimeSort" icon="material-symbols-light:timer-arrow-up-outline" v-else width="28"
-            height="28"/>
-      <Icon class="icon" icon="ion:reload" width="18" height="18" @click="refresh"/>
-      <Icon class="icon" icon="uiw:delete" width="16" height="16" @click="delUser"/>
+      <el-button class="icon-button" text circle :aria-label="$t('searchByEmail')" :title="$t('searchByEmail')" @click="search"><Icon icon="mail-ui:magnifying-glass" width="20" height="20"/></el-button>
+      <el-button class="icon-button" text circle :aria-label="$t('tabRegisteredAt')" :title="$t('tabRegisteredAt')" @click="changeTimeSort"><Icon :icon="params.timeSort === timeSortConst.ASC ? 'mail-ui:sort-descending' : 'mail-ui:sort-ascending'" width="20" height="20"/></el-button>
+      <el-button class="icon-button" text circle :aria-label="locale === 'zh' ? '刷新' : 'Refresh'" :title="locale === 'zh' ? '刷新' : 'Refresh'" @click="refresh"><Icon icon="mail-ui:arrow-clockwise" width="20" height="20"/></el-button>
+      <el-button class="icon-button danger-action" text circle :aria-label="$t('delete')" :title="$t('delete')" @click="delUser"><Icon icon="mail-ui:trash" width="20" height="20"/></el-button>
     </div>
     <el-scrollbar ref="scrollbarRef" class="scrollbar">
       <div>
@@ -145,7 +131,7 @@
     </el-scrollbar>
     <el-dialog class="dialog" v-model="setPwdShow" :title="$t('changePassword')" @closed="resetUserForm">
       <div class="dialog-box">
-        <el-input v-model="userForm.password" type="password" :placeholder="$t('newPassword')" autocomplete="off" @keyup.enter="updatePwd">
+        <el-input :aria-label="$t('newPassword')" v-model="userForm.password" type="password" show-password :placeholder="$t('newPassword')" autocomplete="off" @keyup.enter="updatePwd">
         </el-input>
         <el-button class="btn" type="primary" :loading="settingLoading" @click="updatePwd"
         >{{ $t('save') }}
@@ -165,7 +151,7 @@
     </el-dialog>
     <el-dialog v-model="showAdd" :title="$t('addUser')" @closed="resetAddForm">
       <div class="container">
-        <el-input v-model="addForm.email" type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="submit">
+        <el-input :aria-label="$t('emailAccount')" v-model="addForm.email" type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="submit">
           <template #append>
             <div @click.stop="openSelect">
               <div inert>
@@ -190,7 +176,7 @@
             </div>
           </template>
         </el-input>
-        <el-input type="password" v-model="addForm.password" :placeholder="$t('password')" @keyup.enter="submit"/>
+        <el-input :aria-label="$t('password')" type="password" show-password v-model="addForm.password" :placeholder="$t('password')" @keyup.enter="submit"/>
         <el-select v-model="addForm.type" :placeholder="$t('perm')">
           <el-option v-for="item in roleList" :label="item.name" :value="item.roleId" :key="item.roleId"/>
         </el-select>
@@ -380,6 +366,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/icons/mail-ui'
 import { isDel, roleConst, timeSortConst, userConst } from '@entity-const'
 import type { Account } from '@entity/account'
 import type { UserListDto } from '@entity/dto/user'
@@ -387,7 +374,7 @@ import type { DropdownInstance, ScrollbarInstance } from 'element-plus'
 import type { UserVo } from '@entity/vo/user'
 import type {UserQuery} from '@/types/user'
 import type {RoleOption} from '@/types/role'
-import {defineOptions, reactive, ref, watch} from 'vue'
+import {onActivated, onBeforeUnmount, defineOptions, h, reactive, ref, watch} from 'vue'
 import {
   userList,
   userDelete,
@@ -1045,9 +1032,9 @@ function getUserList(loading = true) {
   })
 }
 
-window.onresize = () => {
-  adjustWidth()
-};
+window.addEventListener('resize', adjustWidth)
+onActivated(adjustWidth)
+onBeforeUnmount(() => window.removeEventListener('resize', adjustWidth))
 
 adjustWidth()
 
@@ -1070,265 +1057,50 @@ function adjustWidth() {
 
 </script>
 
-<style>
-.el-message-box__container {
-  align-items: start !important;
-}
+<style scoped lang="scss">
 
-.el-message-box__message {
-  word-break: break-all;
-}
+.admin-heading { padding: 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; border-bottom: 1px solid var(--mail-border); background: var(--mail-surface); }
+.heading-copy { min-width: 0; }
+.admin-heading > .el-button { flex-shrink: 0; gap: 7px; }
+.admin-heading h1 { font-size: 22px; line-height: 1.4; font-weight: 600; letter-spacing: -.5px; color: var(--mail-ink); }
+.admin-heading p { margin-top: 5px; color: var(--mail-muted); font-size: 13px; line-height: 1.7; }
+.header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 24px; border-bottom: 1px solid var(--mail-border); background: var(--mail-surface); flex-shrink: 0; }
+.header-actions .search { flex: 1; min-width: 150px; max-width: 300px; }
+.header-actions .el-button { margin-left: 0; min-height: 36px; gap: 7px; }
+.header-actions .icon-button { width: 36px; padding: 0; color: var(--mail-muted); }
+.header-actions .icon-button:hover { color: var(--mail-accent); }
+.header-actions .danger-action:hover { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
+.loading { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; display: flex; align-items: center; justify-content: center; background: var(--loadding-background); }
+.loading-show { opacity: 1; transition: opacity 200ms; }
+.loading-hide { opacity: 0; pointer-events: none; transition: opacity 200ms; }
+@media (max-width: 767px) { .admin-heading { padding: 20px 16px; align-items: flex-start; flex-wrap: wrap; gap: 12px; } .admin-heading h1 { font-size: 20px; } .header-actions { padding: 12px 16px; gap: 8px; } .header-actions .search { max-width: none; } }
 
-.el-table-filter__content {
-  min-width: 0;
-}
-</style>
-<style lang="scss" scoped>
+.user-box { display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: hidden; background: var(--mail-surface); }
+.scrollbar { width: 100%; flex: 1; min-height: 0; position: relative; }
+.scrollbar :deep(.el-scrollbar__view) { position: relative; min-height: 100%; }
+.status-select { width: 112px; }
+.container { display: grid; gap: 16px; }
+.type, .email-row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.details { padding: 4px 0; display: grid; gap: 16px; overflow-wrap: anywhere; }
+.details-item-title { color: var(--mail-muted); padding-right: 12px; font-size: 13px; }
+.oauth-details { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--mail-border); }
+:deep(.oauth-avatar), :deep(.oauth-platform-icon) { flex-shrink: 0; }
+.account-pagination { display: flex; justify-content: flex-end; padding-top: 18px; }
+.pagination { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; padding: 20px 24px; }
+.dialog-box { display: grid; gap: 16px; }
+.select { position: absolute; right: 30px; width: 100px; opacity: 0; pointer-events: none; }
+.setting-icon { display: inline-block; vertical-align: middle; }
+.right-dropdown-item { display: flex; align-items: center; gap: 12px; }
+.btn { width: 100%; }
+:deep(.el-dialog) { width: min(420px, calc(100% - 32px)) !important; }
+:deep(.account-dialog) { width: min(540px, calc(100% - 32px)) !important; }
+:deep(.el-input-group__append) { padding: 0 10px; background: var(--mail-canvas); }
+:deep(.el-table .checked-row) { --el-table-tr-bg-color: var(--mail-accent-soft); background: var(--mail-accent-soft); }
+:deep(.el-table th.el-table__cell > .cell.highlight) { color: var(--mail-muted); }
+:deep(.cell) { white-space: normal; overflow: visible; text-overflow: clip; }
+:deep(.receive .cell), :deep(.send .cell), :deep(.account .cell) { white-space: nowrap; }
+:deep(.el-pagination .el-select) { width: 100px; }
+@media (pointer: coarse) { :deep(.el-table) { user-select: none; } }
+@media (max-width: 480px) {  .header-actions .search { min-width: 120px; } .status-select { width: 96px; } .pagination { padding: 18px 12px; } }
 
-:deep(.el-table .checked-row) {
-  background: var(--el-color-warning-light-9);
-}
-
-.user-box {
-  overflow: hidden;
-  height: 100%;
-}
-
-:deep(.el-dialog) {
-  width: 400px !important;
-  @media (max-width: 440px) {
-    width: calc(100% - 40px) !important;
-    margin-right: 20px !important;
-    margin-left: 20px !important;
-  }
-}
-
-:deep(.account-dialog) {
-  width: 500px !important;
-  @media (max-width: 540px) {
-    width: calc(100% - 40px) !important;
-    margin-right: 20px !important;
-    margin-left: 20px !important;
-  }
-}
-
-.header-actions {
-  padding: 9px 15px;
-  display: flex;
-  gap: 15px;
-  flex-wrap: wrap;
-  align-items: center;
-  box-shadow: var(--header-actions-border);
-  font-size: 18px;
-
-  .search-input {
-    width: min(200px, calc(100vw - 140px));
-  }
-
-  .search {
-    :deep(.el-input-group) {
-      height: 28px;
-    }
-
-    :deep(.el-input__inner) {
-      height: 28px;
-    }
-  }
-
-  .icon {
-    cursor: pointer;
-  }
-}
-
-.container {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 15px;
-}
-
-.type {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.choose-star {
-  color: var(--el-color-primary)
-}
-
-.scrollbar {
-  width: 100%;
-  overflow: auto;
-  height: calc(100% - 50px);
-  @media (max-width: 464px) {
-    height: calc(100% - 90px);
-  }
-}
-
-.details {
-  padding: 0 10px 10px 10px;
-  display: grid;
-  gap: 10px;
-  .details-item-title {
-    white-space: pre;
-    color: #909399;
-    font-weight: bold;
-    padding-right: 10px;
-  }
-}
-
-.oauth-details {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-:deep(.oauth-avatar) {
-  flex-shrink: 0;
-}
-
-:deep(.oauth-platform-icon) {
-  flex-shrink: 0;
-}
-
-.account-pagination {
-  display: flex;
-  justify-content: end;
-  width: 100%;
-}
-
-.pagination {
-  margin-top: 15px;
-  margin-bottom: 20px;
-  padding-right: 30px;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: end;
-  gap: 10px;
-  @media (max-width: 767px) {
-    padding-right: 10px;
-  }
-
-  .el-pagination {
-    align-self: end;
-  }
-}
-
-
-.email-row {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.status-select {
-  :deep(.el-select__wrapper) {
-    min-height: 28px;
-  }
-}
-
-.dialog {
-  .dialog-box {
-    .el-button {
-      width: 100%;
-      margin-top: 15px;
-    }
-  }
-}
-
-.select {
-  position: absolute;
-  right: 30px;
-  width: 100px;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.loading {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--loadding-background);
-  left: 0;
-  z-index: 2;
-  top: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.loading-show {
-  transition: all 200ms ease 200ms;
-  opacity: 1;
-}
-
-.loading-hide {
-  pointer-events: none;
-  transition: var(--loading-hide-transition);
-  opacity: 0;
-}
-
-.setting-icon {
-  position: relative;
-  top: 6px;
-}
-
-.right-dropdown-item {
-  display: flex;
-  gap: 10px;
-}
-
-.btn {
-  width: 100%;
-}
-
-:deep(.el-pagination .el-select) {
-  width: 100px;
-  background: var(--el-bg-color);
-}
-
-:deep(.el-input-group__append) {
-  padding: 0 !important;
-  padding-left: 8px !important;
-  background: var(--el-bg-color);
-}
-
-:deep(.cell) {
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-}
-
-:deep(.receive .cell) {
-  white-space: nowrap;
-}
-
-:deep(.send .cell) {
-  white-space: nowrap;
-}
-
-:deep(.account .cell) {
-  white-space: nowrap;
-}
-
-:deep(.el-table) {
-  @media (pointer: coarse) {
-    /* 触屏 */
-    user-select: none;
-  }
-}
-
-:deep(.el-table th.el-table__cell>.cell.highlight) {
-  color: #909399;
-}
-
-:deep(.el-table__inner-wrapper:before) {
-  background: var(--el-bg-color);
-}
-
-:deep(.el-message-box__container) {
-  align-items: start;
-}
 </style>

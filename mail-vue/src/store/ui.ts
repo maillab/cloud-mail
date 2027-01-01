@@ -14,11 +14,13 @@ interface Writer {
 export const useUiStore = defineStore('ui', {
     state: () => ({
         asideShow: window.innerWidth > 1024,
+        asideCollapse: false,
         // null 表示用户尚未选择，按当前页面决定是否展开。
         moreOpen: null as boolean | null,
         foldersOpen: null as boolean | null,
         folderEditor: { open: false, id: null as number | null, name: '', emailIds: [] as number[] },
         accountShow: false,
+        accountPanel: false,
         backgroundLoading: true,
         changeNotice: 0,
         writerRef: null as Writer | null,
@@ -42,9 +44,15 @@ export const useUiStore = defineStore('ui', {
         previewNotice(data: NoticeSettings) {
             this.previewData = data
             this.changePreview ++
+        },
+        toggleAccountPanel() {
+            this.accountPanel = !this.accountPanel
+        },
+        closeAccountPanel() {
+            this.accountPanel = false
         }
     },
     persist: {
-        pick: ['accountShow', 'dark', 'moreOpen', 'foldersOpen'],
+        pick: ['accountShow', 'dark', 'asideCollapse', 'moreOpen', 'foldersOpen'],
     },
 })

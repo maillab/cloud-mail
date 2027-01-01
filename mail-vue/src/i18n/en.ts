@@ -1,4 +1,9 @@
 const en = {
+    refresh: 'Refresh',
+    addAttachment: 'Add attachment',
+    clearFormatting: 'Clear formatting',
+    copyEmail: 'Copy email address',
+
     inbox: 'Inbox',
     folders: 'Folders',
     folderName: 'Folder name',
@@ -16,6 +21,9 @@ const en = {
     movedMail: 'Messages moved',
     movedToFolder: 'Moved to {name}',
     compose: 'Compose',
+    quotaSend: 'Sent',
+    quotaAccount: 'Mailboxes',
+    quotaRole: 'Role',
     drafts: 'Drafts',
     sent: 'Sent',
     starred: 'Starred',

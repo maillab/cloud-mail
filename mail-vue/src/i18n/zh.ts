@@ -1,4 +1,9 @@
 const zh = {
+    refresh: '刷新',
+    addAttachment: '添加附件',
+    clearFormatting: '清除格式',
+    copyEmail: '复制邮箱地址',
+
     inbox: '收件箱',
     folders: '文件夹',
     folderName: '文件夹名称',
@@ -16,6 +21,9 @@ const zh = {
     movedMail: '已移动',
     movedToFolder: '已移动到 {name}',
     compose: '撰写邮件',
+    quotaSend: '邮件发送',
+    quotaAccount: '邮箱添加',
+    quotaRole: '身份',
     drafts: '草稿箱',
     sent: '已发送',
     starred: '星标邮件',

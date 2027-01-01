@@ -33,7 +33,7 @@ import emailScroll from "@/components/email-scroll/index.vue"
 import {emailDelete} from "@/request/email";
 import {starAdd, starCancel} from "@/request/star";
 import {defineOptions, ref, watch, toRaw} from "vue";
-import {useUiStore} from "@/store/ui";
+import {useWriterStore} from "@/store/writer";
 import {useEmailStore} from '@/store/email'
 import {userDraftStore} from "@/store/draft";
 import db from "@/db/db"
@@ -44,7 +44,7 @@ defineOptions({
 
 const draftStore = userDraftStore();
 const search = useEmailStore().mailboxSearch('draft')
-const uiStore = useUiStore();
+const writerStore = useWriterStore();
 const scroll = ref<MailScroll | null>(null)
 
 watch(() => draftStore.setDraft, async () => {
@@ -111,7 +111,7 @@ async function deleteDraft(draftIds: number[]) {
 
 async function jumpContent(email: Draft) {
   const att = await db.value?.att.get(email.draftId)
-  uiStore.writerRef?.openDraft({...email, attachments: att?.attachments ?? []})
+  writerStore.startDraft({...email, attachments: att?.attachments ?? []})
 }
 
 </script>
