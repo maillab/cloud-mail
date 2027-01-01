@@ -21,6 +21,20 @@ const dbInit = {
 		await this.v3_5DB();
 		await this.v3_6DB();
 		await this.v3_7DB();
+		await this.inboxShares();
+	},
+
+	async inboxShares() {
+		await env().db.prepare(`CREATE TABLE IF NOT EXISTS inbox_share (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			address TEXT NOT NULL COLLATE NOCASE UNIQUE,
+			owner_id INTEGER NOT NULL,
+			account_id INTEGER NOT NULL,
+			nonce TEXT NOT NULL UNIQUE,
+			after_id INTEGER NOT NULL,
+			created_at INTEGER NOT NULL,
+			expires_at INTEGER NOT NULL
+		)`).run();
 	},
 
 	// 3.7 记录邮件移入回收站的时间，并初始化文件夹、回收站清理和文件夹权限。

@@ -1,4 +1,7 @@
 const en = {
+	shareDomain: 'Use a configured domain and a standalone address without a plus tag',
+	shareConflict: 'An address is unavailable or already shared',
+	shareMissing: 'Share not found or mailbox ownership changed',
 	invalidParams: 'Invalid request parameters',
 	kvNotBound: 'KV namespace is not bound',
 	d1NotBound: 'D1 database is not bound',

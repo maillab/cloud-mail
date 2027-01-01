@@ -47,6 +47,7 @@ With only one domain, you can create multiple different email addresses, similar
 
 - **📦 Attachment Support**: Send and receive attachments, stored and downloaded via R2 object storage.
 
+- **🔗 Public inbox links**: Admins can create expiring, read-only links in batches, share new mail for dedicated addresses, and rotate or revoke access.
 - **🔔 Email Push**: Forward received emails to Telegram bots or other email providers.
 
 - **📡 Open API**: Supports batch user creation via API and multi-condition email queries

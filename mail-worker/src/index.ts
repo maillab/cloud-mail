@@ -8,6 +8,7 @@ import emailService from './service/email-service';
 import r2Service from './service/r2-service';
 import oauthService from './service/oauth-service';
 import analysisService from './service/analysis-service';
+import { readShare } from './service/inbox-share-service';
 import publicApi from './api/public-api';
 export { MailHub } from './websocket/hub'; // Durable Object 必须从 Worker 入口导出
 export default {
@@ -17,6 +18,19 @@ export default {
 
 		if (url.pathname === '/realtime' || url.pathname === '/proxy') {
 			return publicApi.fetch(req, env, ctx);
+		}
+
+		// Read-only, same-origin endpoint. Never accept a session cookie or put the capability in a URL.
+		if (url.pathname === '/api/shared-inbox') {
+			const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
+			if (req.method !== 'GET') return new Response(null, { status: 405, headers });
+			const token = req.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1];
+			try {
+				const data = token && await runWithContext({ env }, () => readShare(token));
+				return data ? Response.json(data, { headers }) : new Response(null, { status: 404, headers });
+			} catch {
+				return new Response(null, { status: 503, headers });
+			}
 		}
 
 		if (url.pathname.startsWith('/api/')) {

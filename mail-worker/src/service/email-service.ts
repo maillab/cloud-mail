@@ -1,3 +1,4 @@
+import { acceptsSharedMail } from './inbox-share-service';
 import { db, env, kv, userId, waitUntil } from '../hono/context';
 import type { SelectResultFields as InferRow } from 'drizzle-orm/query-builders/select.types';
 import type { RunnableQuery } from 'drizzle-orm/runnable-query';
@@ -1138,7 +1139,7 @@ const emailService = {
 				emailValues.status = emailConst.status.NOONE;
 
 				//如果无人收件关闭改为拒收
-				if (noRecipient === settingConst.noRecipient.CLOSE) {
+				if (noRecipient === settingConst.noRecipient.CLOSE && !await acceptsSharedMail(email)) {
 					emailValues.status = emailConst.status.BOUNCED;
 					emailValues.message = `Recipient not found: <${email}>`;
 				}

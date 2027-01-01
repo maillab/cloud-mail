@@ -1,3 +1,4 @@
+import { acceptsSharedMail } from '../service/inbox-share-service';
 import { env, runWithContext, type WorkerEnv } from '../hono/context';
 import type { User } from '../entity/user';
 import PostalMime, { type Email } from 'postal-mime';
@@ -66,7 +67,7 @@ async function receiveEmail(message: ForwardableEmailMessage) {
 			}
 		}
 
-		if (!account && noRecipient === settingConst.noRecipient.CLOSE) {
+		if (!account && noRecipient === settingConst.noRecipient.CLOSE && !await acceptsSharedMail(message.to)) {
 			message.setReject('Recipient not found');
 			return;
 		}

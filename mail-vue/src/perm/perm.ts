@@ -38,6 +38,14 @@ export function permsToRouter(permKeys: string[]) {
 }
 
 const routers = {
+  "*": [
+    {
+      path: "/inbox-shares",
+      name: "inbox-shares",
+      component: () => import("@/views/inbox-share/index.vue"),
+      meta: { title: "inboxShares", name: "inbox-shares", menu: true },
+    },
+  ],
   "user:query": [
     {
       path: "/all-users",

@@ -54,6 +54,7 @@ export default defineConfig(({mode}) => {
         },
         build: {
             target: 'es2022',
+            rollupOptions: { input: { main: 'index.html', share: 'share.html' } },
             outDir: env.VITE_OUT_DIR || 'dist',
             emptyOutDir: true,
             assetsInclude: ['**/*.json']
