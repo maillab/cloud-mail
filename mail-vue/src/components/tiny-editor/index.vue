@@ -1,12 +1,12 @@
 <template>
   <div class="editor-box" :class="showLoading ? 'editor-box-loading' : ''">
     <loading class="loading" v-if="showLoading"/>
-    <textarea v-else style="outline: none" :id="editorId" ref="editorRef"></textarea>
+    <textarea v-else :aria-label="t('compose')" :id="editorId" ref="editorRef"></textarea>
   </div>
 </template>
 
 <script setup>
-import {ref, onMounted, onBeforeUnmount, watch, nextTick, shallowRef, defineEmits, computed} from 'vue';
+import {ref, onMounted, onBeforeUnmount, watch, nextTick, shallowRef, computed} from 'vue';
 import loading from "@/components/loading/index.vue";
 import {useI18n} from 'vue-i18n'
 import {useUiStore} from '@/store/ui.js'
@@ -30,7 +30,7 @@ const props = defineProps({
 });
 
 
-const {locale} = useI18n()
+const {locale, t} = useI18n()
 const emit = defineEmits(['change','focus']);
 const editor = shallowRef(null);
 const isInitialized = ref(false);
@@ -38,6 +38,8 @@ const editorRef = ref(null);
 const showLoading = ref(false);
 const uiStore = useUiStore();
 const settingStore = useSettingStore();
+// Keep the live draft across editor recreation (theme / language changes).
+let editorContent = props.defValue;
 
 onMounted(() => {
   initTinyMCE();
@@ -48,14 +50,18 @@ onBeforeUnmount(() => {
 });
 
 watch(() => props.defValue, (newValue) => {
-  if (editor.value && editor.value.getContent() !== newValue) {
+  editorContent = newValue;
+  if (editor.value && isInitialized.value && editor.value.getContent() !== newValue) {
     editor.value.setContent(newValue);
   }
 });
 
 watch(() => [uiStore.dark, settingStore.lang], () => {
+  if (editor.value && isInitialized.value) {
+    editorContent = editor.value.getContent();
+  }
   destroyEditor();
-  initEditor();
+  if (window.tinymce) initEditor();
 });
 
 const language = computed(() => {
@@ -67,6 +73,7 @@ const language = computed(() => {
 })
 
 function clearEditor() {
+  editorContent = '';
   if (editor.value) {
     editor.value.setContent('');
   }
@@ -86,9 +93,11 @@ function initTinyMCE() {
 }
 
 function initEditor() {
+  const editorPalette = getComputedStyle(document.documentElement)
   window.tinymce.init({
     selector: `#${props.editorId}`,
     statusbar: false,
+    iframe_aria_text: t('compose'),
     height: "100%",
     auto_focus: true,
     //relative_urls: false,  //阻止 img标签域名和网站域名相同 自动把链接转换相对路径
@@ -97,12 +106,12 @@ function initEditor() {
     skin: `${uiStore.dark ? 'oxide-dark' : 'oxide'}`,
     content_css: `/tinymce/css/index.css,${uiStore.dark ? 'dark' : 'default'}`,
     content_style: `:root {
-         --scrollbar-track-color: ${uiStore.dark ? '#141414' : '#FFFFFF'};
-         --scrollbar-thumb-color: ${uiStore.dark ? '#8D9095' : '#A8ABB2'};
-    }`,
+         --scrollbar-track-color: ${editorPalette.getPropertyValue('--mail-surface').trim()};
+         --scrollbar-thumb-color: ${editorPalette.getPropertyValue('--mail-muted').trim()};
+    } body { margin: 16px 4px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.8; color: ${editorPalette.getPropertyValue('--mail-ink').trim()}; background: ${editorPalette.getPropertyValue('--mail-surface').trim()}; }`,
     plugins: 'link image advlist lists  emoticons fullscreen  table preview code',
-    toolbar: 'bold emoticons forecolor backcolor italic fontsize | alignleft aligncenter alignright alignjustify | outdent indent |  bullist numlist | link image  | table code preview fullscreen',
-    toolbar_mode: 'scrolling',
+    toolbar: 'bold italic fontsize | forecolor backcolor | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | link image emoticons | table code preview fullscreen',
+    toolbar_mode: 'sliding',
     font_size_formats: '8px 10px 12px 14px 16px 18px 24px 36px',
     emoticons_search: false,
     language: language.value,
@@ -113,11 +122,13 @@ function initEditor() {
     setup: (ed) => {
       editor.value = ed;
       ed.on('init', () => {
-        ed.setContent(props.defValue);
+        if (editor.value !== ed) return;
+        ed.setContent(editorContent);
         isInitialized.value = true;
       });
       ed.on('input change', () => {
         const content = ed.getContent();
+        editorContent = content;
         const text = ed.getContent({format: 'text'});
         emit('change', content, text);
       });
@@ -170,11 +181,12 @@ function focus() {
 }
 
 function getContent() {
-  return editor.value ? editor.value.getContent() : ''
+  return editor.value && isInitialized.value ? editor.value.getContent() : editorContent
 }
 
 
 function destroyEditor() {
+  isInitialized.value = false;
   if (editor.value) {
     editor.value.destroy();
     editor.value = null;
@@ -183,53 +195,23 @@ function destroyEditor() {
 </script>
 
 <style lang="scss" scoped>
-.editor-box {
-  height: 100%;
-  width: 100%;
-}
-
-.loading {
-  margin: auto;
-}
-
-.editor-box-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-:deep(.tox-tbtn.tox-tbtn--select.tox-tbtn--bespoke) {
-  width: 80px !important;
-}
-
-:deep(.tox.tox-tinymce.tox-fullscreen) {
-  padding-right: 15px;
-  padding-left: 15px;
-  padding-bottom: 15px;
-  background: var(--el-bg-color);
-  @media (max-width: 767px) {
-    padding-right: 10px;
-    padding-left: 10px;
-    padding-bottom: 10px;
-  }
-}
-
-:deep(.tox-tinymce) {
-  border: none;
-  border-radius: 0;
-}
-
-:deep(.tox-toolbar__group) {
-  padding-left: 0 !important;
-  margin: 0 !important;
-}
-
-:deep(.tox-tbtn) {
-  margin: 0 !important;
-}
-
-:deep(.tox .tox-edit-area::before) {
-  display: none;
-}
-
+.editor-box { height: 100%; min-height: 0; width: 100%; padding-top: 12px; overflow: hidden; }
+.editor-box-loading { display: grid; place-items: center; min-height: 120px; }
+.loading { margin: auto; }
+:deep(.tox.tox-tinymce) { border: 0; border-radius: 0; font-family: inherit; }
+:deep(.tox.tox-tinymce .tox-editor-header) { box-shadow: none; border-bottom: 1px solid var(--mail-border); background: var(--mail-surface); padding: 4px 0 8px; }
+:deep(.tox.tox-tinymce .tox-toolbar), :deep(.tox.tox-tinymce .tox-toolbar__primary), :deep(.tox.tox-tinymce .tox-toolbar-overlord), :deep(.tox.tox-tinymce .tox-toolbar__overflow) { background: var(--mail-surface); background-image: none; }
+:deep(.tox .tox-toolbar__group) { border-color: var(--mail-border); padding: 0 4px; margin: 0; }
+:deep(.tox.tox-tinymce .tox-tbtn) { margin: 1px; border-radius: 6px; color: var(--mail-muted); background: transparent; }
+:deep(.tox.tox-tinymce .tox-tbtn:hover), :deep(.tox.tox-tinymce .tox-tbtn:focus) { background: var(--mail-hover); color: var(--mail-accent); }
+:deep(.tox.tox-tinymce .tox-tbtn--enabled), :deep(.tox.tox-tinymce .tox-tbtn--enabled:hover), :deep(.tox.tox-tinymce .tox-tbtn--active) { background: var(--mail-accent-soft); color: var(--mail-accent); }
+:deep(.tox.tox-tinymce .tox-split-button) { border-color: transparent; }
+:deep(.tox.tox-tinymce .tox-split-button:hover) { background: var(--mail-hover); }
+:deep(.tox.tox-tinymce .tox-tbtn:focus::after) { border-color: var(--mail-accent); }
+:deep(.tox.tox-tinymce .tox-tbtn--disabled), :deep(.tox.tox-tinymce .tox-tbtn--disabled:hover) { background: transparent; opacity: .5; }
+:deep(.tox .tox-tbtn svg) { fill: currentColor; }
+:deep(.tox-tbtn.tox-tbtn--select.tox-tbtn--bespoke) { width: 76px; }
+:deep(.tox .tox-edit-area::before) { display: none; }
+:deep(.tox.tox-tinymce.tox-fullscreen) { padding: 16px; background: var(--mail-surface); }
+@media (max-width: 767px) { :deep(.tox.tox-tinymce.tox-fullscreen) { padding: 8px; } }
 </style>

@@ -1,13 +1,12 @@
 <template>
-  <div v-for="item in rows" style="background: var(--el-bg-color)">
+  <div v-for="item in rows" :key="item" aria-hidden="true" style="background: var(--mail-surface)">
     <div :class="'email-row ' + type ">
       <el-checkbox disabled :class=" props.type === 'all-email' ? 'all-email-checkbox' : 'checkbox'"
       ></el-checkbox>
       <div class="pc-star" v-if="showStar">
         <Icon style="color: var(--el-border-color)" icon="solar:star-line-duotone" width="18" height="18"/>
       </div>
-      <div v-if="!showStar"></div>
-      <div class="skeleton-avatar"></div>
+      <div v-if="!showStar" class="star-spacer"></div>
       <div class="title" :class="accountShow ? 'title-column' : 'title-column'">
 
         <div class="email-sender">
@@ -59,9 +58,7 @@
                 </template>
               </el-skeleton>
             </div>
-            <div class="del-status" v-if="item.isDel">
-              <el-tag type="danger" size="small">{{ $t('deleted') }}</el-tag>
-            </div>
+
           </div>
         </div>
       </div>
@@ -107,22 +104,18 @@ import {Icon} from "@iconify/vue";
 
 <style scoped lang="scss">
 
+.star-spacer { width: 32px; flex: 0 0 32px; }
+
 .phone-star {
   display: none;
 }
 
 .pc-star {
   display: flex;
-  width: 30px;
-}
-
-.skeleton-avatar {
-  flex-shrink: 0;
   width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  margin-right: 14px;
-  background: var(--base-fill);
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
 }
 
 :deep(.el-skeleton__item) {
@@ -130,8 +123,8 @@ import {Icon} from "@iconify/vue";
   top: 2px;
 }
 
-@media (max-width: 1366px) {
-  .pc-star {
+@media (max-width: 1199px) {
+  .pc-star, .star-spacer {
     display: none;
   }
   .phone-star {

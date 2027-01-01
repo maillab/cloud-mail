@@ -6,6 +6,20 @@
     <div id="background-wrap" v-if="!settingStore.settings.background"></div>
     <div v-else class="login-bg" :style="background"></div>
     <div class="form-wrapper">
+      <div class="welcome-panel">
+        <div class="welcome-brand"><span class="welcome-mark"><Icon icon="mail-ui:envelope-simple-bold" width="28" height="28"/></span><span>{{ settingStore.settings.title }}</span></div>
+        <div class="welcome-content">
+          <span class="welcome-eyebrow">CLOUD MAIL</span>
+          <h2>{{ settingStore.lang === 'zh' ? '让每一次沟通，' : 'A little more clarity.' }}<br/>{{ settingStore.lang === 'zh' ? '都清晰有序。' : 'In every conversation.' }}</h2>
+          <p>{{ settingStore.lang === 'zh' ? '你的邮件、你的空间。轻松收发，专注重要的每一封。' : 'Your mail. Your space. Stay organized and focus on the conversations that matter.' }}</p>
+          <div class="welcome-preview" aria-hidden="true">
+            <div class="preview-top"><span/><span/><span/><i/></div>
+            <div class="preview-body"><div class="preview-nav"><i/><i/><i/><i/></div><div class="preview-messages"><div v-for="n in 3" :key="n"><span class="preview-avatar"/><span class="preview-lines"><i/><i/></span><Icon icon="mail-ui:star" width="14"/></div></div></div>
+            <span class="preview-envelope"><Icon icon="mail-ui:envelope-simple" width="34" height="34"/></span>
+          </div>
+        </div>
+        <span class="welcome-footer">{{ settingStore.lang === 'zh' ? '每一天，从井然有序开始。' : 'A calmer start to your day.' }}</span>
+      </div>
       <div class="container">
         <div class="brand-lockup">
           <span class="brand-mark">
@@ -18,9 +32,9 @@
         <p class="form-desc" v-else>{{ $t('regTitle') }}</p>
         <div class="form-body" v-show="show === 'login'">
           <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="form.email"
-                    type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="submit">
+                    type="text" :placeholder="$t('emailAccount')" autocomplete="username" :aria-label="$t('emailAccount')" @keyup.enter="submit">
             <template #append v-if="!hideLoginDomain">
-              <div @click.stop="openSelect">
+              <div role="button" tabindex="0" :aria-label="$t('select')" @click.stop="openSelect" @keydown.enter.prevent="openSelect" @keydown.space.prevent="openSelect">
                 <el-select
                     v-if="show === 'login'"
                     ref="mySelect"
@@ -42,7 +56,7 @@
               </div>
             </template>
           </el-input>
-          <el-input v-model="form.password" :placeholder="$t('password')" type="password" autocomplete="off" @keyup.enter="submit">
+          <el-input v-model="form.password" :placeholder="$t('password')" type="password" show-password autocomplete="current-password" :aria-label="$t('password')" @keyup.enter="submit">
           </el-input>
           <div id="login-turnstile">
             <div v-if="show === 'login' && verifyShow" class="auth-turnstile">
@@ -61,9 +75,9 @@
         </div>
         <div class="form-body" v-show="show !== 'login'">
           <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="registerForm.email" type="text" :placeholder="$t('emailAccount')"
-                    autocomplete="off" @keyup.enter="submitRegister">
+                    autocomplete="username" :aria-label="$t('emailAccount')" @keyup.enter="submitRegister">
             <template #append v-if="!hideLoginDomain">
-              <div @click.stop="openSelect">
+              <div role="button" tabindex="0" :aria-label="$t('select')" @click.stop="openSelect" @keydown.enter.prevent="openSelect" @keydown.space.prevent="openSelect">
                 <el-select
                     v-if="show !== 'login'"
                     ref="mySelect"
@@ -85,12 +99,12 @@
               </div>
             </template>
           </el-input>
-          <el-input v-model="registerForm.password" :placeholder="$t('password')" type="password" autocomplete="off" @keyup.enter="submitRegister"/>
-          <el-input v-model="registerForm.confirmPassword" :placeholder="$t('confirmPwd')" type="password"
-                    autocomplete="off" @keyup.enter="submitRegister"/>
-          <el-input v-if="settingStore.settings.regKey === 0" v-model="registerForm.code" :placeholder="$t('regKey')"
+          <el-input v-model="registerForm.password" :placeholder="$t('password')" type="password" show-password autocomplete="new-password" :aria-label="$t('password')" @keyup.enter="submitRegister"/>
+          <el-input v-model="registerForm.confirmPassword" :placeholder="$t('confirmPwd')" type="password" show-password
+                    autocomplete="new-password" :aria-label="$t('confirmPwd')" @keyup.enter="submitRegister"/>
+          <el-input :aria-label="$t('regKey')" v-if="settingStore.settings.regKey === 0" v-model="registerForm.code" :placeholder="$t('regKey')"
                     type="text" autocomplete="off" @keyup.enter="submitRegister"/>
-          <el-input v-if="settingStore.settings.regKey === 2" v-model="registerForm.code"
+          <el-input :aria-label="$t('regKeyOptional')" v-if="settingStore.settings.regKey === 2" v-model="registerForm.code"
                     :placeholder="$t('regKeyOptional')" type="text" autocomplete="off" @keyup.enter="submitRegister"/>
           <div id="register-turnstile">
             <div v-if="show === 'register' && verifyShow" class="auth-turnstile">
@@ -108,18 +122,18 @@
           </el-button>
         </div>
         <template v-if="settingStore.settings.register === 0">
-          <div class="switch" @click="show = 'register'" v-if="show === 'login'">{{ $t('noAccount') }}
-            <span>{{ $t('regSwitch') }}</span></div>
-          <div class="switch" @click="show = 'login'" v-else>{{ $t('hasAccount') }} <span>{{ $t('loginSwitch') }}</span>
-          </div>
+          <button type="button" class="switch" @click="show = 'register'" v-if="show === 'login'">{{ $t('noAccount') }}
+            <span>{{ $t('regSwitch') }}</span></button>
+          <button type="button" class="switch" @click="show = 'login'" v-else>{{ $t('hasAccount') }} <span>{{ $t('loginSwitch') }}</span>
+          </button>
         </template>
       </div>
     </div>
-    <el-dialog class="bind-dialog" v-model="showBindForm"  title="注册邮箱" >
+    <el-dialog class="bind-dialog" v-model="showBindForm"  :title="$t('regBtn')" >
       <div class="bind-container">
-        <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="bindForm.email" type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="bind">
+        <el-input :aria-label="$t('emailAccount')" :class="!hideLoginDomain ? 'email-input' : ''" v-model="bindForm.email" type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="bind">
           <template #append v-if="!hideLoginDomain">
-            <div @click.stop="openSelect">
+            <div role="button" tabindex="0" :aria-label="$t('select')" @click.stop="openSelect" @keydown.enter.prevent="openSelect" @keydown.space.prevent="openSelect">
               <el-select
                   ref="mySelect"
                   v-model="suffix"
@@ -140,22 +154,23 @@
             </div>
           </template>
         </el-input>
-        <el-input v-if="settingStore.settings.regKey === 0" v-model="bindForm.code" :placeholder="$t('regKey')"
+        <el-input :aria-label="$t('regKey')" v-if="settingStore.settings.regKey === 0" v-model="bindForm.code" :placeholder="$t('regKey')"
                   type="text" autocomplete="off" @keyup.enter="bind"/>
-        <el-input v-if="settingStore.settings.regKey === 2" v-model="bindForm.code"
+        <el-input :aria-label="$t('regKeyOptional')" v-if="settingStore.settings.regKey === 2" v-model="bindForm.code"
                   :placeholder="$t('regKeyOptional')" type="text" autocomplete="off" @keyup.enter="bind"/>
         <el-button class="btn" type="primary" @click="bind" :loading="bindLoading"
-        >绑定
+        >{{ $t('confirm') }}
         </el-button>
       </div>
     </el-dialog>
-    <a v-show="settingStore.settings.projectLink" class="github" href="https://github.com/maillab/cloud-mail">
-      <Icon icon="mingcute:github-line" color="#1890ff" width="20" height="20" />
+    <a v-show="settingStore.settings.projectLink" :aria-label="'GitHub'" class="github" href="https://github.com/maillab/cloud-mail">
+      <Icon icon="mingcute:github-line"  width="20" height="20" />
     </a>
   </div>
 </template>
 
 <script setup>
+import '@/icons/mail-ui.js'
 import router from "@/router";
 import {useRoute} from "vue-router";
 import {computed, nextTick, onBeforeUnmount, reactive, ref, watch} from "vue";
@@ -631,298 +646,66 @@ function submitRegister() {
 </script>
 
 
-<style>
-.el-select-dropdown__item {
-  padding: 0 15px;
-}
+<style scoped lang="scss">
 
-.no-autofill-pwd {
-  .el-input__inner {
-    -webkit-text-security: disc !important;
-  }
-}
-</style>
-
-<style lang="scss" scoped>
-
-.form-wrapper {
-  position: relative;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 100%;
-  padding: 32px 20px;
-}
-
-.container {
-  background: v-bind(loginOpacity);
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-width: 420px;
-  padding: 40px 40px 36px;
-  border: 1px solid var(--login-line);
-  border-radius: 14px;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 10px 32px rgba(16, 24, 40, 0.07);
-  @media (max-width: 480px) {
-    padding: 28px 22px 26px;
-    border-radius: 12px;
-  }
-
-  /* 顶部品牌标识，仿 Google / Microsoft 的登录页排布 */
-  .brand-lockup {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    margin-bottom: 26px;
-    color: var(--login-ink);
-
-    .brand-mark {
-      width: 26px;
-      height: 26px;
-      flex-shrink: 0;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 7px;
-      background: var(--login-accent);
-      color: #ffffff;
-    }
-
-    .brand-text {
-      font-size: 13.5px;
-      font-weight: 500;
-      letter-spacing: 0.01em;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    }
-  }
-
-  .form-title {
-    font-size: 24px;
-    font-weight: 400;
-    line-height: 1.3;
-    letter-spacing: -0.01em;
-    color: var(--login-ink);
-  }
-
-  .form-desc {
-    margin-top: 6px;
-    margin-bottom: 26px;
-    font-size: 14px;
-    color: var(--login-ink-soft);
-  }
-
-  /* 主按钮靠右，第三方按钮整行，跟 Google / Microsoft 的行动区一致 */
-  .form-body {
-    text-align: right;
-  }
-
-  .btn {
-    height: 42px;
-    min-width: 112px;
-    padding: 0 26px;
-    border-radius: 999px;
-    font-weight: 500;
-  }
-
-  .btn + .btn {
-    width: 100%;
-  }
-
-  .switch {
-    margin-top: 22px;
-    font-size: 13px;
-    color: var(--login-ink-soft);
-
-    span {
-      color: var(--login-accent);
-      cursor: pointer;
-      font-weight: 500;
-
-      &:hover {
-        text-decoration: underline;
-      }
-    }
-  }
-
-  :deep(.el-input__wrapper) {
-    border-radius: 10px;
-    background: var(--el-bg-color);
-    padding: 1px 14px;
-    box-shadow: 0 0 0 1px var(--login-line) inset;
-  }
-
-  :deep(.el-input__wrapper.is-focus) {
-    box-shadow: 0 0 0 1px var(--login-accent) inset;
-  }
-
-  .email-input :deep(.el-input__wrapper) {
-    border-radius: 10px 0 0 10px;
-  }
-
-  .el-input {
-    height: 46px;
-    width: 100%;
-    margin-bottom: 14px;
-
-    :deep(.el-input__inner) {
-      height: 44px;
-    }
-  }
-}
-
-:deep(.el-select-dropdown__item) {
-  padding: 0 10px;
-}
-
-:deep(.bind-dialog) {
-  width: 400px !important;
-  @media (max-width: 440px) {
-    width: calc(100% - 40px) !important;
-    margin-right: 20px !important;
-    margin-left: 20px !important;
-  }
-}
-
-.bind-container {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 15px;
-}
-
-.setting-icon {
-  position: relative;
-  top: 6px;
-}
-
-.github {
-  position: fixed;
-  width: 35px;
-  height: 35px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  border-radius: 50%;
-  background: var(--el-bg-color);
-  bottom: 10px;
-  right: 10px;
-  z-index: 1000;
-  border: 1px solid var(--el-border-color-light);
-  box-shadow: var(--el-box-shadow-light);
-  cursor: pointer;
-}
-
-:deep(.el-input-group__append) {
-  padding: 0 !important;
-  padding-left: 12px !important;
-  padding-right: 10px !important;
-  margin-left: -1px;
-  background: var(--el-bg-color);
-  border-radius: 0 10px 10px 0;
-  box-shadow: 0 0 0 1px var(--login-line) inset;
-  color: var(--login-ink);
-  font-size: 13.5px;
-}
-
-:deep(.el-button+.el-button) {
-  margin: 0;
-}
-
-.auth-turnstile {
-  margin-bottom: 18px;
-}
-
-.turnstile-error {
-  font-size: 12px;
-  color: var(--el-color-danger);
-}
-
-/* OAuth 登录中的遮罩 */
-.oauth-loading {
-  position: fixed;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--loadding-background);
-  left: 0;
-  z-index: 20;
-  top: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.loading-show {
-  transition: all 200ms ease 200ms;
-  opacity: 1;
-}
-
-.loading-hide {
-  pointer-events: none;
-  transition: var(--loading-hide-transition);
-  opacity: 0;
-}
-
-.select {
-  position: absolute;
-  right: 30px;
-  width: 100px;
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-}
-
-.custom-style {
-  margin-bottom: 10px;
-}
-
-.custom-style .el-segmented {
-  --el-border-radius-base: 6px;
-  width: 180px;
-}
-
-
-#login-box {
-  /* 登录页自带的浅色底与文字色，不依赖登录后的 .layout 变量 */
-  --login-canvas: #f4f5f7;
-  --login-ink: #1f2328;
-  --login-ink-soft: #6b7280;
-  --login-line: #e3e6ea;
-  --login-accent: #2a76b8;
-
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  overflow-x: hidden;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--login-canvas);
-}
-
-html.dark #login-box {
-  --login-canvas: #141414;
-  --login-ink: #e7e8ea;
-  --login-ink-soft: #9ba0a8;
-  --login-line: #33363c;
-  --login-accent: #4a92d0;
-}
-
-/* 用户自定义背景图：铺满底层，卡片浮在上面 */
-.login-bg {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  background-size: cover !important;
-  background-position: center !important;
-}
-
-#background-wrap {
-  display: none;
-}
+#login-box { min-height: 100%; height: 100%; display: flex; flex-direction: column; padding: 32px; overflow: auto; position: relative; background: var(--mail-canvas); color: var(--mail-ink); }
+.form-wrapper { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) 440px; flex-shrink: 0; width: min(1000px, 100%); min-height: 580px; margin: auto; border: 1px solid var(--mail-border); border-radius: 16px; overflow: hidden; box-shadow: var(--mail-shadow); background: v-bind(loginOpacity); }
+.welcome-panel { padding: 36px 44px 28px; display: flex; flex-direction: column; background: var(--mail-canvas); border-right: 1px solid var(--mail-border); position: relative; overflow: hidden; }
+.welcome-brand { display: flex; align-items: center; gap: 12px; font-size: 19px; font-weight: 600; letter-spacing: -.5px; }
+.welcome-mark { display: grid; place-items: center; width: 44px; height: 44px; background: var(--mail-accent); color: var(--mail-surface); border-radius: 10px; }
+.welcome-content { margin: auto 0; padding: 46px 0 32px; }
+.welcome-eyebrow { color: var(--mail-accent); letter-spacing: 2.5px; font-size: 11px; font-weight: 700; }
+.welcome-content h2 { font-size: clamp(28px, 3vw, 34px); font-weight: 500; letter-spacing: -1.3px; line-height: 1.45; margin: 16px 0; }
+.welcome-content p { font-size: 14px; line-height: 1.9; color: var(--mail-muted); max-width: 330px; }
+.welcome-footer { color: var(--mail-muted); font-size: 12px; }
+.welcome-preview { position: relative; margin-top: 32px; width: 100%; max-width: 330px; border: 1px solid var(--mail-border); border-radius: 10px; background: var(--mail-surface); box-shadow: 0 12px 28px rgb(11 87 208 / 7%); padding: 14px; transform: none; }
+.preview-top { display: flex; align-items: center; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--mail-border); }
+.preview-top > span { width: 5px; height: 5px; border-radius: 50%; background: var(--mail-border); }
+.preview-top > i { width: 55%; height: 14px; background: var(--mail-canvas); border-radius: 6px; margin-left: 22px; }
+.preview-body { display: flex; gap: 14px; padding-top: 12px; }
+.preview-nav { width: 22%; display: grid; align-content: start; gap: 9px; padding-top: 4px; }
+.preview-nav i { height: 8px; background: var(--mail-canvas); border-radius: 5px; }
+.preview-nav i:first-child { background: var(--mail-accent-soft); height: 16px; }
+.preview-messages { flex: 1; min-width: 0; }
+.preview-messages > div { display: flex; gap: 9px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--mail-border); color: var(--mail-muted); }
+.preview-messages > div:last-child { border: 0; }
+.preview-avatar { width: 23px; height: 23px; background: var(--mail-accent-soft); border-radius: 50%; flex-shrink: 0; }
+.preview-messages > div:nth-child(2) .preview-avatar { background: #fce8e6; }
+.preview-messages > div:nth-child(3) .preview-avatar { background: #e6f4ea; }
+.preview-lines { flex: 1; display: grid; gap: 5px; }
+.preview-lines i { height: 5px; background: var(--mail-border); border-radius: 4px; }
+.preview-lines i:first-child { width: 60%; }
+.preview-envelope { position: absolute; bottom: -12px; right: -12px; width: 60px; height: 60px; display: grid; place-items: center; color: var(--mail-accent); background: var(--mail-surface); border: 1px solid var(--mail-border); border-radius: 10px; transform: none; box-shadow: var(--mail-shadow); }
+.container { min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 40px; }
+.brand-lockup { display: none; align-items: center; gap: 10px; margin-bottom: 28px; font-weight: 600; }
+.brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--mail-accent-soft); color: var(--mail-accent); }
+.form-title { font-size: 28px; line-height: 1.3; letter-spacing: -.8px; font-weight: 500; }
+.form-desc { margin: 10px 0 30px; color: var(--mail-muted); font-size: 13px; line-height: 1.8; }
+.form-body .el-input { height: 48px; margin-bottom: 16px; }
+.form-body .btn { width: 100%; min-height: 44px; border-radius: 8px; font-weight: 600; }
+.form-body .btn + .btn { margin-left: 0; }
+.form-body :deep(.el-input__wrapper) { padding: 1px 14px; border-radius: 10px; background: var(--mail-surface); box-shadow: 0 0 0 1px var(--mail-border) inset; }
+.form-body :deep(.el-input__wrapper.is-focus) { box-shadow: 0 0 0 2px var(--mail-accent) inset; }
+.email-input :deep(.el-input__wrapper) { border-radius: 10px 0 0 10px; }
+:deep(.el-input-group__append) { padding: 0 12px; background: var(--mail-canvas); border-radius: 0 10px 10px 0; color: var(--mail-ink); box-shadow: 0 0 0 1px var(--mail-border) inset; font-size: 13px; }
+:deep(.el-input-group__append > div) { cursor: pointer; }
+.switch { cursor: pointer; align-self: flex-start; margin-top: 26px; text-align: left; font-size: 13px; line-height: 1.8; color: var(--mail-muted); }
+.switch span { margin-left: 5px; color: var(--mail-accent); font-weight: 600; }
+.switch:hover span { text-decoration: underline; }
+.bind-container { display: grid; gap: 16px; }
+:deep(.bind-dialog) { width: min(420px, calc(100% - 32px)); }
+.setting-icon { display: inline-block; vertical-align: middle; }
+.select { position: absolute; right: 30px; width: 100px; opacity: 0; pointer-events: none; visibility: hidden; }
+.github { position: fixed; bottom: 18px; right: 18px; z-index: 2; display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--mail-border); border-radius: 50%; background: var(--mail-surface); color: var(--mail-muted); }
+.github:hover { color: var(--mail-accent); background: var(--mail-accent-soft); }
+.auth-turnstile { margin-bottom: 18px; }
+.turnstile-error { color: var(--el-color-danger); font-size: 12px; }
+.oauth-loading { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--loadding-background); }
+.loading-show { opacity: 1; transition: opacity 200ms; }
+.loading-hide { opacity: 0; pointer-events: none; transition: opacity 200ms; }
+.login-bg { position: fixed; inset: 0; background-size: cover !important; background-position: center !important; }
+#background-wrap { display: none; }
+@media (max-width: 800px) { #login-box { padding: 24px 16px; } .form-wrapper { grid-template-columns: 1fr; min-height: 0; width: min(460px, 100%); margin: auto; border-radius: 8px; } .welcome-panel { display: none; } .container { padding: 36px 30px; } .brand-lockup { display: flex; } .form-title { font-size: 26px; } }
+@media (max-width: 380px) { .container { padding: 28px 22px; } .form-wrapper { margin: auto; } }
 
 </style>

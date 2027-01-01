@@ -1,4 +1,9 @@
 const zh = {
+    refresh: '刷新',
+    addAttachment: '添加附件',
+    clearFormatting: '清除格式',
+    copyEmail: '复制邮箱地址',
+
     inbox: '收件箱',
     folders: '文件夹',
     folderName: '文件夹名称',

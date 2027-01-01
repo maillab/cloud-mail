@@ -1,0 +1,52 @@
+.search-placeholder {
+  width: 100%; height: 40px; padding: 0 14px; border-radius: 8px;
+  display: flex; align-items: center; gap: 12px; text-align: left;
+  color: var(--mail-muted); background: var(--mail-search); cursor: text;
+  transition: background .15s, box-shadow .15s; min-width: 0;
+  &:hover { background: var(--mail-hover); box-shadow: inset 0 0 0 1px var(--mail-border); }
+  &[aria-expanded="true"] { background: var(--mail-surface); box-shadow: var(--mail-shadow); }
+  > svg { flex: none; }
+  &.is-active { padding-right: 44px; }
+  &.is-active > svg:last-child { display: none; }
+}
+.search-clear { position: absolute; top: 4px; right: 8px; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; color: var(--mail-muted); cursor: pointer; transition: background .15s, color .15s; }
+.search-clear:hover { background: var(--mail-nav-hover); color: var(--mail-ink); }
+.search-placeholder-text { min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+.search-placeholder-text.has-search-text { color: var(--mail-ink); }
+.mobile-search-button { display: none; }
+.search-panel-shell { position: absolute; top: 48px; left: 0; z-index: 1001; width: max(100%, 430px); max-width: calc(100vw - 32px); }
+.search-panel {
+  --el-card-bg-color: var(--mail-surface);
+  width: 100%; min-height: 0; border-radius: 12px; border: 1px solid var(--mail-border);
+  background: var(--mail-surface); box-shadow: var(--mail-shadow); overflow: hidden;
+  :deep(.el-card__body) { padding: 0; background: var(--mail-surface); }
+}
+.search-input { padding: 12px 16px; border-bottom: 1px solid var(--mail-border); }
+.search-input :deep(.el-input__wrapper) { background: var(--mail-canvas); border-radius: 8px; }
+.search-input :deep(.el-input__inner) { min-height: 36px; }
+.search-content { padding: 20px; text-align: left; }
+.search-content-title, .search-date-label { font-size: 12px; font-weight: 600; color: var(--mail-muted); line-height: 20px; }
+.search-type-title { margin-top: 20px; }
+.search-options { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; margin-top: 8px; min-width: 0; }
+.search-options :deep(.el-radio-button__inner) { border: 1px solid var(--mail-border); border-radius: 8px; box-shadow: none; padding: 8px 11px; font-size: 12px; }
+.search-options :deep(.el-radio-button.is-active .el-radio-button__inner) { border-color: var(--mail-accent); background: var(--mail-accent-soft); color: var(--mail-accent); box-shadow: none; }
+.search-date-range { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; margin-top: 20px; }
+.search-date-field { min-width: 0; }
+.search-date-label { margin-bottom: 6px; }
+.search-date-field :deep(.el-date-editor) { width: 100%; }
+.search-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--mail-border); background: var(--mail-canvas); }
+.search-actions :deep(.el-button) { margin: 0; min-width: 76px; }
+.search-panel-fade-enter-active, .search-panel-fade-leave-active { transition: opacity .16s, transform .16s; }
+.search-panel-fade-enter-from, .search-panel-fade-leave-to { opacity: 0; transform: translateY(-6px); }
+@media (max-width: 767px) {
+  .email-search, .all-email-search { position: static; transform: none; width: 36px; height: 36px; flex-shrink: 0; margin-left: auto; }
+  .search-placeholder { display: none; }
+  .search-clear { display: none; }
+  .mobile-search-button { display: inline-flex; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--mail-muted); box-shadow: none; }
+  .mobile-search-button:hover { background: var(--mail-hover); color: var(--mail-accent); }
+  .email-search .search-panel-shell, .all-email-search .search-panel-shell { top: calc(100% + 8px); left: 50%; width: min(450px, calc(100vw - 24px)); max-width: none; translate: -50% 0; }
+  .search-content { padding: 16px; }
+  .search-actions { padding: 12px 16px; }
+  .search-date-range { gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .search-panel-fade-enter-active, .search-panel-fade-leave-active { transition: none; } }

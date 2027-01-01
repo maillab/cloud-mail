@@ -1,14 +1,17 @@
 <template>
-  <div class="header" :class="{ 'account-show': accountPanelShow, 'folder-header': currentFolder }">
+  <div class="header">
     <div class="header-btn">
-      <hanburger @click="changeAside"></hanburger>
-      <span class="breadcrumb-item">{{ currentFolder?.name || $t(route.meta.title) }}</span>
+      <hanburger :label="settingStore.lang === 'zh' ? '切换导航' : 'Toggle navigation'" :expanded="uiStore.asideShow && (isNarrow || !uiStore.asideCollapse)" @toggle-click="changeAside" />
+      <router-link to="/inbox" class="app-brand" :title="settingStore.settings.title || 'Cloud Mail'">
+        <span class="brand-symbol"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" stroke="currentColor" stroke-width="1.7"/><path d="m4 7 8 6 8-6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span>
+        <span class="brand-name">{{ settingStore.settings.title || 'Cloud Mail' }}</span>
+      </router-link>
     </div>
-    <div class="writer-box" @click="openSend">
+    <button type="button" class="writer-box" :aria-label="$t('compose')" @click="openSend">
       <div class="writer">
         <Icon icon="hugeicons:quill-write-01" width="22" height="22"/>
       </div>
-    </div>
+    </button>
     <email-search
       v-if="showInboxSearch"
       :store="emailStore"
@@ -40,50 +43,59 @@
       @search="returnToList('all-email')"
       @reset="returnToList('all-email')"
     />
+    <email-search
+      v-else
+      :store="emailStore"
+      :search-options="inboxSearchOptions"
+      class="header-search"
+      @search="router.push({name: 'email'})"
+      @reset="router.push({name: 'email'})"
+    />
     <div class="toolbar">
-      <el-dropdown v-if="canManage" :teleported="false" trigger="click" placement="bottom-end"
-                   popper-class="manage-dropdown">
-        <div class="icon-item manage-entry" :title="$t('manage')">
-          <Icon icon="akar-icons:dot-grid-fill" width="18" height="18"/>
-        </div>
+      <button type="button" class="icon-item settings-entry" :aria-label="$t('settings')" :title="$t('settings')" @click="router.push({name: 'setting'})"><Icon icon="fluent:settings-48-regular" width="20" height="20"/></button>
+      <button type="button" v-if="uiStore.dark" class="sun-icon icon-item" :aria-label="$t('lightTheme')" :title="$t('lightTheme')" @click="openDark($event)">
+        <Icon icon="mingcute:sun-fill"/>
+      </button>
+      <button type="button" v-else class="dark-icon icon-item" :aria-label="$t('darkTheme')" :title="$t('darkTheme')" @click="openDark($event)">
+        <Icon icon="solar:moon-linear"/>
+      </button>
+      <button type="button" class="notice icon-item" :aria-label="$t('noticeInfo')" :title="$t('noticeInfo')" @click="openNotice">
+        <Icon icon="streamline-plump:announcement-megaphone"/>
+      </button>
+      <el-dropdown v-if="manageItems.length" class="management-menu" trigger="click" placement="bottom-end"
+                   popper-class="management-dropdown" :max-height="360" @visible-change="manageVisible = $event"
+                   @command="router.push({name: $event})">
+        <button type="button" class="icon-item manage-entry" :class="{active: manageActive || manageVisible}"
+                :aria-label="$t('manage')" :title="$t('manage')" :aria-expanded="manageVisible" aria-haspopup="menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="4" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="14" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="14" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span class="manage-label">{{ $t('manage') }}</span>
+        </button>
         <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item v-for="item in manageItems" :key="item.name"
-                              @click="router.push({name: item.name})">
-              <div class="manage-row">
-                <Icon :icon="item.icon" width="18" height="18"/>
-                <span>{{ $t(item.label) }}</span>
-              </div>
+          <el-dropdown-menu class="management-items" :aria-label="$t('manage')">
+            <el-dropdown-item v-for="item in manageItems" :key="item.name" :command="item.name"
+                              :class="{active: isManagementPage(item.name)}" :aria-current="isManagementPage(item.name) ? 'page' : undefined">
+              <Icon :icon="item.icon" width="18" height="18"/><span>{{ $t(item.label) }}</span>
             </el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
-      <div v-if="uiStore.dark" class="sun-icon icon-item" @click="openDark($event)">
-        <Icon icon="mingcute:sun-fill"/>
-      </div>
-      <div v-else class="dark-icon icon-item" @click="openDark($event)">
-        <Icon icon="solar:moon-linear"/>
-      </div>
-      <div class="notice icon-item" @click="openNotice">
-        <Icon icon="streamline-plump:announcement-megaphone"/>
-      </div>
       <el-dropdown ref="userDropdownRef" trigger="click" :teleported="false" popper-class="detail-dropdown"
                    @visible-change="userCardVisible = $event">
-        <div class="avatar">
+        <button type="button" class="avatar" :aria-label="userStore.user.email" :aria-expanded="userCardVisible" aria-haspopup="menu">
           <div class="avatar-text">
             <div>{{ formatName(userStore.user.email) }}</div>
           </div>
           <Icon class="setting-icon" icon="mingcute:down-small-fill" width="24" height="24"/>
-        </div>
+        </button>
         <template #dropdown>
           <div class="user-details">
             <div class="card-head">
               <div class="card-avatar">{{ formatName(userStore.user.email) }}</div>
               <div class="card-id">
                 <div class="card-name">{{ userStore.user.name }}</div>
-                <div class="card-email" @click="copyEmail(userStore.user.email)">
+                <button type="button" class="card-email" :title="$t('copyEmail')" @click="copyEmail(userStore.user.email)">
                   {{ userStore.user.email }}
-                </div>
+                </button>
               </div>
             </div>
             <div class="card-rows">
@@ -131,6 +143,7 @@
 
 <script setup>
 import router from "@/router";
+import {useMediaQuery} from '@vueuse/core';
 import hanburger from '@/components/hamburger/index.vue'
 import {logout} from "@/request/login.js";
 import {Icon} from "@iconify/vue";
@@ -141,7 +154,6 @@ import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 import {useSettingStore} from "@/store/setting.js";
 import {hasPerm} from "@/perm/perm.js"
 import {useI18n} from "vue-i18n";
-import {setExtend} from "@/utils/day.js"
 import {useWriterStore} from "@/store/writer.js"
 import emailSearch from '@/components/email-search/index.vue'
 import allEmailSearch from '@/components/all-email-search/index.vue'
@@ -151,6 +163,7 @@ import {useSendStore} from '@/store/send.js'
 
 const {t} = useI18n();
 const route = useRoute();
+const isNarrow = useMediaQuery('(max-width: 1024px)');
 const settingStore = useSettingStore();
 const userStore = useUserStore();
 const uiStore = useUiStore();
@@ -161,6 +174,22 @@ const currentFolder = useCurrentFolder()
 const logoutLoading = ref(false)
 const userDropdownRef = ref(null)
 const userCardVisible = ref(false)
+const manageVisible = ref(false)
+const manageItems = computed(() => [
+  {name: 'analysis', icon: 'fluent:data-pie-20-regular', label: 'analytics', perm: 'analysis:query'},
+  {name: 'user', icon: 'si:user-alt-2-line', label: 'allUsers', perm: 'user:query'},
+  {name: 'all-email', icon: 'fluent:mail-list-28-regular', label: 'allMail', perm: 'all-email:query'},
+  {name: 'role', icon: 'fluent:lock-closed-16-regular', label: 'permissions', perm: 'role:query'},
+  {name: 'reg-key', icon: 'fluent:fingerprint-20-filled', label: 'inviteCode', perm: 'reg-key:query'},
+  {name: 'sys-setting', icon: 'eos-icons:system-ok-outlined', label: 'SystemSettings', perm: 'setting:query'}
+].filter(item => userStore.user?.permKeys?.some(key => key === '*' || key === item.perm)))
+
+const manageActive = computed(() => manageItems.value.some(item => isManagementPage(item.name)))
+
+function isManagementPage(name) {
+  return route.meta.name === name || (name === 'all-email' && isMailboxDetail('all-mail'))
+}
+
 const outsidePointerEvents = ['mousedown', 'pointerup', 'mouseup', 'click', 'pointercancel']
 let blockOutsideClick = false
 const inboxSearchOptions = computed(() => [
@@ -191,7 +220,6 @@ const mailboxSearch = computed(() => {
   }
   return {key, route: target ?? {name: key}, store: emailStore.mailboxSearch(key)}
 })
-const accountPanelShow = computed(() => uiStore.accountShow && settingStore.settings.manyEmail === 0 && hasPerm('account:query'))
 const showInboxSearch = computed(() =>
   route.meta.name === 'email' || isMailboxDetail('inbox')
 )
@@ -210,23 +238,6 @@ function returnToList(target) {
   if (route.meta.name !== 'content') return
   router.push(typeof target === 'string' ? {name: target} : target)
 }
-
-const MANAGE_ITEMS = [
-  {name: 'analysis', icon: 'fluent:data-pie-20-regular', label: 'analytics', perm: 'analysis:query'},
-  {name: 'user', icon: 'si:user-alt-2-line', label: 'allUsers', perm: 'user:query'},
-  {name: 'all-email', icon: 'fluent:mail-list-28-regular', label: 'allMail', perm: 'all-email:query'},
-  {name: 'role', icon: 'fluent:lock-closed-16-regular', label: 'permissions', perm: 'role:query'},
-  {name: 'reg-key', icon: 'fluent:fingerprint-20-filled', label: 'inviteCode', perm: 'reg-key:query'},
-  {name: 'sys-setting', icon: 'eos-icons:system-ok-outlined', label: 'SystemSettings', perm: 'setting:query'}
-]
-
-const permKeys = computed(() => userStore.user?.permKeys || [])
-
-const manageItems = computed(() => {
-  return MANAGE_ITEMS.filter(item => permKeys.value.includes('*') || permKeys.value.includes(item.perm))
-})
-
-const canManage = computed(() => manageItems.value.length > 0)
 
 const accountCount = computed(() => {
   return userStore.user.role.accountCount
@@ -299,11 +310,6 @@ async function copyEmail(email) {
   }
 }
 
-function changeLang(lang) {
-  setExtend(lang === 'en' ? 'en' : 'zh-cn')
-  settingStore.lang = lang
-}
-
 function openNotice() {
   uiStore.showNotice()
 }
@@ -313,10 +319,9 @@ function openDark() {
 }
 
 function switchDark(nextIsDark, root) {
-  root.setAttribute('class', nextIsDark ? 'dark' : '')
+  root.classList.toggle('dark', nextIsDark)
   const metaTag = document.getElementById('theme-color-meta');
-  const isMobile =  !window.matchMedia("(pointer: fine) and (hover: hover)").matches;
-  metaTag.setAttribute('content', nextIsDark ? (isMobile ? '#141414' : '#000000') : (isMobile ? '#191A23' : '#F1F1F1'));
+  metaTag?.setAttribute('content', nextIsDark ? '#171b22' : '#f7f8fa');
   uiStore.dark = nextIsDark
 }
 
@@ -393,15 +398,24 @@ onBeforeUnmount(() => {
 .detail-dropdown {
   color: var(--el-text-color-primary) !important;
 }
+.management-dropdown {
+  max-width: calc(100vw - 24px);
+  border-radius: 12px !important;
+}
+.management-dropdown .el-dropdown-menu { padding: 6px; min-width: 188px; }
+.management-dropdown .el-dropdown-menu__item { gap: 10px; min-height: 38px; padding: 0 12px; border-radius: 7px; font-size: 13px; }
+.management-dropdown .el-dropdown-menu__item.active { background: var(--mail-accent-soft); color: var(--mail-accent); }
+.management-dropdown .el-dropdown-menu__item svg { flex-shrink: 0; color: var(--mail-icon); }
+.management-dropdown .el-dropdown-menu__item.active svg { color: inherit; }
 </style>
 <style lang="scss" scoped>
 
 :deep(.el-popper.is-pure) {
-  border-radius: 6px;
+  border-radius: 16px;
 }
 
 .user-details {
-  width: 288px;
+  width: min(320px, calc(100vw - 40px));
   padding: 6px 0 0;
   font-size: 13px;
   display: flex;
@@ -411,7 +425,7 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 14px 16px 16px;
+    padding: 18px 20px;
   }
 
   .card-avatar {
@@ -424,8 +438,8 @@ onBeforeUnmount(() => {
     justify-content: center;
     font-size: 18px;
     font-weight: 600;
-    color: #ffffff;
-    background: var(--el-color-primary);
+    color: var(--mail-accent);
+    background: var(--mail-accent-soft);
     user-select: none;
   }
 
@@ -514,177 +528,32 @@ onBeforeUnmount(() => {
 }
 
 
-.header {
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  height: 100%;
-  gap: 8px;
+.header { position: relative; display: flex; align-items: center; height: 100%; gap: 16px; }
+.header-btn { display: flex; align-items: center; gap: 8px; width: 200px; flex-shrink: 0; min-width: 0; }
+.app-brand { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--mail-ink); text-decoration: none; }
+.brand-symbol { display: grid; place-items: center; color: var(--mail-accent); flex-shrink: 0; }
+.brand-name { font-weight: 650; font-size: 18px; letter-spacing: -.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.header-search { position: relative !important; top: auto !important; transform: none !important; flex: 1 1 0; width: auto !important; min-width: 0; max-width: 640px; margin: 0; }
+.writer-box { display: none; cursor: pointer; flex-shrink: 0; }
+.writer { width: 36px; height: 36px; border-radius: 8px; background: var(--mail-accent-soft); color: var(--mail-accent); display: grid; place-items: center; }
+.toolbar { display: flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }
+.icon-item { width: 36px; height: 36px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: var(--mail-icon); transition: background 150ms,color 150ms; }
+.icon-item svg { width: 20px !important; height: 20px !important; }
+.icon-item:hover { background: var(--mail-nav-hover); color: var(--mail-ink); }
+.manage-entry { width: auto; gap: 7px; padding: 0 10px; font-size: 13px; }
+.manage-entry.active { color: var(--mail-accent); background: var(--mail-accent-soft); }
+.manage-label { white-space: nowrap; }
+.avatar { display: flex; align-items: center; padding: 2px; margin-left: 8px; cursor: pointer; border-radius: 50%; }
+.avatar-text { background: var(--mail-accent-soft); color: var(--mail-accent); width: 32px; height: 32px; font-size: 13px; font-weight: 600; display: grid; place-items: center; border-radius: 50%; }
+.setting-icon { display: none; }
+@media(max-width: 1024px) { .writer-box { display: flex; } .header { gap: 12px; } .header-btn { width: 188px; } }
+@media(max-width: 767px) {
+  .header { gap: 2px; } .header-btn { gap: 2px; width: auto; flex: 1; }
+  .app-brand { gap: 6px; } .brand-name { max-width: 112px; font-size: 16px; } .brand-symbol { display: none; }
+  .header-search { position: static !important; flex: 0 0 auto; margin: 0 2px; }
+  .manage-label { display: none; } .manage-entry { padding: 0; }
+  .toolbar { gap: 0; } .toolbar .notice, .settings-entry { display: none; }
+  .icon-item { width: 34px; height: 36px; } .avatar { margin-left: 2px; } .writer { width: 34px; height: 36px; }
 }
-
-/* 上游的搜索框是绝对定位的，这里改成参与 flex 布局，居中放在标题和工具区之间 */
-.header-search {
-  position: static !important;
-  top: auto !important;
-  transform: none !important;
-  flex: 1 1 0;
-  width: auto !important;
-  min-width: 0;
-  max-width: 460px;
-  margin: 0 12px;
-  @media (max-width: 767px) {
-    flex: 0 0 auto;
-    margin: 0 2px;
-  }
-}
-
-.writer-box {
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  .writer {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    color: #ffffff;
-    background: var(--el-color-primary);
-    transition: background 0.15s ease;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    svg {
-      width: 18px !important;
-      height: 18px !important;
-    }
-
-    .writer-text {
-      margin-left: 15px;
-      font-size: 14px;
-      font-weight: bold;;
-    }
-  }
-
-  &:hover .writer {
-    background: var(--el-color-primary-dark-2);
-  }
-}
-
-.header-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 100%;
-  min-width: 0;
-  flex-shrink: 0;
-}
-
-.breadcrumb-item {
-  min-width: 0;
-  font-weight: 500;
-  font-size: 14px;
-  color: var(--el-text-color-primary);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: end;
-  margin-left: auto;
-  flex-shrink: 0;
-  gap: 6px;
-  @media (max-width: 767px) {
-    gap: 4px;
-  }
-
-  .icon-item {
-    align-self: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    color: var(--regular-text-color);
-    transition: background 0.15s ease, color 0.15s ease;
-
-    svg {
-      width: 18px !important;
-      height: 18px !important;
-    }
-  }
-
-  .icon-item:hover {
-    background: var(--base-fill);
-    color: var(--el-text-color-primary);
-  }
-
-  .notice {
-    margin-right: 2px;
-  }
-
-  .avatar {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    cursor: pointer;
-    padding-left: 4px;
-
-    .avatar-text {
-      background: var(--el-bg-color);
-      color: var(--el-text-color-primary);
-      height: 30px;
-      width: 30px;
-      font-size: 13px;
-      font-weight: 600;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      border-radius: 8px;
-      border: 1px solid var(--mail-hairline-strong);
-    }
-
-    .setting-icon {
-      position: relative;
-      top: 0;
-      margin-right: 2px;
-      bottom: 10px;
-      color: var(--secondary-text-color);
-    }
-  }
-
-}
-
-.el-tooltip__trigger:first-child:focus-visible {
-  outline: unset;
-}
-
-/* 管理入口挪到右上角 */
-.manage-entry {
-  color: var(--regular-text-color);
-}
-
-.manage-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13.5px;
-}
-
-:deep(.manage-dropdown.el-popper) {
-  border-radius: 10px;
-}
-
-/* 宽屏用侧边栏里的「写邮件」胶囊按钮，窄屏保留顶栏这个图标按钮 */
-@media (min-width: 1025px) {
-  .writer-box {
-    display: none;
-  }
-}
+@media(max-width: 359px) { .brand-name { max-width: 88px; } }
 </style>

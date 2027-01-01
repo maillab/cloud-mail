@@ -11,8 +11,7 @@
                  actionLeft="4px"
                  :show-account-icon="false"
                  :time-sort="params.timeSort"
-                 :item-height="65"
-                 @jump="jumpContent"
+                                  @jump="jumpContent"
                  @refresh-success="onRefreshSuccess"
                  @right-search="rightSearch"
                  :search-params="allEmailStore.searchParams"
@@ -21,11 +20,11 @@
     >
       <template #first>
         <ActionTip :label="t('clearEmail')">
-          <Icon class="icon" icon="fluent:broom-sparkle-16-regular" width="22" height="22" @click="openBathDelete"/>
+          <button type="button" class="clear-mail-button" :aria-label="t('clearEmail')" @click="openBathDelete"><Icon icon="fluent:broom-sparkle-16-regular" width="20" height="20"/></button>
         </ActionTip>
       </template>
     </emailScroll>
-    <el-dialog v-model="showBathDelete" :title="$t('clearEmail')" width="335"
+    <el-dialog v-model="showBathDelete" :title="$t('clearEmail')" width="min(440px, calc(100vw - 32px))"
                @closed="closedClear">
       <div class="clear-email">
         <el-input v-model="clearParams.sendName" :placeholder="$t('sender')" @keyup.enter="batchDelete"/>
@@ -58,7 +57,7 @@ import ActionTip from '@/components/email-scroll/action-tip.vue'
 import {trimMailSearch} from '@/utils/mail-search.js'
 import {starAdd, starCancel} from "@/request/star.js";
 import emailScroll from "@/components/email-scroll/index.vue"
-import {defineOptions, reactive, ref, watch, onMounted, onBeforeUnmount} from "vue";
+import {reactive, ref, watch, onMounted, onBeforeUnmount} from "vue";
 import {useAllEmailStore} from "@/store/all-email.js";
 import {useEmailStore} from "@/store/email.js";
 import {
@@ -285,7 +284,7 @@ async function pullLatest() {
 <style>
 
 @media (max-width: 767px) {
-  .el-date-range-picker .el-picker-panel__body {
+  .my-date-picker .el-picker-panel__body {
     min-width: auto;
 
   }
@@ -299,11 +298,11 @@ async function pullLatest() {
     background: transparent; /* 方便看效果 */
   }
 
-  .el-date-range-picker__content {
+  .my-date-picker .el-date-range-picker__content {
     width: 100%;
   }
 
-  .el-date-range-picker {
+  .my-date-picker.el-date-range-picker {
     width: 300px;
   }
 
@@ -311,7 +310,7 @@ async function pullLatest() {
     padding-bottom: 200px;
   }
 
-  .el-date-range-picker__content.is-left {
+  .my-date-picker .el-date-range-picker__content.is-left {
     border-right: 0;
   }
 }
@@ -328,13 +327,13 @@ async function pullLatest() {
 .clear-email {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 16px;
 }
 
 .clear-button {
   display: flex;
   align-items: center;
-  gap: 15px;
+  gap: 16px;
 
   .el-button {
     width: 100%;
@@ -342,10 +341,9 @@ async function pullLatest() {
 }
 
 :deep(.el-date-editor.el-input__wrapper) {
-  width: 303px;
+  width: 100%;
 }
 
-.icon {
-  cursor: pointer;
-}
+.clear-mail-button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; color: var(--mail-muted); cursor: pointer; }
+.clear-mail-button:hover { background: var(--mail-hover); color: var(--mail-accent); }
 </style>

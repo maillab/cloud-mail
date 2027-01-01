@@ -1,9 +1,6 @@
 <template>
   <div class="perm-box">
-    <div class="header-actions">
-      <Icon class="icon" icon="ion:add-outline" width="23" height="23" @click="openAddRole"/>
-      <Icon class="icon" icon="ion:reload" width="18" height="18" @click="refresh"/>
-    </div>
+    <header class="admin-heading"><div class="heading-copy"><h1>{{ $t('permissions') }}</h1><p>{{ locale === 'zh' ? '配置身份、权限和资源配额。' : 'Configure roles, permissions, and resource limits.' }}</p></div><el-button type="primary" @click="openAddRole"><Icon icon="mail-ui:plus" width="18" height="18"/>{{ $t('addRoleTitle') }}</el-button><div class="heading-secondary"><el-button class="icon-button" text circle :aria-label="locale === 'zh' ? '刷新' : 'Refresh'" :title="locale === 'zh' ? '刷新' : 'Refresh'" @click="refresh"><Icon icon="mail-ui:arrow-clockwise" width="20" height="20"/></el-button></div></header>
     <el-scrollbar class="perm-scrollbar">
       <div class="loading" :class="tableLoading ? 'loading-show' : 'loading-hide'"
            :style="first ? 'background: transparent' : ''">
@@ -12,7 +9,7 @@
       <el-table
           :data="roles"
           style="height: 100%;"
-          :empty-text="''"
+          :empty-text="tableLoading ? '' : undefined"
       >
         <el-table-column width="10"/>
         <el-table-column :label="$t('role')" prop="name" :min-width="roleWidth">
@@ -67,11 +64,11 @@
         </el-popover>
       </template>
       <div class="dialog-box">
-        <el-input class="dialog-input" v-model="form.name" type="text" :maxlength="12" :placeholder="$t('roleName')"
+        <el-input :aria-label="$t('roleName')" class="dialog-input" v-model="form.name" type="text" :maxlength="12" :placeholder="$t('roleName')"
                   autocomplete="off" @keyup.enter="roleFormClick"/>
-        <el-input class="dialog-input" v-model="form.description" :maxlength="30" type="text"
+        <el-input :aria-label="$t('description')" class="dialog-input" v-model="form.description" :maxlength="30" type="text"
                   :placeholder="$t('description')" autocomplete="off" @keyup.enter="roleFormClick"/>
-        <el-input-tag class="dialog-input" tag-type="warning" v-model="form.banEmail"
+        <el-input-tag :aria-label="$t('emailInterception')" class="dialog-input" tag-type="warning" v-model="form.banEmail"
                       @add-tag="banEmailAddTag" type="text" :placeholder="$t('emailInterception')" autocomplete="off"/>
         <el-select
             class="dialog-input"
@@ -117,7 +114,7 @@
             <div>
               <span>{{ node.label }}</span>
               <span class="send-num" v-if="data.permKey === 'email:send'" @click.stop>
-                <el-input-number v-if="form.sendType === 'day' || form.sendType === 'count'" v-model="form.sendCount" controls-position="right" :min="0" :max="99999" size="small"
+                <el-input-number :aria-label="$t('total')" v-if="form.sendType === 'day' || form.sendType === 'count'" v-model="form.sendCount" controls-position="right" :min="0" :max="99999" size="small"
                                  :placeholder="$t('total')">
                 </el-input-number>
                   <el-select v-model="form.sendType" placeholder="Select" size="small"
@@ -129,7 +126,7 @@
                   </el-select>
               </span>
               <span class="send-num" v-if="data.permKey === 'account:add'" @click.stop>
-                <el-input-number v-model="form.accountCount" controls-position="right" :min="0" :max="99999"
+                <el-input-number :aria-label="$t('total')" v-model="form.accountCount" controls-position="right" :min="0" :max="99999"
                                  size="small" :placeholder="$t('total')">
                 </el-input-number>
               </span>
@@ -149,8 +146,9 @@
   </div>
 </template>
 <script setup>
+import '@/icons/mail-ui.js'
 import {Icon} from "@iconify/vue";
-import {defineOptions, nextTick, reactive, ref} from "vue";
+import {onActivated, onBeforeUnmount, defineOptions, nextTick, reactive, ref} from "vue";
 import {roleAdd, roleDelete, rolePermTree, roleRoleList, roleSet, roleSetDef} from "@/request/role.js";
 import loading from '@/components/loading/index.vue';
 import {useRoleStore} from "@/store/role.js";
@@ -417,152 +415,45 @@ function adjustWidth() {
 
 adjustWidth()
 
-window.onresize = () => {
-  adjustWidth()
-};
+window.addEventListener('resize', adjustWidth)
+onActivated(adjustWidth)
+onBeforeUnmount(() => window.removeEventListener('resize', adjustWidth))
 
 
 </script>
 <style scoped lang="scss">
 
-.perm-box {
-  height: 100%;
-  overflow: hidden;
-  width: 100%;
+.admin-heading { padding: 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; border-bottom: 1px solid var(--mail-border); background: var(--mail-surface); }
+.heading-copy { min-width: 0; }
+.admin-heading > .el-button { flex-shrink: 0; gap: 7px; margin-left: auto; }
+.heading-secondary .el-button { width: 36px; padding: 0; color: var(--mail-muted); }
+.admin-heading h1 { font-size: 22px; line-height: 1.4; font-weight: 600; letter-spacing: -.5px; color: var(--mail-ink); }
+.admin-heading p { margin-top: 5px; color: var(--mail-muted); font-size: 13px; line-height: 1.7; }
+.header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 24px; border-bottom: 1px solid var(--mail-border); background: var(--mail-surface); flex-shrink: 0; }
+.header-actions .search { flex: 1; min-width: 150px; max-width: 300px; }
+.header-actions .el-button { margin-left: 0; min-height: 36px; gap: 7px; }
+.header-actions .icon-button { width: 36px; padding: 0; color: var(--mail-muted); }
+.header-actions .icon-button:hover { color: var(--mail-accent); }
+.header-actions .danger-action:hover { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
+.loading { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; display: flex; align-items: center; justify-content: center; background: var(--loadding-background); }
+.loading-show { opacity: 1; transition: opacity 200ms; }
+.loading-hide { opacity: 0; pointer-events: none; transition: opacity 200ms; }
+@media (max-width: 767px) { .admin-heading { padding: 20px 16px; align-items: flex-start; flex-wrap: wrap; gap: 12px; } .admin-heading h1 { font-size: 20px; } .header-actions { padding: 12px 16px; gap: 8px; } .header-actions .search { max-width: none; } }
 
-  .perm-scrollbar {
-    height: 100%;
-  }
-}
+.perm-box { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; background: var(--mail-surface); }
+.perm-scrollbar { flex: 1; min-height: 0; position: relative; }
+.perm-scrollbar :deep(.el-scrollbar__view) { min-height: 100%; }
+.send-num { margin-left: 10px; }
+.send-num .el-input-number { width: 95px; }
+.def-tag { margin-left: 10px; height: 22px; }
+.warning { margin-left: 8px; color: var(--mail-muted); vertical-align: middle; cursor: pointer; }
+.role-name, .description { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dialog-box .dialog-input { margin-bottom: 16px; }
+.role-sort { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.perm-expand { margin: 2px 0 16px; }
+.dialog-box :deep(.el-tree) { padding: 12px; border: 1px solid var(--mail-border); border-radius: 12px; background: var(--mail-canvas); overflow-x: auto; }
+.dialog-box :deep(.el-tree-node__content) { min-height: 36px; }
+:deep(.el-dialog) { width: min(500px, calc(100% - 32px)) !important; margin-bottom: 24px; }
+.btn { width: 100%; margin-top: 20px; }
 
-.send-num {
-  margin-left: 10px;
-
-  .el-input-number {
-    width: 95px;
-  }
-}
-
-.def-tag {
-  margin-left: 10px;
-  height: 20px;
-}
-
-.header-actions {
-  padding: 9px 15px;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  box-shadow: var(--header-actions-border);
-  font-size: 18px;
-
-  .search {
-    :deep(.el-input-group) {
-      height: 28px;
-    }
-
-    :deep(.el-input__inner) {
-      height: 28px;
-    }
-  }
-
-  .icon {
-    cursor: pointer;
-  }
-}
-
-.warning {
-  position: relative;
-  left: 5px;
-  top: 2px;
-  color: gray;
-  cursor: pointer;
-}
-
-:deep(.description) {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.loading {
-  height: calc(100% - 41px);
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: absolute;
-  background: var(--loadding-background);
-  z-index: 2;
-}
-
-.loading-show {
-  transition: all 200ms ease 200ms;
-  opacity: 1;
-}
-
-.loading-hide {
-  pointer-events: none;
-  transition: var(--loading-hide-transition);
-  opacity: 0;
-}
-
-.role-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.description {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-
-:deep(.el-segmented--small .el-segmented__item) {
-  border-radius: 8px !important;
-  overflow: hidden;
-}
-
-.dialog-box {
-  .dialog-input {
-    margin-bottom: 15px !important;
-  }
-
-  .role-sort {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-}
-
-.perm-expand {
-  margin-bottom: 5px;
-  --el-border-radius-base: 4px;
-  position: relative;
-  bottom: 5px;
-}
-
-
-:deep(.el-dialog) {
-  margin-bottom: 20px !important;
-  width: 460px !important;
-  @media (max-width: 500px) {
-    width: calc(100% - 40px) !important;
-    margin-right: 20px !important;
-    margin-left: 20px !important;
-
-  }
-}
-
-:deep(.el-scrollbar__view) {
-  height: 100%;
-}
-
-.btn {
-  width: 100%;
-  margin-top: 15px;
-}
 </style>

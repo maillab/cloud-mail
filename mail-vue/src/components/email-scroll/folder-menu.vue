@@ -56,19 +56,26 @@ function handleCommand(command) {
 }
 .move-button {
   display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
   padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
 }
 .move-button:hover:not(:disabled) {
-  color: var(--el-color-primary);
+  color: var(--mail-accent);
+  background: var(--mail-hover);
 }
 
 .move-menu {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+  min-width: 180px;
   max-height: min(360px, 65vh);
 }
 

@@ -3,31 +3,33 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <meta name="theme-color" content="#F1F1F1" id="theme-color-meta">
+  <meta name="theme-color" content="#f7f8fa" id="theme-color-meta">
   <meta name="description" content="An all-in-one email service platform powered by Cloudflare | 基于 Cloudflare 的一站式邮箱服务平台">
   <title>Cloud Mail</title>
-  <link rel="icon" href="/public/mail.png" type="image/png">
+  <link rel="icon" href="%BASE_URL%mail.png" type="image/png">
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <script>
     const uiStoreStr =  localStorage.getItem('ui')
     let isDark = false
+    try {
     if (uiStoreStr) {
       const uiStore =  JSON.parse(uiStoreStr)
       isDark = uiStore.dark
       const root = document.documentElement
       root.setAttribute('class', isDark ? 'dark' : '');
     }
+    } catch { /* Ignore stale saved preferences. */ }
     const metaTag = document.getElementById('theme-color-meta');
     const isMobile =  !window.matchMedia("(pointer: fine) and (hover: hover)").matches;
-    metaTag.setAttribute('content', isDark ? (isMobile ? '#141414' : '#000000') : (isMobile ? '#FFFFFF' : '#F1F1F1'));
+    metaTag.setAttribute('content', isDark ? '#171b22' : '#f7f8fa');
   </script>
 </head>
 <style>
   html {
-    background: #FFFFFF;
+    background: #f7f8fa;
   }
   .dark {
-    background: #141414;
+    background: #171b22;
   }
   #loading-first {
     position: fixed;
@@ -39,9 +41,11 @@
     justify-content: center;
     align-items: center;
     z-index: 500;
-    background: var(--el-bg-color);
+    background: var(--mail-canvas, #f7f8fa);
   }
 
+  .dark #loading-first { background: #171b22; }
+  @media (prefers-reduced-motion: reduce) { .loading-progress::before, .loading-progress::after { animation: none !important; } }
   .loading-hide {
     pointer-events: none;
     opacity: 0;
@@ -52,12 +56,12 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 20px;
   }
 
   .loading-image {
-    width: 70px;
-    height: 70px;
+    width: 56px;
+    height: 56px;
     object-fit: contain;
   }
 
@@ -67,7 +71,7 @@
     height: 4px;
     overflow: hidden;
     border-radius: 999px;
-    background: rgba(64, 158, 255, 0.18);
+    background: rgba(11, 87, 208, 0.18);
   }
 
   .loading-progress::before {
@@ -78,7 +82,7 @@
     width: 100%;
     height: 100%;
     border-radius: inherit;
-    background: #409EFF;
+    background: #0b57d0;
     transform: scaleX(0);
     transform-origin: left center;
     animation: loading-progress-grow 2.4s linear forwards;
@@ -91,7 +95,7 @@
     width: 24px;
     height: 100%;
     border-radius: inherit;
-    background: rgba(64, 158, 255, 0.45);
+    background: rgba(11, 87, 208, 0.45);
     filter: blur(4px);
     transform: translateX(-24px);
     animation: loading-progress-peg 2.4s linear forwards;
@@ -130,7 +134,7 @@
 <body>
 <div id="loading-first" >
   <div class="loading-icon">
-    <img class="loading-image" src="/mail-pwa.png" alt="Cloud Mail">
+    <img class="loading-image" src="%BASE_URL%mail-pwa.png" alt="Cloud Mail">
     <div class="loading-progress" aria-hidden="true"></div>
   </div>
 </div>

@@ -2,23 +2,23 @@
   <div v-if="email" class="box">
     <div class="header-actions">
       <ActionTip :label="t('back')">
-        <Icon class="icon" icon="material-symbols-light:arrow-back-ios-new" width="20" height="20" @click="handleBack"/>
+        <button type="button" class="message-action back-action" :aria-label="t('back')" @click="handleBack"><Icon class="icon" icon="material-symbols-light:arrow-back-ios-new" width="20" height="20"/></button>
       </ActionTip>
       <div class="actions-right">
         <ActionTip v-if="hasPerm('email:delete')" :label="t(emailStore.contentData.delType === 'trash' ? 'deletePermanently' : 'delete')">
-          <Icon class="icon" icon="uiw:delete" width="16" height="16" @click="handleDelete"/>
+          <button type="button" class="message-action" :aria-label="t('delete')" @click="handleDelete"><Icon class="icon" icon="uiw:delete" width="16" height="16"/></button>
         </ActionTip>
         <ActionTip v-if="summary && emailStore.contentData.showStar" :label="t(summary.isStar ? 'unstar' : 'star')">
-          <span class="star">
-            <Icon class="icon" @click="changeStar" v-if="summary.isStar" icon="fluent-color:star-16" width="20" height="20"/>
-            <Icon class="icon" @click="changeStar" v-else icon="solar:star-line-duotone" width="18.5" height="18.5"/>
-          </span>
+          <button type="button" class="message-action" :aria-label="t(summary.isStar ? 'unstar' : 'star')" :aria-pressed="!!summary.isStar" @click="changeStar">
+            <Icon v-if="summary.isStar" icon="fluent-color:star-16" width="20" height="20"/>
+            <Icon v-else icon="solar:star-line-duotone" width="19" height="19"/>
+          </button>
         </ActionTip>
         <ActionTip v-if="emailStore.contentData.showReply" :label="t('reply')">
-          <Icon class="icon" @click="openReply" icon="fluent-mdl2:reply" width="19" height="19" />
+          <button type="button" class="message-action" :aria-label="t('reply')" @click="openReply"><Icon class="icon" icon="fluent-mdl2:reply" width="19" height="19" /></button>
         </ActionTip>
         <ActionTip v-if="emailStore.contentData.showReply" :label="t('forward')">
-          <Icon class="icon" @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
+          <button type="button" class="message-action" :aria-label="t('forward')" @click="openForward"><Icon class="icon" icon="iconoir:arrow-up-right" width="20" height="20" /></button>
         </ActionTip>
         <folder-menu v-if="canMove" :folders="emailStore.folders" :current-id="email.folderId"
                      :moving="moving" @move="handleMove" />
@@ -30,17 +30,15 @@
         </ActionTip>
       </div>
     </div>
-    <div></div>
-    <el-scrollbar class="scrollbar">
+    <el-scrollbar ref="messageScrollbar" class="scrollbar">
       <div class="container">
-        <div class="email-title">
-          {{ email.subject }}
-        </div>
+        <h1 class="email-title">
+          {{ email.subject || $t('subject') }}
+        </h1>
         <div class="content">
           <div class="email-info">
             <div class="address-meta">
               <div class="send">
-                <span class="mail-avatar" :class="'tone-' + senderTone">{{ senderInitial }}</span>
                 <div class="send-name" ref="sendNameRef" :class="{ 'is-wrapped': senderWrapped }">
                   <span class="send-name-title">{{ email.name }}</span>
                   <span class="send-email">&lt;{{ email.sendEmail }}&gt;</span>
@@ -75,16 +73,16 @@
             <div class="att-box">
 
               <div class="att-item" v-for="att in email.attList" :key="att.attId">
-                <div class="att-icon" @click="showImage(att.key)">
+                <button type="button" class="att-icon" :aria-label="t('preview') + ' ' + att.filename" :disabled="!isImage(att.filename)" @click="showImage(att.key)">
                   <Icon v-bind="getIconByName(att.filename)" />
-                </div>
-                <div class="att-name" @click="showImage(att.key)">
+                </button>
+                <button type="button" class="att-name" :title="att.filename" :aria-label="t('preview') + ' ' + att.filename" :disabled="!isImage(att.filename)" @click="showImage(att.key)">
                   {{ att.filename }}
-                </div>
+                </button>
                 <div class="att-size">{{ formatBytes(att.size) }}</div>
                 <div class="opt-icon att-icon">
-                  <Icon v-if="isImage(att.filename)" icon="hugeicons:view" width="22" height="22" @click="showImage(att.key)"/>
-                  <a :href="cvtR2Url(att.key)" download>
+                  <button v-if="isImage(att.filename)" type="button" class="attachment-preview" :aria-label="t('preview') + ' ' + att.filename" @click="showImage(att.key)"><Icon icon="hugeicons:view" width="22" height="22"/></button>
+                  <a :href="cvtR2Url(att.key)" download :aria-label="att.filename">
                     <Icon icon="system-uicons:push-down" width="22" height="22"/>
                   </a>
                 </div>
@@ -92,6 +90,10 @@
             </div>
           </div>
         </div>
+      </div>
+      <div class="message-footer" v-if="emailStore.contentData.showReply && detail">
+        <el-button @click="openReply"><Icon icon="fluent-mdl2:reply" width="17" height="17"/>{{ t('reply') }}</el-button>
+        <el-button @click="openForward"><Icon icon="iconoir:arrow-up-right" width="18" height="18"/>{{ t('forward') }}</el-button>
       </div>
     </el-scrollbar>
     <el-image-viewer
@@ -121,16 +123,13 @@ import {starAdd, starCancel} from "@/request/star.js";
 import {getExtName, formatBytes} from "@/utils/file-utils.js";
 import {cvtR2Url,toOssDomain} from "@/utils/convert.js";
 import {getIconByName} from "@/utils/icon-utils.js";
-import {avatarInitial, avatarTone} from "@/utils/avatar.js";
 import {useSettingStore} from "@/store/setting.js";
 import {allEmailDelete} from "@/request/all-email.js";
-import {useUiStore} from "@/store/ui.js";
 import {useWriterStore} from "@/store/writer.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
 const { t } = useI18n()
 
-const uiStore = useUiStore();
 const writerStore = useWriterStore();
 const settingStore = useSettingStore();
 const accountStore = useAccountStore();
@@ -146,10 +145,11 @@ const srcList = reactive([])
 
 
 const summary = computed(() => emailStore.contentData.email)
-const admin = route.params.mailbox === 'all-mail'
+const admin = computed(() => route.params.mailbox === 'all-mail')
+const messageScrollbar = ref(null)
 const userId = useUserStore().user.userId
 const readDetail = useMailDetail()
-const detail = ref(emailStore.openDetail(summary.value?.emailId, admin, userId))
+const detail = ref(null)
 // 列表提供当前邮件状态，缓存的详情只补充正文和附件。
 const email = computed(() => {
   if (!detail.value) return summary.value
@@ -157,34 +157,38 @@ const email = computed(() => {
   return { ...detail.value, ...summary.value, content, text, attList }
 })
 
-onMounted(async () => {
-  // 先显示列表中的邮件头，正文与附件就绪后再替换。
-  if (!detail.value) {
-    const source = router.currentRoute.value
-    const id = summary.value?.emailId
-    if (!id) return router.replace({name: 'email'})
-    await readDetail(id, admin)
-    if (source !== router.currentRoute.value || id !== summary.value?.emailId) return
-    detail.value = emailStore.openDetail(id, admin, userId)
-    if (!detail.value) {
-      if (window.history.state?.back) return router.back()
-      return router.replace({name: 'email'})
-    }
-    await nextTick()
+// The reader stays mounted in split view, so each selection must load its own body.
+watch([() => summary.value?.emailId, admin], async ([id, isAdmin], previous, onCleanup) => {
+  let cancelled = false
+  onCleanup(() => { cancelled = true })
+  detail.value = null
+  if (!id) return router.replace({name: 'email'})
+  let loaded = emailStore.openDetail(id, isAdmin, userId)
+  if (!loaded) {
+    await readDetail(id, isAdmin)
+    if (cancelled || id !== summary.value?.emailId) return
+    loaded = emailStore.openDetail(id, isAdmin, userId)
   }
+  if (cancelled) return
+  if (!loaded) {
+    if (window.history.state?.back) return router.back()
+    return router.replace({name: 'email'})
+  }
+  detail.value = loaded
+  await nextTick()
+  if (cancelled) return
+  messageScrollbar.value?.setScrollTop(0)
+  updateSenderWrap()
+  if (emailStore.contentData.showUnread && !isAdmin && summary.value?.unread === EmailUnreadEnum.UNREAD) {
+    emailRead([id]).then(() => emailStore.updateCachedEmail(id, {unread: EmailUnreadEnum.READ})).catch(console.error)
+  }
+}, {immediate: true})
+
+onMounted(() => {
   senderResizeObserver = new ResizeObserver(updateSenderWrap)
   if (sendNameRef.value) senderResizeObserver.observe(sendNameRef.value)
   nextTick(updateSenderWrap)
-  const {emailId, unread} = email.value
-  if (emailStore.contentData.showUnread && !admin && unread === EmailUnreadEnum.UNREAD) {
-    emailRead([emailId]).then(() => {
-      emailStore.updateCachedEmail(emailId, {unread: EmailUnreadEnum.READ})
-    }).catch(console.error)
-  }
 })
-
-const senderInitial = computed(() => avatarInitial(email.value?.name || email.value?.sendEmail))
-const senderTone = computed(() => avatarTone(email.value?.name || email.value?.sendEmail))
 
 const ccText = computed(() => formateReceive(email.value?.cc))
 
@@ -248,7 +252,7 @@ function handleKeyDown(event) {
   if (document.querySelector('.el-message-box')) return;
   const writeBox = document.querySelector('.write-box');
   if (writeBox && writeBox.offsetParent !== null) return;
-  // 写信面板铺在主内容区上，此时 Escape 由写信页自己处理
+  // The floating composer handles Escape while it is open.
   if (document.querySelector('.compose-page')) return;
   handleBack();
 }
@@ -348,299 +352,68 @@ async function handleDelete() {
 }
 </script>
 <style scoped lang="scss">
-.box {
-  height: 100%;
-  overflow: hidden;
+.box { height: 100%; overflow: hidden; background: var(--mail-surface); color: var(--mail-ink); }
+.header-actions { height: 56px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--mail-border); color: var(--mail-muted); }
+.message-action { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; color: var(--mail-muted); cursor: pointer; }
+.message-action:hover { background: var(--mail-hover); color: var(--mail-accent); }
+.actions-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+/* 分栏阅读时列表始终可见，不需要返回箭头；窄屏仍保留返回。 */
+@media (min-width: 1200px) { .back-action { display: none; } }
+.header-actions .icon { cursor: pointer; transition: color .15s; }
+.header-actions .icon:hover { color: var(--mail-accent); }
+.restore-button, .star { padding: 0; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 32px; }
+.scrollbar { height: calc(100% - 56px); width: 100%; }
+.container { max-width: 920px; margin: 0 auto; padding: 28px 28px 0; font-size: 14px; }
+.email-title { font-size: 23px; line-height: 1.45; font-weight: 500; letter-spacing: -.025em; margin: 0 0 28px; overflow-wrap: anywhere; }
+.content { display: flex; flex-direction: column; min-width: 0; }
+.email-info { border-bottom: 1px solid var(--mail-border); padding-bottom: 20px; margin-bottom: 28px; }
+.address-meta { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 20px; align-items: start; }
+.send { display: flex; align-items: center; margin-bottom: 6px; min-width: 0; }
+.send-name { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; min-width: 0; font-size: 12px; color: var(--mail-muted); }
+.send-name-title { color: var(--mail-ink); font-size: 14px; font-weight: 600; }
+.send-email { max-width: 100%; overflow-wrap: anywhere; }
+.send-name.is-wrapped .send-name-title { order: 1; }
+.send-name.is-wrapped .sent-via { order: 2; }
+.send-name.is-wrapped .send-email { order: 3; flex-basis: 100%; }
+.receive { display: flex; align-items: baseline; min-width: 0; padding-left: 0; margin-bottom: 4px; font-size: 12px; }
+.source { flex: none; min-width: 3.9em; padding-right: 10px; color: var(--mail-muted); }
+.receive-email { max-width: 720px; overflow-wrap: anywhere; color: var(--mail-muted); }
+.date { grid-column: 2; grid-row: 1 / span 3; padding-top: 2px; color: var(--mail-muted); font-size: 12px; white-space: nowrap; }
+@media(min-width: 1200px) and (max-width: 1650px) { .address-meta { grid-template-columns: minmax(0,1fr); } .date { grid-column: 1; grid-row: auto; padding-top: 5px; } }
+.email-msg { max-width: 560px; margin-top: 14px; border-radius: 10px; }
+.email-text { font-family: inherit; font-size: 14px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.shadow-html { position: relative; }
+.shadow-html::after { content: ''; position: absolute; inset: 0; background: var(--message-block-color); pointer-events: none; }
+.bottom-distance { margin-bottom: 20px; }
+.att { margin: 28px 0; padding-top: 20px; border-top: 1px solid var(--mail-border); }
+.att-title { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; font-size: 13px; font-weight: 600; }
+.att-title span:last-child { color: var(--mail-muted); font-size: 12px; font-weight: 400; }
+.att-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; max-width: 900px; }
+.att-item { display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; align-items: center; gap: 10px; padding: 14px; min-width: 0; background: var(--mail-canvas); border: 1px solid var(--mail-border); border-radius: 12px; transition: background .15s, border-color .15s; }
+.att-item:hover { background: var(--mail-hover); border-color: var(--mail-accent); }
+.att-icon { display: flex; align-items: center; color: inherit; cursor: pointer; }
+button.att-icon:disabled, .att-name:disabled { cursor: default; opacity: 1; }
+.attachment-preview { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; color: var(--mail-muted); cursor: pointer; }
+.attachment-preview:hover { background: var(--mail-accent-soft); color: var(--mail-accent); }
+.att-name { font-size: 12px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mail-ink); cursor: pointer; }
+.att-size { color: var(--mail-muted); font-size: 11px; white-space: nowrap; }
+.opt-icon { gap: 8px; color: var(--mail-muted); }
+.opt-icon a { display: inline-flex; align-items: center; color: inherit; }
+.opt-icon a:hover { color: var(--mail-accent); }
+.message-footer { display: flex; align-items: center; gap: 10px; max-width: 920px; padding: 20px 28px 32px; margin: 0 auto; }
+.message-footer .el-button { margin: 0; border-radius: 8px; padding: 10px 20px; height: 40px; }
+.message-footer svg { margin-right: 8px; }
+@media (max-width: 767px) {
+  .header-actions { height: 52px; padding: 0 16px; }
+  .actions-right { gap: 16px; }
+  .scrollbar { height: calc(100% - 52px); }
+  .container { padding: 20px 18px 0; }
+  .email-title { font-size: 21px; margin-bottom: 22px; }
+  .address-meta { grid-template-columns: minmax(0,1fr); }
+  .date { grid-column: 1; grid-row: auto; padding: 5px 0 0; font-size: 11px; }
+  .receive { padding-left: 0; }
+  .email-info { margin-bottom: 22px; }
+  .att-item { padding: 12px; gap: 8px; }
+  .message-footer { padding: 16px 18px 28px; }
 }
-
-.header-actions {
-  height: 48px;
-  padding: 0 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  box-shadow: var(--header-actions-border);
-  font-size: 18px;
-  color: var(--regular-text-color);
-
-  .actions-right {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-  }
-
-  .restore-button {
-    padding: 0;
-    border: none;
-    height: 20px;
-  }
-
-  .star {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 21px;
-  }
-  .icon {
-    cursor: pointer;
-    transition: color 0.15s ease;
-  }
-  .icon:hover {
-    color: var(--el-color-primary);
-  }
-}
-
-
-.scrollbar {
-  height: calc(100% - 48px);
-  width: 100%;
-}
-
-.container {
-  font-size: 14px;
-  padding-left: 28px;
-  padding-right: 28px;
-  padding-top: 18px;
-  @media (max-width: 1023px) {
-    padding-left: 16px;
-    padding-right: 16px;
-    padding-top: 14px;
-  }
-
-  .email-title {
-    font-size: 19px;
-    font-weight: 600;
-    line-height: 1.45;
-    letter-spacing: -0.005em;
-    margin-bottom: 16px;
-    word-break: break-word;
-  }
-
-  .htm-scrollbar {
-  }
-
-  .content {
-    display: flex;
-    flex-direction: column;
-
-    .att {
-      margin-top: 26px;
-      margin-bottom: 26px;
-      border: 1px solid var(--light-border-color);
-      padding: 12px 14px 14px;
-      border-radius: 10px;
-      width: fit-content;
-      .att-box {
-        min-width: min(410px,calc(100vw - 60px));
-        max-width: 600px;
-        display: grid;
-        gap: 8px;
-        grid-template-rows: 1fr;
-      }
-
-      .att-title {
-        margin-bottom: 10px;
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        font-size: 13px;
-        span:first-child {
-          font-weight: 600;
-        }
-        span:last-child {
-          font-size: 12px;
-          color: var(--secondary-text-color);
-        }
-      }
-
-      .att-item {
-        cursor: pointer;
-        div {
-          align-self: center;
-        }
-        background: var(--light-ill);
-        border: 1px solid transparent;
-        padding: 7px 10px;
-        border-radius: 7px;
-        align-self: start;
-        display: grid;
-        grid-template-columns: auto 1fr auto auto;
-        transition: background 0.15s ease, border-color 0.15s ease;
-
-        &:hover {
-          background: var(--mail-hover);
-          border-color: var(--light-border-color);
-        }
-        .att-icon {
-          display: grid;
-        }
-
-        .att-size {
-          color: var(--secondary-text-color);
-        }
-
-        .att-name {
-          margin-left: 8px;
-          margin-right: 8px;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          word-break: break-all;
-        }
-
-        .att-image {
-          width: 60px;
-          height: 60px;
-          object-fit: contain;
-        }
-
-        .opt-icon {
-          padding-left: 10px;
-          color: var(--secondary-text-color);
-          align-items: center;
-          display: flex;
-          gap: 8px;
-          cursor: pointer;
-          a {
-            color: var(--secondary-text-color);
-            align-items: center;
-            display: flex;
-          }
-        }
-      }
-    }
-
-    .email-info {
-
-      border-bottom: 1px solid var(--light-border-color);
-      margin-bottom: 22px;
-      padding-bottom: 14px;
-      @media (max-width: 1024px) {
-        margin-bottom: 16px;
-      }
-
-      > div:first-child {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        column-gap: 18px;
-        align-items: start;
-      }
-
-      .date {
-        grid-column: 2;
-        grid-row: 1 / span 2;
-        color: var(--secondary-text-color);
-        font-size: 12.5px;
-        white-space: nowrap;
-        padding-top: 1px;
-      }
-
-      .email-msg {
-        max-width: 400px;
-        width: fit-content;
-        margin-top: 10px;
-        margin-bottom: 4px;
-      }
-
-      .send {
-        display: flex;
-        align-items: center;
-        margin-bottom: 6px;
-        min-width: 0;
-
-        .mail-avatar {
-          width: 36px;
-          height: 36px;
-          font-size: 15px;
-          margin-right: 12px;
-        }
-
-        .send-name {
-          color: var(--secondary-text-color);
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          column-gap: 6px;
-          min-width: 0;
-          font-size: 13px;
-
-          .send-email {
-            max-width: 100%;
-            overflow-wrap: anywhere;
-          }
-
-          &.is-wrapped {
-            .send-name-title {
-              order: 1;
-            }
-
-            .sent-via {
-              order: 2;
-            }
-
-            .send-email {
-              order: 3;
-              flex-basis: 100%;
-            }
-          }
-        }
-
-        .send-name-title {
-          color: var(--el-text-color-primary);
-          font-weight: 600;
-          font-size: 15px;
-        }
-      }
-
-      .receive {
-        margin-bottom: 4px;
-        padding-left: 48px;
-        display: flex;
-        align-items: baseline;
-        min-width: 0;
-        .receive-email {
-          max-width: 700px;
-          word-break: break-word;
-          font-size: 13px;
-        }
-        span:nth-child(2) {
-          color: var(--regular-text-color);
-        }
-      }
-
-      .source {
-        white-space: nowrap;
-        font-weight: 500;
-        font-size: 12px;
-        color: var(--secondary-text-color);
-        padding-right: 12px;
-        min-width: 3.9em;
-      }
-    }
-  }
-}
-
-.shadow-html::after  {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: var(--message-block-color); /* 半透明黑色蒙层 */
-  pointer-events: none; /* 不影响点击 */
-}
-
-.email-text {
-  font-family: inherit;
-  white-space: pre-wrap;
-  word-break: break-word;
-  margin: 0;
-}
-
-.bottom-distance {
-  margin-bottom: 30px;
-}
-
-
 </style>

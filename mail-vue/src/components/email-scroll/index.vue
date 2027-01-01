@@ -1,8 +1,9 @@
 <template>
-  <div class="email-container">
+  <div class="email-container" :class="{ 'compact-list': compactList }">
     <div class="header-actions">
       <el-checkbox
           v-model="checkAll"
+          :aria-label="t('all')"
           :indeterminate="isIndeterminate"
           :disabled="!emailList.length || loading"
           @change="handleCheckAllChange"
@@ -10,13 +11,13 @@
       </el-checkbox>
       <div class="header-left" :style="'padding-left:' + actionLeft">
 
-        <Icon class="icon reload" icon="ion:reload" width="18" height="18" @click="refresh"/>
+        <button type="button" class="toolbar-button" :aria-label="t('refresh')" @click="refresh"><Icon icon="ion:reload" width="18" height="18"/></button>
         <slot name="first"></slot>
         <ActionTip v-if="checkedEmailCount && canDelete" :label="t(type === 'trash' ? 'deletePermanently' : 'delete')">
-          <Icon class="icon delete" icon="uiw:delete" width="16" height="16" @click="handleDelete"/>
+          <button type="button" class="toolbar-button" :aria-label="t(type === 'trash' ? 'deletePermanently' : 'delete')" @click="handleDelete"><Icon class="icon delete" icon="uiw:delete" width="16" height="16"/></button>
         </ActionTip>
         <ActionTip v-if="showUnread && selectedReceivedIds.length" :label="t('markAsRead')">
-          <Icon class="icon delete" icon="fluent:mail-read-20-regular" width="21" height="21" @click="handleRead"/>
+          <button type="button" class="toolbar-button" :aria-label="t('markAsRead')" @click="handleRead"><Icon class="icon delete" icon="fluent:mail-read-20-regular" width="21" height="21"/></button>
         </ActionTip>
         <folder-menu v-if="checkedEmailCount && canMove" :folders="emailStore.folders" :moving="moving"
                      :current-id="selectedFolderId" :email-ids="getSelectedMailsIds()" @move="moveMessages($event, getSelectedMailsIds())" />
@@ -47,7 +48,10 @@
                         :key="keyCount"
         >
           <template #default="{ data: item, index }" >
-            <div :class="['email-row', props.type, { 'right-checked': item.rightChecked }]"
+            <div :class="['email-row', props.type, { 'right-checked': item.rightChecked, 'is-active': emailStore.contentData.email?.emailId === item.emailId && route.name === 'content' }]"
+                 role="button" tabindex="0"
+                 @keydown.enter.self.prevent="jumpDetails(item)"
+                 @keydown.space.self.prevent="jumpDetails(item)"
                  :data-checked="item.checked"
                  :data-unread="item.unread === EmailUnreadEnum.UNREAD && showUnread"
                  @pointerenter="schedulePrefetch($event, item.emailId)"
@@ -60,14 +64,14 @@
             >
               <el-checkbox :class=" props.type === 'all-email' ? 'all-email-checkbox' : 'checkbox'"
                            v-model="item.checked"
+                           :aria-label="item.subject || item.name || t('subject')"
                            :disabled="!item.checked && isSelectMax"
                            @click.stop></el-checkbox>
-              <div @click.stop="starChange(item)" class="pc-star" v-if="showStar">
+              <button type="button" @click.stop="starChange(item)" class="pc-star" v-if="showStar" :aria-label="t(item.isStar ? 'unstar' : 'star')" :aria-pressed="!!item.isStar">
                 <Icon v-if="item.isStar" icon="fluent-color:star-16" width="20" height="20"/>
                 <Icon v-else icon="solar:star-line-duotone" width="18" height="18"/>
-              </div>
-              <div v-if="!showStar"></div>
-              <div class="mail-avatar" :class="'tone-' + (item.avatarTone || 0)">{{ item.avatarText }}</div>
+              </button>
+              <div v-if="!showStar" class="star-spacer"></div>
               <div class="title" :class="accountShow ? 'title-column' : 'title-column'">
 
                 <div class="email-sender" :style=" (showStatus ? 'gap: 10px;' : '') + ((item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : '')">
@@ -79,7 +83,6 @@
                   <div v-else></div>
                   <span class="name">
                     <span>
-                      <div class="unread" v-if="isMobile && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
                       <slot name="name" :email="item"><span v-html="item.nameHtml"></span></slot>
                     </span>
                     <span>
@@ -91,7 +94,6 @@
                 <div>
                   <div class="email-text">
                     <span class="email-subject" :style="(item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : ''">
-                      <div class="unread" v-if="!isMobile && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
                       <span v-if="item.code" class="code-tag" @click.stop="copyCode(item.code)">[{{ t('codeLabel') }}{{ item.code }}]</span>
                       <span class="subject-text">
                         <slot name="subject" :email="item" >
@@ -148,7 +150,7 @@
                        :showUserInfo="showUserInfo"
                        :type="type"/>
       <div class="empty" v-if="noLoading && emailList.length === 0 && !loading">
-        <el-empty :image-size="isMobile ? 120 : null" :description="$t('noMessagesFound')"/>
+        <el-empty :image-size="88" :description="$t('noMessagesFound')"><template #image><div class="empty-mail-icon"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 13 3-8h12l3 8v6H3z"/><path d="M3 13h5l2 3h4l2-3h5M9 9h6"/></svg></div></template></el-empty>
       </div>
     </div>
     <el-dropdown
@@ -271,11 +273,12 @@
 
 <script setup>
 import ActionTip from '@/components/email-scroll/action-tip.vue'
+import {useRoute} from 'vue-router'
 import {Icon} from "@iconify/vue";
 import {useMailDetail} from '@/composables/useMailDetail.js'
 import {useMailActions} from '@/composables/useMailActions.js'
 import skeletonBlock from "@/components/email-scroll/skeleton/index.vue"
-import {computed, onActivated, onDeactivated, reactive, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
+import {computed, inject, onActivated, onDeactivated, reactive, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
 import {useAccountStore} from '@/store/account.js'
 import FolderMenu from './folder-menu.vue'
 import {useEmailStore} from "@/store/email.js";
@@ -284,7 +287,6 @@ import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
 import {sleep} from "@/utils/time-utils.js"
 import {fromNow} from "@/utils/day.js";
-import {avatarInitial, avatarTone} from "@/utils/avatar.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
 import {hasPerm} from '@/perm/perm.js'
@@ -383,7 +385,9 @@ const scrollbarRef = ref(null)
 const isMacOS = /Mac/.test(navigator.platform) && navigator.maxTouchPoints <= 1
 let reqLock = false
 let refreshPending = false
-let isMobile = ref(innerWidth < 1367)
+const route = useRoute()
+const compactList = inject('compactMailList', ref(false))
+let isMobile = ref(innerWidth < 1200)
 let skeletonRows = 0
 const timePaddingRight = ref('');
 const keyCount = ref(0);
@@ -431,7 +435,7 @@ defineExpose({
 onActivated(() => {
   requestAnimationFrame(() => {
     const index = scrollTop / itemHeight.value
-    scrollbarRef.value?.scrollTo(index);
+    scrollbarRef.value?.scrollTo?.(index);
   })
 })
 
@@ -450,7 +454,7 @@ onUnmounted(() => {
 getEmailList()
 
 useEventListener(window, 'resize', () => {
-  isMobile.value = innerWidth < 1367
+  isMobile.value = innerWidth < 1200
 })
 
 function onScroll(e) {
@@ -467,8 +471,9 @@ const list = computed(() => {
 })
 
 const itemHeight = computed(() => {
+    if (compactList.value) return props.type === 'all-email' ? 128 : 92;
     if (props.type === 'all-email') {
-      return isMobile.value ? 136 : 72;
+      return isMobile.value ? 136 : 88;
     } else  {
       return isMobile.value ? 88 : 56;
     }
@@ -937,7 +942,7 @@ function getEmailList(refresh = false) {
 
     handleList(list);
     emailList.push(...list);
-    if (refresh) scrollbarRef.value?.setScrollTop(0);
+    if (refresh) scrollbarRef.value?.scrollTo?.(0);
 
     noLoading.value = props.type === 'draft' || data.list.length < queryParam.size;
     followLoading.value = !noLoading.value;
@@ -975,8 +980,6 @@ function handleList(list) {
       email.statusIcon.color = 'var(--el-color-info)'
       email.statusIcon.content = t('deletedMailStatus', {status: email.statusIcon.content})
     }
-    email.avatarText = avatarInitial(email.name || email.sendEmail)
-    email.avatarTone = avatarTone(email.name || email.sendEmail)
     applyHighlight(email);
   })
 }
@@ -1008,7 +1011,7 @@ watch([() => props.searchParams.text, () => props.searchParams.type], () => {
 function refresh() {
   emit('refresh-before')
   if (props.skeleton) {
-    scrollbarRef.value.setScrollTop(0)
+    scrollbarRef.value?.scrollTo?.(0)
   }
   checkAll.value = false;
   isIndeterminate.value = false;
@@ -1060,525 +1063,127 @@ function renderHighlight(value, field) {
 
 </script>
 <style lang="scss" scoped>
-:deep(.search-hit) {
-  background-color: var(--search-hit-background);
-  color: inherit;
-  padding: 0;
-  border-radius: 2px;
-}
-
-
 .email-container {
+  --mail-checkbox-width: 48px;
+  --mail-star-width: 32px;
+  --mail-sender-width: clamp(130px, 15vw, 200px);
   display: grid;
-  grid-template-rows: auto 1fr;
-  padding: 0;
-  font-size: 14px;
-  color: var(--el-text-color-primary);
-  overflow: hidden;
-  height: 100%;
+  grid-template-rows: 56px minmax(0, 1fr);
+  height: 100%; min-width: 0; overflow: hidden;
+  color: var(--mail-ink); background: var(--mail-surface); font-size: 14px;
 }
-
-.scroll {
-  margin: 0;
-  height: 100%;
-  overflow: hidden;
-
-  .virtual {
-    will-change: scroll-position;
-  }
-
-  .empty {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    height: 100%;
-    width: 100%;
-  }
-
-  .noLoading {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding: 15px 0 0 0;
-    color: var(--secondary-text-color);
-  }
-
-  .follow-loading {
-    height: 60px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-  }
-
-  .loading {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    background: var(--loadding-background);
-    height: 100%;
-    width: 100%;
-    position: absolute;
-    z-index: 1;
-    top: 0;
-    left: 0;
-  }
-
-  .loading-show {
-    transition: all 200ms ease 200ms;
-    opacity: 1;
-  }
-
-  .loading-hide {
-    pointer-events: none;
-    transition: var(--loading-hide-transition);
-    opacity: 0;
-  }
-}
-
+:deep(.search-hit) { background: var(--search-hit-background); color: inherit; border-radius: 3px; }
+.scroll { min-height: 0; height: 100%; overflow: hidden; }
+.virtual { overscroll-behavior: contain; }
+.empty { display: grid; place-items: center; height: 100%; min-height: 180px; }
+.empty-mail-icon { display: grid; place-items: center; width: 88px; height: 88px; border-radius: 12px; background: var(--mail-canvas); color: var(--mail-accent); }
+.empty :deep(.el-empty__description p) { color: var(--mail-muted); font-size: 14px; }
+.noLoading { display: grid; place-items: center; height: 64px; color: var(--mail-muted); font-size: 12px; }
 :deep(.email-row) {
-  display: flex;
-  padding: 0 14px 0 0;
-  justify-content: space-between;
-  box-shadow: var(--header-actions-border);
-  cursor: pointer;
-  align-items: center;
-  position: relative;
-  transition: background 0.12s ease;
-  height: 56px;
-  background: var(--mail-read-bg);
-  @media (max-width: 1366px) {
-    height: 88px;
+  display: flex; align-items: center; height: 56px; padding: 0 20px 0 0;
+  position: relative; cursor: pointer; background: var(--mail-read-bg, var(--mail-canvas));
+  box-shadow: inset 0 -1px 0 var(--mail-border); transition: background .15s, box-shadow .15s;
+  min-width: 0;
+  &:focus-visible { outline: 2px solid var(--mail-accent); outline-offset: -2px; }
+  &[data-unread="true"] { background: var(--mail-surface); }
+  &:hover { background: var(--mail-hover); box-shadow: inset 0 1px 0 var(--mail-border), inset 0 -1px 0 var(--mail-border); }
+  &[data-checked="true"], &.right-checked { background: var(--mail-accent-soft); }
+  &.is-active { background: var(--mail-selected); box-shadow: inset 3px 0 0 var(--mail-accent), inset 0 -1px 0 var(--mail-border); }
+  &.all-email { height: 88px; }
+  .checkbox, .all-email-checkbox { display: flex; align-items: center; justify-content: center; flex: 0 0 var(--mail-checkbox-width); margin: 0; padding: 0; }
+  .title { display: grid; grid-template-columns: var(--mail-sender-width) minmax(0, 1fr); column-gap: 14px; align-items: center; flex: 1; min-width: 0; }
+  .title > div { min-width: 0; }
+  .email-sender { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; min-width: 0; color: var(--mail-ink); font-size: 14px; }
+  .email-status { display: flex; align-items: center; }
+  .name { min-width: 0; }
+  .name > span:first-child { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name > span:last-child, .phone-time { display: none; }
+  .email-text { display: flex; align-items: center; min-width: 0; gap: 10px; }
+  .email-subject { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 72%; white-space: nowrap; }
+  .subject-text, .email-content { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .email-content { flex: 1; color: var(--mail-muted); font-size: 13px; }
+  .code-tag { flex: 0 0 auto; max-width: 156px; padding: 2px 6px; border-radius: 5px; background: var(--mail-accent-soft); color: var(--mail-accent); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+  .email-right, .email-right-skeleton { display: flex; align-items: center; justify-content: flex-end; flex: 0 0 auto; padding-left: 18px; font-size: 12px; color: var(--mail-muted); white-space: nowrap; }
+  &[data-unread="true"] .email-time { color: var(--mail-ink); }
+  .user-info { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 6px; color: var(--mail-muted); font-size: 12px; }
+  .user-info .user, .user-info .account { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 240px; }
+  .user-info span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .user-info svg { display: block; width: 16px; height: 16px; }
+  .name-skeleton { width: min(130px, 100%); height: 14px; }
+  .email-text-skeleton { min-width: 0; }
+  .text-skeleton-one { width: 80%; height: 14px; }
+  .text-skeleton-two { display: none; }
+  @media (pointer: coarse) { user-select: none; }
+}
+.pc-star { display: inline-flex; align-items: center; justify-content: center; width: var(--mail-star-width); height: 34px; flex: 0 0 var(--mail-star-width); border-radius: 50%; padding: 0; color: var(--mail-muted); cursor: pointer; }
+.pc-star:hover { background: var(--mail-accent-soft); color: var(--mail-accent); }
+.star-spacer { width: var(--mail-star-width); flex: 0 0 var(--mail-star-width); }
+.phone-star { display: none; }
+.header-actions { display: grid; grid-template-columns: 20px minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 0 20px 0 18px; border-bottom: 1px solid var(--mail-border); color: var(--mail-muted); }
+.header-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.header-right { display: flex; align-items: center; gap: 16px; min-width: 0; font-size: 12px; }
+.email-count { white-space: nowrap; color: var(--mail-muted); }
+.trash-cleanup-hint { color: var(--mail-muted); font-size: 12px; }
+.toolbar-button, .restore-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; padding: 0; color: var(--mail-muted); border-radius: 50%; cursor: pointer; }
+.toolbar-button:hover, .restore-button:hover { background: var(--mail-hover); color: var(--mail-accent); }
+.header-actions .icon { cursor: pointer; color: var(--mail-muted); }
+.header-actions .icon:hover { color: var(--mail-accent); }
+.email-context-menu { min-width: 190px; }
+.right-dropdown-item { display: flex; align-items: center; gap: 10px; }
+.move-submenu, .move-trigger { width: 100%; }
+.move-trigger { border: 0; background: transparent; font-family: inherit; }
+.move-trigger:hover, .move-trigger[aria-expanded="true"] { color: var(--mail-accent); background: var(--mail-accent-soft); }
+.move-arrow { margin-left: auto; }
+@media (max-width: 1199px) {
+  :deep(.email-row) {
+    height: 88px; padding-right: 16px;
+    &.all-email { height: 136px; }
+    .title, .title-column { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .email-sender { font-size: 14px; }
+    .name { display: flex; align-items: center; gap: 6px; }
+    .name > span:last-child { display: inline-flex; flex: none; }
+    .phone-time { display: inline; font-size: 11px; font-weight: 400; color: var(--mail-muted); padding-left: 10px; }
+    .email-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+    .email-subject { max-width: 100%; font-size: 13px; }
+    .email-content { font-size: 12px; }
+    .email-right, .email-right-skeleton { display: none; }
+    .text-skeleton-two { display: block; width: 95%; height: 12px; }
+    .text-skeleton-one { width: 65%; }
+    .user-info { flex-direction: column; gap: 2px; margin-top: 4px; }
+    .user-info .user, .user-info .account { max-width: 100%; }
   }
-
-  @media (pointer: coarse) {
-    /* 触屏 */
-    user-select: none;
-  }
-  &.all-email {
-    height: 72px;
-    .email-status {
-      align-self: start;
-    }
-    @media (max-width: 1366px) {
-      height: 136px;
-    }
-  }
-  .user-info {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 10px;
-    margin-top: 5px;
-    margin-bottom: 2px;
-    color: var(--email-scroll-content-color);
-    @media (max-width: 1366px) {
-      flex-direction: column;
-    }
-
-    .user, .account {
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-      transition: all 300ms;
-      line-height: 12px;
-      max-width: 300px;
-      min-width: 0;
-
-      @media (max-width: 1223px) {
-        max-width: 280px;
-      }
-
-      span:first-child {
-        position: relative;
-      }
-
-      span:last-child {
-        margin-left: 5px;
-        position: relative;
-        bottom: 5px;
-      }
-    }
-  }
-
-  .checkbox,
-  .all-email-checkbox {
-    display: flex;
-    box-sizing: border-box;
-    width: var(--mail-checkbox-width);
-    padding-left: 18px;
-    padding-right: 4px;
-    justify-content: center;
-  }
-
-  .all-email-checkbox {
-    @media (min-width: 1367px) {
-      justify-content: start;
-      height: 100%;
-      align-self: start;
-      padding-bottom: 30px;
-    }
-  }
-
-  @media (min-width: 1367px) {
-    // 没有星标的列表补上星标列宽度，让主题列与收件箱对齐。
-    &.draft .title,
-    &.all-email .title {
-      grid-template-columns: calc(var(--mail-sender-width) + var(--mail-star-width)) 1fr;
-    }
-  }
-
-  .title-column {
-    @media (max-width: 1366px) {
-      grid-template-columns: 1fr !important;
-      gap: 4px !important;
-    }
-  }
-
-  .title {
-    flex: 1;
-    display: grid;
-    grid-template-columns: var(--mail-sender-width) 1fr;
-    column-gap: 12px;
-    @media (max-width: 1366px) {
-      padding-right: 15px;
-    }
-    @media (max-width: 1366px) {
-      grid-template-columns: 1fr;
-      gap: 4px;
-    }
-
-    .email-sender {
-      color: var(--el-text-color-primary);
-      font-size: 14px;
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-
-      .email-status {
-        display: flex;
-        align-items: center;
-      }
-
-      .name {
-        display: grid;
-        gap: 5px;
-        grid-template-columns: auto 1fr;
-
-        > span:last-child {
-          display: flex;
-          align-items: center;
-        }
-
-        @media (min-width: 1366px) {
-          grid-template-columns: 1fr;
-          > span:last-child {
-            display: none;
-          }
-        }
-
-        > span:first-child {
-          overflow: hidden;
-          white-space: nowrap;
-          text-overflow: ellipsis;
-        }
-
-        .name-skeleton {
-          width: 150px;
-          height: 1rem;
-          @media (max-width: 767px) {
-            width: 130px;
-          }
-        }
-      }
-
-      .phone-time {
-        font-weight: normal;
-        font-size: 12px;
-        @media (min-width: 1367px) {
-          display: none;
-        }
-      }
-    }
-
-    .email-text-skeleton {
-      .text-skeleton-one {
-        width: 80%;
-        height: 16px;
-        @media (max-width: 1366px) {
-          width: 40%;
-        }
-        @media (max-width: 767px) {
-          width: 70%;
-        }
-      }
-
-      .text-skeleton-two {
-        width: min(300px, 100%);
-        height: 16px;
-        @media (min-width: 1367px) {
-          display: none;
-        }
-        @media (max-width: 1366px) {
-          width: 100%;
-        }
-      }
-    }
-
-    .email-text {
-      display: grid;
-      grid-template-columns: auto 1fr;
-      @media (max-width: 1366px) {
-        grid-template-columns: 1fr;
-      }
-
-      .email-subject {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        overflow: hidden;
-        white-space: nowrap;
-        min-width: 0;
-        @media (min-width: 1367px) {
-          padding-left: var(--mail-subject-padding);
-        }
-      }
-
-      .code-tag {
-        flex: 0 0 auto;
-        max-width: 170px;
-        height: 20px;
-        line-height: 20px;
-        font-size: 14px;
-        color: var(--el-text-color-primary);
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        cursor: pointer;
-      }
-
-      .subject-text {
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        min-width: 0;
-      }
-
-      .email-content {
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        padding-left: 10px;
-        font-size: 13px;
-        color: var(--email-scroll-content-color);
-        @media (max-width: 1366px) {
-          padding-left: 0;
-          margin-top: 0;
-        }
-      }
-    }
-  }
-
-
-  .email-right {
-    text-align: right;
-    font-size: 12px;
-    white-space: nowrap;
-    display: flex;
-    padding-left: 12px;
-    min-width: 76px;
-    justify-content: flex-end;
-    align-items: center;
-    color: var(--secondary-text-color);
-    @media (max-width: 1366px) {
-      display: none;
-    }
-  }
-
-  .email-right-skeleton {
-    @media (max-width: 1366px) {
-      display: none;
-    }
-  }
-
-  /* 未读比已读更亮一点，跟 Gmail 一致（暗色下反过来是更浅的底色） */
-  &[data-unread="true"] {
-    background: var(--mail-unread-bg);
-  }
-
-  .mail-avatar {
-    width: 32px;
-    height: 32px;
-    font-size: 13px;
-    margin-right: 14px;
-  }
-
-  &:hover {
-    background-color: var(--email-hover-background);
-    z-index: 0;
-  }
-
-  &.right-checked,
-  &.right-checked:hover {
-    background-color: var(--email-right-click-background);
-  }
-
-  &[data-checked="true"],
-  &[data-checked="true"]:hover,
-  &.right-checked[data-checked="true"],
-  &.right-checked[data-checked="true"]:hover {
-    background-color: var(--email-hover-background);
+  .pc-star, .star-spacer { display: none; }
+}
+.compact-list {
+  --mail-checkbox-width: 32px;
+  --mail-star-width: 26px;
+  .header-actions { padding: 0 14px 0 12px; gap: 8px; }
+  .header-left { gap: 4px; }
+  .trash-cleanup-hint { display: none; }
+  :deep(.email-row) {
+    height: 92px; padding: 10px 14px 10px 0; align-items: flex-start;
+    &.all-email { height: 128px; }
+    .checkbox, .all-email-checkbox { height: 100%; }
+    .pc-star, .star-spacer { align-self: center; }
+    .title { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; align-self: center; }
+    .email-sender { font-size: 13px; }
+    .phone-time { display: inline; font-size: 10px; padding-left: 5px; white-space: nowrap; color: var(--mail-muted); font-weight: 400; }
+    .email-text { display: grid; gap: 1px; }
+    .email-subject { max-width: 100%; font-size: 13px; }
+    .email-content { font-size: 12px; }
+    .email-right, .email-right-skeleton { display: none; }
+    .text-skeleton-two { display: block; width: 95%; height: 12px; }
+    .user-info { gap: 2px; flex-direction: column; margin-top: 2px; }
+    .user-info .user, .user-info .account { max-width: 100%; }
   }
 }
-
-
-.phone-star {
-  display: none;
+@media (max-width: 767px) {
+  .email-container { --mail-checkbox-width: 36px; grid-template-rows: 52px minmax(0,1fr); }
+  .header-actions { padding: 0 12px; gap: 8px; }
+  .header-left { gap: 10px; }
+  .header-right { gap: 6px; }
+  .trash-cleanup-hint.has-selection { display: none; }
+  .trash-cleanup-hint:has(+ .email-count) { max-width: 140px; }
 }
-
-.pc-star {
-  display: flex;
-  width: var(--mail-star-width);
-  color: var(--dark-border);
-}
-
-@media (max-width: 1366px) {
-  .pc-star {
-    display: none;
-  }
-  .phone-star {
-    display: block;
-    align-self: end;
-    padding-right: 16px;
-    padding-top: 8px;
-  }
-  .star-pd {
-    padding-top: 6px !important;
-  }
-}
-
-.email-time {
-  padding-right: v-bind(timePaddingRight);
-}
-
-:deep(.el-scrollbar__view) {
-  height: 100%;
-}
-
-.header-actions {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 12px;
-  height: 44px;
-  padding: 0 14px 0 18px;
-  box-shadow: var(--header-actions-border);
-  color: var(--regular-text-color);
-
-  .restore-button {
-    padding: 0;
-    border: none;
-    height: 20px;
-  }
-
-  .header-left {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    position: relative;
-    column-gap: 16px;
-    row-gap: 8px;
-    padding-left: 2px;
-    color: var(--el-text-color-primary);;
-  }
-
-  .header-right {
-    display: grid;
-    grid-template-columns: auto auto;
-    align-items: center;
-    height: 100%;
-    color: var(--el-text-color-primary);;
-
-    .trash-cleanup-hint {
-      margin-top: 0;
-
-      @media (width < 390px) {
-        &.has-selection {
-          display: none;
-        }
-      }
-
-      &:has(+ .email-count) {
-        margin-right: 15px;
-
-        @media (min-width: 1367px) {
-          margin-right: 20px;
-        }
-      }
-    }
-
-    .email-count {
-      white-space: nowrap;
-      font-size: 12px;
-      color: var(--secondary-text-color);
-    }
-  }
-
-  .icon {
-    font-size: 18px;
-    cursor: pointer;
-    transition: color 0.15s ease;
-  }
-
-  .icon:hover {
-    color: var(--el-color-primary);
-  }
-
-  .reload {
-    margin-left: 2px;
-  }
-
-  .more-icon {
-    margin-left: 14px;
-    color: var(--regular-text-color);
-  }
-}
-
-.email-context-menu {
-  min-width: 165px;
-}
-
-.right-dropdown-item {
-  display: flex;
-  gap: 10px;
-}
-
-.move-submenu,
-.move-trigger {
-  width: 100%;
-}
-
-.move-trigger {
-  border: 0;
-  background: transparent;
-  font-family: inherit;
-
-  &:hover, &[aria-expanded="true"] {
-    color: var(--el-dropdown-menuItem-hover-color);
-    background: var(--el-dropdown-menuItem-hover-fill);
-  }
-}
-
-.move-arrow {
-  margin-left: auto;
-}
-
-.unread {
-  height: 6px;
-  width: 6px;
-  background: var(--el-color-primary);
-  margin-bottom: 2px;
-  margin-right: 5px;
-  border-radius: 50%;
-  display: inline-block;
-  justify-content: center;
-}
-
+@media (max-width: 420px) { .trash-cleanup-hint.has-selection { display: none; } .header-right .email-count { font-size: 11px; } }
 </style>

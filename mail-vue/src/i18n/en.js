@@ -1,4 +1,9 @@
 const en = {
+    refresh: 'Refresh',
+    addAttachment: 'Add attachment',
+    clearFormatting: 'Clear formatting',
+    copyEmail: 'Copy email address',
+
     inbox: 'Inbox',
     folders: 'Folders',
     folderName: 'Folder name',
