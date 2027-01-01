@@ -1,7 +1,7 @@
 <template>
   <div class="email-list-box">
     <emailScroll ref="sysEmailScroll"
-                 :get-emailList="getEmailList"
+                 :get-email-list="getEmailList"
                  :email-delete="allEmailDelete"
                  :star-add="starAdd"
                  :star-cancel="starCancel"
@@ -53,27 +53,31 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import { settingConst, timeSortConst } from '@entity-const'
+import type { AllEmailListDto, EmailBatchDeleteDto } from '@entity/dto/email'
+import type {MailScroll} from '@/store/email'
+import type {EmailRow} from '@/types/email'
 import ActionTip from '@/components/email-scroll/action-tip.vue'
-import {trimMailSearch} from '@/utils/mail-search.js'
-import {starAdd, starCancel} from "@/request/star.js";
+import {trimMailSearch} from '@/utils/mail-search'
+import {starAdd, starCancel} from "@/request/star";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {defineOptions, reactive, ref, watch, onMounted, onBeforeUnmount} from "vue";
-import {useAllEmailStore} from "@/store/all-email.js";
-import {useEmailStore} from "@/store/email.js";
+import {useAllEmailStore} from "@/store/all-email";
+import {useEmailStore} from "@/store/email";
 import {
   allEmailList,
   allEmailDelete,
   allEmailBatchDelete,
   allEmailLatest
-} from "@/request/all-email.js";
+} from "@/request/all-email";
 import {Icon} from "@iconify/vue";
-import router from "@/router/index.js";
+import router from "@/router/index";
 import {useI18n} from 'vue-i18n';
-import {toUtc} from "@/utils/day.js";
-import {sleep} from "@/utils/time-utils.js";
-import {useSettingStore} from "@/store/setting.js";
-import {allEmailWs, isAutoRefreshEnabled} from "@/websocket/client.js";
+import {toUtc} from "@/utils/day";
+import {sleep} from "@/utils/time-utils";
+import {useSettingStore} from "@/store/setting";
+import {allEmailWs, isAutoRefreshEnabled} from "@/websocket/client";
 
 defineOptions({
   name: 'all-email'
@@ -83,11 +87,11 @@ const {t} = useI18n();
 const emailStore = useEmailStore();
 const allEmailStore = useAllEmailStore();
 const settingStore = useSettingStore();
-const clearTime = ref('')
-const sysEmailScroll = ref({})
+const clearTime = ref<[Date, Date] | null>(null)
+const sysEmailScroll = ref<MailScroll | null>(null)
 const showBathDelete = ref(false)
 const clearLoading = ref(false)
-let pullTimer = null
+let pullTimer: number | null = null
 
 onMounted(() => {
   // 全部邮件实时：连共享 hub，含无人收件；重连后补拉
@@ -114,11 +118,11 @@ function onRefreshSuccess() {
   allEmailWs.retryNow()
 }
 
-const params = reactive({
-  timeSort: 0,
+const params = reactive<Pick<AllEmailListDto, 'timeSort'>>({
+  timeSort: timeSortConst.DESC,
 })
 
-const clearParams = reactive({
+const clearParams = reactive<EmailBatchDeleteDto>({
   subject: '',
   sendEmail: '',
   sendName: '',
@@ -147,7 +151,7 @@ function closedClear() {
 watch(
   () => allEmailStore.searchParams,
   () => {
-    sysEmailScroll.value.refreshList?.()
+    sysEmailScroll.value?.refreshList?.()
   },
   {deep: true}
 )
@@ -187,15 +191,15 @@ function batchDelete() {
         plain: true
       })
       resetClearParams()
-      sysEmailScroll.value.refreshList();
+      sysEmailScroll.value?.refreshList();
     }).finally(() => {
       clearLoading.value = false
     })
   })
 }
 
-function rightSearch(type, value) {
-  const typeMap = {name: 'sender', user: 'user', account: 'account', subject: 'subject'}
+function rightSearch(type: string, value: string) {
+  const typeMap: Record<string, string> = {name: 'sender', user: 'user', account: 'account', subject: 'subject'}
   allEmailStore.setSearchParams({
     text: trimMailSearch(value),
     type: typeMap[type] || 'subject',
@@ -204,8 +208,8 @@ function rightSearch(type, value) {
   })
 }
 
-function jumpContent(email) {
-  emailStore.contentData.email = emailStore.toContentEmail(email)
+function jumpContent(email: EmailRow) {
+  emailStore.contentData.email = { ...email }
   emailStore.contentData.delType = 'physics'
   emailStore.contentData.showStar = false
   emailStore.contentData.showReply = false
@@ -213,19 +217,18 @@ function jumpContent(email) {
 }
 
 
-function getEmailList(emailId, size) {
+function getEmailList(emailId: number, size: number) {
   const search = allEmailStore.searchParams
-  return emailStore.fetchList(full => allEmailList({
+  return allEmailList({
     emailId,
     size,
-    full,
     timeSort: params.timeSort,
     type: search.status || 'all',
     text: search.text,
     searchType: search.type,
     startDate: search.startDate,
     endDate: search.endDate,
-  }))
+  })
 }
 
 // 短时间多条推送合并成一次补拉。
@@ -241,13 +244,13 @@ function schedulePullLatest() {
 
 // 按当前列表最新 id 拉取之后的新邮件并插入。
 async function pullLatest() {
-  const latestId = sysEmailScroll.value.latestEmail?.emailId
+  const latestId = sysEmailScroll.value?.latestEmail?.emailId
 
   if (!latestId && latestId !== 0) {
     return
   }
 
-  if (sysEmailScroll.value.firstLoad) {
+  if (sysEmailScroll.value?.firstLoad) {
     return
   }
 
@@ -269,15 +272,13 @@ async function pullLatest() {
       return
     }
 
-    emailStore.applyFullList(list)
-
     for (let email of list) {
-      sysEmailScroll.value.addItem(email)
+      sysEmailScroll.value?.addItem(email)
       await sleep(50)
     }
   } catch (e) {
-    if (e.code === 401 || e.code === 403) {
-      settingStore.settings.autoRefresh = 1;
+    if (e && typeof e === 'object' && 'code' in e && (e.code === 401 || e.code === 403)) {
+      settingStore.settings.autoRefresh = settingConst.autoRefresh.CLOSE;
       allEmailWs.sync();
     }
     console.error(e)

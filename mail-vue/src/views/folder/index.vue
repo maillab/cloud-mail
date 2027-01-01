@@ -14,20 +14,22 @@
                @jump="jumpContent" />
 </template>
 
-<script setup>
+<script setup lang="ts">
+import type {MailScroll} from '@/store/email'
+import type {EmailRow} from '@/types/email'
 import {onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import emailScroll from '@/components/email-scroll/index.vue'
-import {emailList, emailDelete, emailRead} from '@/request/email.js'
-import {starAdd, starCancel} from '@/request/star.js'
-import {useEmailStore} from '@/store/email.js'
+import {emailList, emailDelete, emailRead} from '@/request/email'
+import {starAdd, starCancel} from '@/request/star'
+import {useEmailStore} from '@/store/email'
 
 const props = defineProps({folderId: {type: Number, required: true}})
 const router = useRouter()
 const emailStore = useEmailStore()
-const scroll = ref(null)
+const scroll = ref<MailScroll | null>(null)
 const search = emailStore.mailboxSearch('folder:' + props.folderId)
-watch(() => search.searchParams, () => scroll.value.refreshList())
+watch(() => search.searchParams, () => scroll.value?.refreshList())
 onMounted(() => {
   emailStore.folderScrolls[props.folderId] = scroll.value
 })
@@ -35,15 +37,15 @@ onBeforeUnmount(() => {
   delete emailStore.folderScrolls[props.folderId]
 })
 
-function getEmailList(emailId, size) {
+function getEmailList(emailId: number, size: number) {
   const params = {folderId: props.folderId, emailId, size}
   const filters = search.searchParams
-  return emailStore.fetchList(full => emailList({...params, full}, filters))
+  return emailList(params, filters)
 }
 
-function jumpContent(email) {
+function jumpContent(email: EmailRow) {
   emailStore.contentData = {
-    email: emailStore.toContentEmail(email),
+    email: { ...email },
     delType: 'logic',
     showStar: true,
     showReply: true,
@@ -52,11 +54,11 @@ function jumpContent(email) {
   router.push({name: 'content', params: {mailbox: 'folder'}})
 }
 
-function addStar(email) {
+function addStar(email: EmailRow) {
   emailStore.starScroll?.addItem(email)
 }
 
-function cancelStar(email) {
+function cancelStar(email: EmailRow) {
   emailStore.starScroll?.deleteEmail([email.emailId])
 }
 </script>

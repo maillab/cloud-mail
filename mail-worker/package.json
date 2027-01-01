@@ -3,28 +3,33 @@
 	"version": "0.0.0",
 	"private": true,
 	"scripts": {
+		"typecheck": "tsc --noEmit",
 		"dev": "wrangler dev --config wrangler-dev.toml",
 		"test": "wrangler deploy --config wrangler-test.toml",
 		"deploy": "wrangler deploy",
 		"start": "wrangler dev"
 	},
 	"devDependencies": {
-		"@cloudflare/vitest-plugin": "^1.10.3",
-		"vitest": "~4.1.11",
+		"@cloudflare/workers-types": "5.20261207.1",
+		"@types/node": "^24.19.5",
+		"typescript": "^7.1.2",
 		"vite": "~6.4.4",
 		"wrangler": "^4.171.0"
 	},
 	"dependencies": {
 		"@aws-sdk/client-s3": "~3.1185.0",
 		"@cloudflare/vite-plugin": "1.6.0",
+		"@hono/zod-validator": "^0.9.3",
 		"dayjs": "^1.11.13",
 		"drizzle-orm": "^0.45.2",
+		"drizzle-zod": "^0.8.3",
+		"entities": "7.0.1",
 		"hono": "4.13.18",
 		"i18next": "26.3.4",
-		"linkedom": "^0.18.10",
 		"postal-mime": "4.2.1",
 		"resend": "^6.4.1",
 		"ua-parser-js": "2.0.10",
-		"uuid": "^11.1.0"
+		"uuid": "^11.1.0",
+		"zod": "^4.6.6"
 	}
 }

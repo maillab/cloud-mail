@@ -133,24 +133,25 @@
   </el-dialog>
 </template>
 
-<script setup>
-import router from "@/router/index.js";
+<script setup lang="ts">
+import type { FolderRow } from '@/types/folder'
+import router from "@/router/index";
 import {computed, onMounted, ref, watch} from "vue";
 import {useI18n} from 'vue-i18n'
-import {useEmailStore} from '@/store/email.js'
-import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder.js'
-import {useMailActions} from '@/composables/useMailActions.js'
-import {folderAdd, folderUpdate, folderSort, folderDelete} from '@/request/folder.js'
+import {useEmailStore} from '@/store/email'
+import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder'
+import {useMailActions} from '@/composables/useMailActions'
+import {folderAdd, folderUpdate, folderSort, folderDelete} from '@/request/folder'
 import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
-import {useSettingStore} from "@/store/setting.js";
-import {useUiStore} from "@/store/ui.js";
+import {useSettingStore} from "@/store/setting";
+import {useUiStore} from "@/store/ui";
 
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
 const route = useRoute();
 const moreOpen = computed({
-  get: () => uiStore.moreOpen ?? ['trash', 'setting'].includes(route.name),
+  get: () => uiStore.moreOpen ?? ['trash', 'setting'].includes(String(route.name)),
   set: value => { uiStore.moreOpen = value }
 })
 const {t} = useI18n()
@@ -162,7 +163,7 @@ const foldersOpen = computed({
 const busy = ref(false)
 const editor = computed(() => uiStore.folderEditor)
 const {moveMessages} = useMailActions()
-const nameInput = ref(null)
+const nameInput = ref<HTMLInputElement | null>(null)
 const currentFolder = useCurrentFolder()
 const currentId = computed(() => currentFolder.value?.folderId)
 
@@ -197,7 +198,7 @@ async function saveFolder() {
     let createdId
     if (id) {
       await folderUpdate(id, name)
-      if (currentId.value === id) {
+      if (currentFolder.value?.folderId === id) {
         currentFolder.value.name = name
         await router.replace({...folderRoute(name), query: route.query, hash: route.hash})
       }
@@ -216,7 +217,7 @@ async function saveFolder() {
   }
 }
 
-async function folderCommand(item, command) {
+async function folderCommand(item: FolderRow, command: 'edit' | 'up' | 'down' | 'delete') {
   if (busy.value) return
   if (command === 'edit') return uiStore.openFolderEditor(item)
   if (command === 'delete') {
@@ -252,7 +253,7 @@ const logoUrl = `${import.meta.env.BASE_URL}mail.png`
 const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore.settings.title || ''))
 
 function openCompose() {
-  uiStore.writerRef.open()
+  uiStore.writerRef?.open()
 }
 
 </script>

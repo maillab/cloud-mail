@@ -1,6 +1,7 @@
 name = "cloud-mail"
-main = "src/index.js"
-compatibility_date = "2025-06-04"
+main = "src/index.ts"
+compatibility_date = "2026-12-07"
+compatibility_flags = ["nodejs_als"]
 keep_vars = true
 
 [observability]
@@ -56,4 +57,4 @@ new_sqlite_classes = ["MailHub"]
 #jwt_secret = ""			# JWT secret; any random string
 
 [build]
-command = "pnpm --prefix ../mail-vue install && pnpm --prefix ../mail-vue run build"
+command = "pnpm run typecheck && pnpm --prefix ../mail-vue install && pnpm --prefix ../mail-vue run build"

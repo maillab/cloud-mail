@@ -4,9 +4,9 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, onMounted, watch } from 'vue'
-import { sanitizeEmailHtml } from '@/utils/email-html.js'
+import { sanitizeEmailHtml } from '@/utils/email-html'
 
 const BLOCKED_TAGS = new Set(['SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'BASE', 'FRAME'])
 
@@ -57,9 +57,9 @@ const props = defineProps({
   }
 })
 
-const container = ref(null)
-const contentBox = ref(null)
-let shadowRoot = null
+const container = ref<HTMLElement | null>(null)
+const contentBox = ref<HTMLElement | null>(null)
+let shadowRoot: ShadowRoot | null = null
 
 function updateContent() {
   if (!shadowRoot) return
@@ -70,17 +70,18 @@ function updateContent() {
   const content = document.createElement('div')
   content.className = 'shadow-content'
 
-  const doc = new DOMParser().parseFromString(sanitizeEmailHtml(props.html) || '', 'text/html')
+  const root = sanitizeEmailHtml(props.html, { returnDom: true })
+  const body = root.querySelector('body')
   // 只取 CSSOM 解析后的声明。属性值里的标签不会再被当成 HTML。
-  if (doc.body?.style?.cssText) {
-    content.style.cssText = doc.body.style.cssText
+  if (body?.style?.cssText) {
+    content.style.cssText = body.style.cssText
   }
 
-  for (const node of doc.head.querySelectorAll('style')) {
+  for (const node of root.querySelectorAll('head style')) {
     content.appendChild(document.importNode(node, true))
   }
-  for (const node of [...doc.body.childNodes]) {
-    if (node.nodeType === Node.ELEMENT_NODE && BLOCKED_TAGS.has(node.tagName)) continue
+  for (const node of body?.childNodes ?? []) {
+    if (node instanceof Element && BLOCKED_TAGS.has(node.tagName)) continue
     content.appendChild(document.importNode(node, true))
   }
   content.querySelectorAll('script,iframe,object,embed,link,meta,base,frame').forEach((node) => node.remove())
@@ -104,10 +105,11 @@ function autoScale() {
   const scale = parentWidth / childWidth
 
   const hostElement = shadowRoot.host
-  hostElement.style.zoom = scale
+  if (hostElement instanceof HTMLElement) hostElement.style.zoom = String(scale)
 }
 
 onMounted(() => {
+  if (!container.value) return
   shadowRoot = container.value.attachShadow({ mode: 'open' })
   updateContent()
   autoScale()

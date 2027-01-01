@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
+    "jsx": "preserve",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@entity-const": ["../mail-worker/src/const/entity-const.ts"],
+      "@entity/*": ["../mail-worker/src/entity/*"],
+      "drizzle-orm": ["node_modules/drizzle-orm"],
+      "drizzle-orm/*": ["node_modules/drizzle-orm/*"],
+      "drizzle-zod": ["node_modules/drizzle-zod"],
+      "zod": ["node_modules/zod"]
+    },
+    "types": ["vite/client", "node"]
+  },
+  "include": ["src/**/*", "*.d.ts", "vite.config.ts"],
+  "exclude": ["node_modules", "dist"]
+}

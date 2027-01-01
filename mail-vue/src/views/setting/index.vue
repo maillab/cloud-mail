@@ -6,7 +6,7 @@
       <div class="title">{{$t('profile')}}</div>
       <div class="item setting-row">
         <div>{{$t('emailAccount')}}</div>
-        <div>{{ userStore.user.email }}</div>
+        <div>{{ userStore.user?.email }}</div>
       </div>
       <div class="item setting-row">
         <div>{{$t('password')}}</div>
@@ -60,14 +60,14 @@
     </el-scrollbar>
   </div>
 </template>
-<script setup>
+<script setup lang="ts">
 import {reactive, ref, defineOptions} from 'vue'
-import {resetPassword, userDelete} from "@/request/my.js";
-import {useUserStore} from "@/store/user.js";
-import router from "@/router/index.js";
+import {resetPassword, userDelete} from "@/request/my";
+import {useUserStore} from "@/store/user";
+import router from "@/router/index";
 import {useI18n} from "vue-i18n";
-import {useSettingStore} from "@/store/setting.js";
-import {useUiStore} from "@/store/ui.js";
+import {useSettingStore} from "@/store/setting";
+import {useUiStore} from "@/store/ui";
 import ThemeSelector from "@/components/theme-selector/index.vue";
 
 const { t } = useI18n()

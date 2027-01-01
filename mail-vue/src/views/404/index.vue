@@ -7,7 +7,7 @@
 </template>
 
 <script lang="js" setup>
-import router from "@/router/index.js";
+import router from "@/router/index";
 
 let isPhone = window.innerWidth < 1025
 </script>

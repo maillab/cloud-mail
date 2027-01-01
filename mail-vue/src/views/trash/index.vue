@@ -12,35 +12,39 @@
                @jump="jumpContent" />
 </template>
 
-<script setup>
+<script setup lang="ts">
+import type {MailScroll} from '@/store/email'
+import type {EmailRow} from '@/types/email'
 import emailScroll from '@/components/email-scroll/index.vue'
-import {onMounted, ref, watch} from 'vue'
-import {emailList, emailRead, trashDelete} from '@/request/email.js'
-import {starAdd, starCancel} from '@/request/star.js'
-import {useEmailStore} from '@/store/email.js'
-import router from '@/router/index.js'
+import {onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {emailList, emailRead, trashDelete} from '@/request/email'
+import {starAdd, starCancel} from '@/request/star'
+import {useEmailStore} from '@/store/email'
+import router from '@/router/index'
 
 defineOptions({ name: 'trash' })
 
 const emailStore = useEmailStore()
-const scroll = ref(null)
+const scroll = ref<MailScroll | null>(null)
 const search = emailStore.mailboxSearch('trash')
-watch(() => search.searchParams, () => scroll.value.refreshList())
+watch(() => search.searchParams, () => scroll.value?.refreshList())
 
 onMounted(() => {
-  emailStore.trashScroll = scroll
+  emailStore.trashScroll = scroll.value
+})
+onBeforeUnmount(() => {
+  emailStore.trashScroll = null
 })
 
-// 摘要和完整邮件共用同一组分页参数，确保两次请求从相同位置开始。
-function getEmailList(emailId, size, createTime) {
+function getEmailList(emailId: number, size: number, createTime?: string) {
   const params = search.searchParams
-  return emailStore.fetchList(full => emailList({folder: 'trash', emailId, size, full, createTime}, params))
+  return emailList({folder: 'trash', emailId, size, createTime}, params)
 }
 
 // 详情页根据来源提供恢复操作，并在回收站内同步星标。
-function jumpContent(email) {
+function jumpContent(email: EmailRow) {
   emailStore.contentData = {
-    email: emailStore.toContentEmail(email),
+    email: { ...email },
     delType: 'trash',
     showStar: true,
     showReply: false,

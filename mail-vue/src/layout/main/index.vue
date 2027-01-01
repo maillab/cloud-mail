@@ -12,22 +12,24 @@
     </router-view>
   </div>
 </template>
-<script setup>
+<script setup lang="ts">
+import { settingConst } from '@entity-const'
+import type { NoticeSettings } from '@/types/setting'
 import account from '@/layout/account/index.vue'
-import {useUiStore} from "@/store/ui.js";
-import {useSettingStore} from "@/store/setting.js";
+import {useUiStore} from "@/store/ui";
+import {useSettingStore} from "@/store/setting";
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
-import {useEmailStore} from '@/store/email.js'
-import {useCurrentFolder} from '@/composables/useCurrentFolder.js'
+import {useEmailStore} from '@/store/email'
+import {useCurrentFolder} from '@/composables/useCurrentFolder'
 import { useRoute } from 'vue-router'
-import { hasPerm } from "@/perm/perm.js"
+import { hasPerm } from "@/perm/perm"
 
 const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const route = useRoute()
 const emailStore = useEmailStore()
 const currentFolder = useCurrentFolder()
-const cachedFolderIds = ref([])
+const cachedFolderIds = ref<number[]>([])
 const folderCacheLimit = 8
 
 // 每个文件夹独立缓存，删除或淘汰时只卸载对应的 KeepAlive。
@@ -39,10 +41,10 @@ watch([() => currentFolder.value?.folderId, () => emailStore.folders], ([id, fol
 }, {immediate: true})
 let  innerWidth =  window.innerWidth
 
-let elNotification = null
+let elNotification: ReturnType<typeof ElNotification> | null = null
 
 const accountShow = computed(() => {
-  return uiStore.accountShow && settingStore.settings.manyEmail === 0
+  return uiStore.accountShow && settingStore.settings.manyEmail === settingConst.manyEmail.OPEN
 })
 
 watch(() => uiStore.changeNotice, () => {
@@ -67,9 +69,9 @@ watch(() => uiStore.changePreview, () => {
   showNotice(uiStore.previewData)
 })
 
-function showNotice(data) {
+function showNotice(data: Partial<NoticeSettings>) {
 
-  if (data.notice === 1) {
+  if (data.notice === settingConst.notice.CLOSE) {
     return;
   }
 
@@ -86,12 +88,14 @@ function showNotice(data) {
 
   document.head.appendChild(style);
 
+  const type = (['primary', 'success', 'warning', 'info', 'error'] as const).find(value => value === data.noticeType)
+  const position = (['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).find(value => value === data.noticePosition)
   elNotification = ElNotification({
     title: data.noticeTitle,
     message: `<div style="width: 100%;height: 100%;">${data.noticeContent}</div>`,
-    type: data.noticeType === 'none' ? '' : data.noticeType,
+    type: type ?? '',
     duration: data.noticeDuration,
-    position: data.noticePosition,
+    position,
     offset: data.noticeOffset,
     dangerouslyUseHTMLString: true,
     customClass: 'custom-notice'
@@ -108,7 +112,7 @@ onBeforeUnmount(() => {
 })
 
 const handleResize = () => {
-  if (['content','email','send'].includes(route.meta.name)) {
+  if (['content','email','send'].includes(String(route.meta.name))) {
     if (innerWidth !==  window.innerWidth) {
       innerWidth = window.innerWidth;
       uiStore.accountShow = window.innerWidth >= 767;

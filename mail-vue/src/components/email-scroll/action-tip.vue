@@ -4,7 +4,7 @@
   </el-tooltip>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import {useMediaQuery} from '@vueuse/core'
 
 defineProps({label: {type: String, required: true}})

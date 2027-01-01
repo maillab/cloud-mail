@@ -5,12 +5,13 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import type { Editor } from '../../../public/tinymce/tinymce'
 import {ref, onMounted, onBeforeUnmount, watch, nextTick, shallowRef, defineEmits, computed} from 'vue';
 import loading from "@/components/loading/index.vue";
-import {useI18n} from 'vue-i18n'
-import {editorLanguages} from '@/i18n/locale.js'
-import {useUiStore} from '@/store/ui.js'
+import {editorLanguages} from '@/i18n/locale'
+import {useUiStore} from '@/store/ui'
+import {useSettingStore} from '@/store/setting'
 
 defineExpose({
   clearEditor,
@@ -30,13 +31,13 @@ const props = defineProps({
 });
 
 
-const {locale} = useI18n()
 const emit = defineEmits(['change','focus']);
-const editor = shallowRef(null);
+const editor = shallowRef<Editor | null>(null);
 const isInitialized = ref(false);
 const editorRef = ref(null);
 const showLoading = ref(false);
 const uiStore = useUiStore();
+const settingStore = useSettingStore();
 
 onMounted(() => {
   initTinyMCE();
@@ -52,14 +53,14 @@ watch(() => props.defValue, (newValue) => {
   }
 });
 
-watch([() => uiStore.dark, locale], () => {
+const language = computed(() => editorLanguages[settingStore.lang])
+
+watch([() => uiStore.dark, language], () => {
   if (!editor.value) return;
   const content = isInitialized.value ? editor.value.getContent() : props.defValue;
   destroyEditor();
   initEditor(content);
 });
-
-const language = computed(() => editorLanguages[locale.value] || 'en')
 
 function clearEditor() {
   if (editor.value) {
@@ -80,8 +81,8 @@ function initTinyMCE() {
   }
 }
 
-function initEditor(content) {
-  window.tinymce.init({
+function initEditor(content?: string) {
+  window.tinymce?.init({
     selector: `#${props.editorId}`,
     statusbar: false,
     height: "100%",
@@ -132,12 +133,14 @@ function initEditor(content) {
       input.setAttribute('type', 'file');
       input.setAttribute('accept', 'image/*');
 
-      input.addEventListener('change', async (e) => {
-        let file = e.target.files[0];
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        if (!file) return;
         const reader = new FileReader();
         reader.onload = () => {
           const id = 'blobid' + (new Date()).getTime();
-          const blobCache = tinymce.activeEditor.editorUpload.blobCache;
+          const blobCache = editor.value?.editorUpload.blobCache;
+          if (!blobCache || typeof reader.result !== "string") return;
           const base64 = reader.result.split(',')[1];
           const blobInfo = blobCache.create(id, file, base64);
           blobCache.add(blobInfo);
@@ -154,12 +157,12 @@ function initEditor(content) {
 
 function focus() {
   nextTick(() => {
-    editor.value.focus()
+    editor.value?.focus()
   })
 }
 
 function getContent() {
-  return editor.value.getContent()
+  return editor.value?.getContent() ?? ''
 }
 
 

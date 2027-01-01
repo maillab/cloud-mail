@@ -2,23 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import zh from '../mail-vue/src/i18n/zh.js';
-import zhTW from '../mail-vue/src/i18n/zh-TW.js';
-import en from '../mail-vue/src/i18n/en.js';
-import frontend from '../mail-vue/src/i18n/index.js';
-import {detectLocale, dayjsLocales, editorLanguages, htmlLanguages} from '../mail-vue/src/i18n/locale.js';
-import backendZh from '../mail-worker/src/i18n/zh.js';
-import backendZhTW from '../mail-worker/src/i18n/zh-TW.js';
-import backendEn from '../mail-worker/src/i18n/en.js';
-import backend from '../mail-worker/src/i18n/resources.js';
-import {resolveLanguage} from '../mail-worker/src/i18n/language.js';
-import backendApp from '../mail-worker/src/hono/hono.js';
-import {t, translatorFor} from '../mail-worker/src/i18n/i18n.js';
-import BizError from '../mail-worker/src/error/biz-error.js';
-import {useSettingStore} from '../mail-vue/src/store/setting.js';
 import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
 
 const requireVue = createRequire(new URL('../mail-vue/package.json', import.meta.url))
+// Load both TypeScript applications in one module graph so Hono and t share request context.
+const {createServer} = await import(requireVue.resolve('vite'))
+const vite = await createServer({
+    root: fileURLToPath(new URL('../', import.meta.url)),
+    configFile: false,
+    server: {middlewareMode: true, ws: false, watch: null},
+    optimizeDeps: {noDiscovery: true},
+})
+test.after(() => vite.close())
+const {default: frontend} = await vite.ssrLoadModule('/mail-vue/src/i18n/index.ts')
+const {detectLocale, dayjsLocales, editorLanguages, htmlLanguages} = await vite.ssrLoadModule('/mail-vue/src/i18n/locale.ts')
+const {useSettingStore} = await vite.ssrLoadModule('/mail-vue/src/store/setting.ts')
+const {default: backend, t} = await vite.ssrLoadModule('/mail-worker/src/i18n/i18n.ts')
+const {resolveLanguage} = await vite.ssrLoadModule('/mail-worker/src/i18n/language.ts')
+const {default: backendApp} = await vite.ssrLoadModule('/mail-worker/src/hono/hono.ts')
+const {default: BizError} = await vite.ssrLoadModule('/mail-worker/src/error/biz-error.ts')
+const {zh, 'zh-TW': zhTW, en} = frontend.global.messages.value
+const backendZh = backend.getResourceBundle('zh', 'translation')
+const backendZhTW = backend.getResourceBundle('zh-TW', 'translation')
+const backendEn = backend.getResourceBundle('en', 'translation')
 const {createPinia} = requireVue('pinia')
 const {createPersistedState} = requireVue('pinia-plugin-persistedstate')
 const {createApp, nextTick} = requireVue('vue')
@@ -116,13 +123,14 @@ test('API translations include Traditional Chinese errors, permissions, and inte
     const translate = backend.getFixedT(resolveLanguage('zh-Hant'))
     assert.equal(translate('minEmailPrefix', {msg: 6}), '信箱名至少6位')
     assert.equal(translate('oauthEmailAlreadyBound'), '使用者已綁定信箱')
-    assert.match(translate('kvNotBound'), /資料庫未綁定/)
+    assert.equal(translate('kvNotBound'), '未綁定 KV 命名空間')
     assert.equal(translate('perms.邮件发送'), '郵件傳送')
 })
 
 test('Traditional Chinese includes the latest folder, search, send and verification messages', () => {
     frontend.global.locale.value = 'zh-TW'
     assert.equal(frontend.global.t('preferredLanguage'), '顯示語言')
+    assert.equal(frontend.global.t('trashCleanupHint', {days: 3}), '3 天後自動清理')
     assert.equal(frontend.global.t('deleteFolderConfirm', {name: '工作'}), '確定要刪除資料夾「工作」嗎？郵件仍會保留。')
     assert.equal(frontend.global.t('searchMailBy', {field: '主旨'}), '依主旨搜尋郵件')
     assert.equal(frontend.global.t('partialSendMsg', {count: 12, failed: 3}), '已傳送 12 封，失敗 3 封')
@@ -130,6 +138,7 @@ test('Traditional Chinese includes the latest folder, search, send and verificat
     const t = backend.getFixedT('zh-TW')
     assert.equal(t('perms.文件夹添加'), '新增資料夾')
     assert.equal(t('folderMissing'), '找不到資料夾')
+    assert.equal(t('mailNotFound'), '郵件不存在或已刪除')
     assert.equal(t('invalidTrashCleanDays'), '垃圾桶保留天數必須是 0 到 3650 之間的整數')
 })
 
@@ -138,20 +147,22 @@ backendApp.get('/__business_test', async () => {
     throw new BizError(t('minEmailPrefix', {msg: 6}), 400)
 })
 backendApp.get('/__plain_error', () => { throw new BizError('Provider error', 403) })
-backendApp.get('/__locale_test', c => c.json({message: translatorFor(c)('IncorrectPwd')}))
+backendApp.get('/__locale_test', c => c.json({message: t('IncorrectPwd')}))
 backendApp.get('/__error_test', () => {
     throw new Error("Cannot read properties of undefined (reading 'get')")
 })
 
 test('concurrent requests do not retain or share a language', async context => {
+    const originalLanguage = backend.language
     const log = context.mock.method(console, 'log', () => {})
     const requests = ['zh-TW', 'zh', 'en', 'zh-HK'].map(language =>
         backendApp.request('/__business_test', {headers: {'accept-language': language}}).then(r => r.json()))
     const results = await Promise.all(requests)
     assert.deepEqual(results.map(r => r.message), ['信箱名至少6位', '邮箱名至少6位', 'Email must be at least 6 characters', '信箱名至少6位'])
     assert.ok(results.every(r => r.code === 400))
-    assert.equal(backend.language, 'en')
-    assert.ok(log.mock.calls.every(call => call.arguments[0].message === 'Email must be at least 6 characters'))
+    assert.equal(backend.language, originalLanguage)
+    assert.equal(t('minEmailPrefix', {msg: 6}), 'Email must be at least 6 characters')
+    assert.equal(log.mock.calls.length, requests.length)
     const plain = await backendApp.request('/__plain_error', {headers: {'accept-language': 'zh-TW'}})
     assert.deepEqual(await plain.json(), {message: 'Provider error', code: 403})
 })
@@ -168,10 +179,10 @@ test('API translations and global errors honor Accept-Language on real requests'
     const response = await backendApp.request('/__error_test', {headers: {'accept-language': 'zh-TW'}})
     const body = await response.json()
     assert.equal(body.code, 502)
-    assert.match(body.message, /KV資料庫未綁定/)
+    assert.equal(body.message, '未綁定 KV 命名空間')
     assert.equal(log.mock.calls[0].arguments[0].path, '/__error_test')
     const english = await backendApp.request('/__error_test', {headers: {'accept-language': 'en'}})
-    assert.equal((await english.json()).message, 'KV database not bound')
+    assert.equal((await english.json()).message, 'KV namespace is not bound')
 })
 
 test('component, date, document, and editor locale identifiers map to shipped language packs', () => {

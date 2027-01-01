@@ -15,25 +15,27 @@
   />
 </template>
 
-<script setup>
+<script setup lang="ts">
+import type {MailScroll} from '@/store/email'
+import type {EmailRow} from '@/types/email'
 import emailScroll from "@/components/email-scroll/index.vue"
-import {emailDelete, emailRead} from "@/request/email.js";
-import {starAdd, starCancel, starList} from "@/request/star.js";
-import {useEmailStore} from "@/store/email.js";
-import {defineOptions, onMounted, ref, watch} from "vue";
-import router from "@/router/index.js";
+import {emailDelete, emailRead} from "@/request/email";
+import {starAdd, starCancel, starList} from "@/request/star";
+import {useEmailStore} from "@/store/email";
+import {defineOptions, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import router from "@/router/index";
 
 defineOptions({
   name: 'star'
 })
 
-const scroll = ref({})
+const scroll = ref<MailScroll | null>(null)
 const emailStore = useEmailStore();
 const search = emailStore.mailboxSearch('star')
-watch(() => search.searchParams, () => scroll.value.refreshList())
+watch(() => search.searchParams, () => scroll.value?.refreshList())
 
-function jumpContent(email) {
-  emailStore.contentData.email = emailStore.toContentEmail(email)
+function jumpContent(email: EmailRow) {
+  emailStore.contentData.email = { ...email }
   emailStore.contentData.delType = 'logic'
   emailStore.contentData.showUnread = true
   emailStore.contentData.showStar = true
@@ -41,17 +43,20 @@ function jumpContent(email) {
   router.push({name: 'content', params: {mailbox: 'starred'}})
 }
 
-function getEmailList(emailId, size) {
+function getEmailList(emailId: number, size: number) {
   const params = search.searchParams
-  return emailStore.fetchList(full => starList(emailId, size, full, params))
+  return starList(emailId, size, params)
 }
 
-function cancelStar(email) {
-  scroll.value.deleteEmail([email.emailId])
+function cancelStar(email: EmailRow) {
+  scroll.value?.deleteEmail([email.emailId])
 }
 
 onMounted(() => {
-  emailStore.starScroll = scroll
+  emailStore.starScroll = scroll.value
+})
+onBeforeUnmount(() => {
+  emailStore.starScroll = null
 })
 
 </script>
