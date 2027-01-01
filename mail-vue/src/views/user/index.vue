@@ -505,7 +505,7 @@ const mySelect = ref<{toggleMenu(): void} | null>(null)
 const accountList = reactive<Account[]>([])
 const accountParams = reactive({
   size: 10,
-  num: 0,
+  num: 1,
   total: 0,
   userId: 0,
 })
@@ -607,7 +607,7 @@ function accountCurChange(e: number) {
 
 function resetAccountList() {
   accountList.length = 0
-  accountParams.num = 0
+  accountParams.num = 1
   accountParams.size = 10
   accountParams.total = 0
 }
@@ -629,6 +629,7 @@ function getAccountList(loading = false) {
     accountList.length = 0
     accountList.push(...list)
     accountParams.total = total
+  }).finally(() => {
     accountLoading.value = false
   })
 }

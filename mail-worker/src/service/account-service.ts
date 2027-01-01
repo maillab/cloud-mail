@@ -254,8 +254,9 @@ const accountService = {
 			throw new BizError(t('notExist'));
 		}
 
-		const list = await db().select().from(account).where(and(eq(account.userId, userId),ne(account.email,userRow.email))).limit(size).offset(offset);
-		const [{ total }] = await db().select({ total: count() }).from(account).where(eq(account.userId, userId)).all();
+		const filter = and(eq(account.userId, userId), ne(account.email, userRow.email));
+		const list = await db().select().from(account).where(filter).limit(size).offset(offset);
+		const [{ total }] = await db().select({ total: count() }).from(account).where(filter).all();
 
 		return { list, total }
 	},
