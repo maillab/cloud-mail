@@ -1,4 +1,7 @@
 const zh = {
+	shareDomain: '请使用系统域名下的独立收件地址，不支持加号别名',
+	shareConflict: '地址已被占用、已分享或不可用，请检查后重试',
+	shareMissing: '分享链接不存在或邮箱归属已改变',
 	invalidParams: '请求参数无效',
 	kvNotBound: '未绑定 KV 命名空间',
 	d1NotBound: '未绑定 D1 数据库',

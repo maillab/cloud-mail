@@ -8,3 +8,8 @@
   Cache-Control: public, max-age=604800, immutable
 /mail.png
   Cache-Control: public, max-age=604800
+
+/share
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow, noarchive
