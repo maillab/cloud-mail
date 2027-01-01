@@ -1,4 +1,5 @@
 const en = {
+	oauthEmailAlreadyBound: 'User already has a bound email address',
 	invalidParams: 'Invalid request parameters',
 	kvNotBound: 'KV namespace is not bound',
 	d1NotBound: 'D1 database is not bound',

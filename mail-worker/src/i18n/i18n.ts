@@ -1,6 +1,8 @@
 import i18next from 'i18next';
 import zh from './zh.js'
 import en from './en.js'
+import zhTW from './zh-TW.js'
+import { resolveLanguage } from './language';
 import { request } from '../hono/storage';
 
 const resources = {
@@ -10,6 +12,9 @@ const resources = {
 	zh: {
 		translation: zh,
 	},
+	'zh-TW': {
+		translation: zhTW,
+	},
 };
 
 i18next.init({
@@ -18,7 +23,7 @@ i18next.init({
 });
 
 export const t = (key: string, values?: Record<string, unknown>): string => {
-	const lang = request()?.header('accept-language')?.split(/[-,;]/, 1)[0].trim().toLowerCase() || 'en';
+	const lang = resolveLanguage(request()?.header('accept-language'));
 	return i18next.t(key, { ...values, lng: lang });
 }
 

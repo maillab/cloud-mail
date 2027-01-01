@@ -116,7 +116,6 @@ import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 import {useSettingStore} from "@/store/setting";
 import {hasPerm} from "@/perm/perm"
 import {useI18n} from "vue-i18n";
-import {setExtend} from "@/utils/day"
 import emailSearch from '@/components/email-search/index.vue'
 import allEmailSearch from '@/components/all-email-search/index.vue'
 import {useEmailStore} from '@/store/email'
@@ -253,11 +252,6 @@ async function copyEmail(email = '') {
       plain: true,
     })
   }
-}
-
-function changeLang(lang: 'zh' | 'en') {
-  setExtend(lang === 'en' ? 'en' : 'zh-cn')
-  settingStore.lang = lang
 }
 
 function openSend() {

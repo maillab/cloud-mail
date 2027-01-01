@@ -1,4 +1,5 @@
 const zh = {
+	oauthEmailAlreadyBound: '用户已绑定有邮箱',
 	invalidParams: '请求参数无效',
 	kvNotBound: '未绑定 KV 命名空间',
 	d1NotBound: '未绑定 D1 数据库',

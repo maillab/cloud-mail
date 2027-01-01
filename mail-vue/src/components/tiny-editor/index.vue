@@ -9,7 +9,7 @@
 import type { Editor } from '../../../public/tinymce/tinymce'
 import {ref, onMounted, onBeforeUnmount, watch, nextTick, shallowRef, defineEmits, computed} from 'vue';
 import loading from "@/components/loading/index.vue";
-import {useI18n} from 'vue-i18n'
+import {editorLanguages} from '@/i18n/locale'
 import {useUiStore} from '@/store/ui'
 import {useSettingStore} from '@/store/setting'
 
@@ -31,7 +31,6 @@ const props = defineProps({
 });
 
 
-const {locale} = useI18n()
 const emit = defineEmits(['change','focus']);
 const editor = shallowRef<Editor | null>(null);
 const isInitialized = ref(false);
@@ -54,18 +53,14 @@ watch(() => props.defValue, (newValue) => {
   }
 });
 
-watch(() => [uiStore.dark, settingStore.lang], () => {
+const language = computed(() => editorLanguages[settingStore.lang])
+
+watch([() => uiStore.dark, language], () => {
+  if (!editor.value) return;
+  const content = isInitialized.value ? editor.value.getContent() : props.defValue;
   destroyEditor();
-  initEditor();
+  initEditor(content);
 });
-
-const language = computed(() => {
-  if (locale.value === 'zh') {
-    return 'zh_CN'
-  }
-
-  return 'en'
-})
 
 function clearEditor() {
   if (editor.value) {
@@ -86,7 +81,7 @@ function initTinyMCE() {
   }
 }
 
-function initEditor() {
+function initEditor(content?: string) {
   window.tinymce?.init({
     selector: `#${props.editorId}`,
     statusbar: false,
@@ -114,7 +109,7 @@ function initEditor() {
     setup: (ed) => {
       editor.value = ed;
       ed.on('init', () => {
-        ed.setContent(props.defValue);
+        ed.setContent(content ?? props.defValue);
         isInitialized.value = true;
       });
       ed.on('input change', () => {
@@ -173,6 +168,7 @@ function getContent() {
 
 function destroyEditor() {
   if (editor.value) {
+    isInitialized.value = false;
     editor.value.destroy();
     editor.value = null;
   }

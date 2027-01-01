@@ -121,7 +121,7 @@
                                  :placeholder="$t('total')">
                 </el-input-number>
                   <el-select v-model="form.sendType" placeholder="Select" size="small"
-                             :style="`width: ${ locale === 'zh' ? 65 : 85 }px;margin-left: 5px;`">
+                             :style="`width: ${ locale.startsWith('zh') ? 65 : 85 }px;margin-left: 5px;`">
                     <el-option :label="$t('total')" :value="roleConst.sendType.COUNT"/>
                     <el-option :label="$t('daily')" :value="roleConst.sendType.DAY"/>
                     <el-option :label="$t('internal')" :value="roleConst.sendType.INTERNAL"/>

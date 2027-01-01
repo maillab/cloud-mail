@@ -32,7 +32,7 @@ const oauthService = {
 			throw new BizError(t('authExpired'));
 		}
 		if (oauthRow.userId !== 0) {
-			throw new BizError('用户已绑定有邮箱');
+			throw new BizError(t('oauthEmailAlreadyBound'));
 		}
 
 		const registration = await loginService.register({ email, password: cryptoUtils.genRandomPwd(), code }, oauthRow);
