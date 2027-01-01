@@ -1,0 +1,101 @@
+name: 🔄 同步上游仓库
+
+on:
+  schedule:
+    - cron: "0 0 * * *" # 每天 UTC 00:00（北京时间 08:00）自动同步
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  sync-upstream:
+    name: 🔄 同步上游 main 分支
+    runs-on: ubuntu-latest
+    if: ${{ github.repository != 'maillab/cloud-mail' }}
+
+    steps:
+      - name: 🚚 检出仓库代码
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: 🔄 拉取并同步上游代码
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          UPSTREAM_URL="https://github.com/maillab/cloud-mail.git"
+          UPSTREAM_REF="refs/remotes/upstream/main"
+
+          echo "📥 正在拉取上游 maillab/cloud-mail 的 main 分支..."
+          git fetch --no-tags "$UPSTREAM_URL" "+refs/heads/main:${UPSTREAM_REF}"
+
+          if git merge-base --is-ancestor "$UPSTREAM_REF" HEAD; then
+            echo "✅ 当前分支已是最新，无需同步。"
+            {
+              echo '## ✅ 上游同步完成'
+              echo
+              echo '当前 Fork 的 `main` 分支已包含上游 `maillab/cloud-mail:main` 的最新提交，无需推送。'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "📋 待同步的上游提交："
+          git log --oneline "HEAD..${UPSTREAM_REF}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          echo "🔀 正在合并上游提交..."
+          if ! git merge --no-edit "$UPSTREAM_REF"; then
+            if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+              git merge --abort
+            fi
+            echo "::error::合并上游提交时发生冲突，已自动中止合并。请手动拉取上游 main 分支并解决冲突后，推送到本仓库 main 分支再重新运行本工作流。"
+            {
+              echo '## ❌ 合并上游提交失败（存在冲突）'
+              echo
+              echo '自动合并上游 `maillab/cloud-mail:main` 时发生冲突，工作流已执行 `git merge --abort` 并中止同步。'
+              echo
+              echo '请维护者在本地手动合并上游并解决冲突后，推送到本仓库 `main` 分支，再重新运行本工作流：'
+              echo
+              echo '```bash'
+              echo 'git fetch https://github.com/maillab/cloud-mail.git main'
+              echo 'git merge FETCH_HEAD'
+              echo '# 解决冲突后提交并推送'
+              echo 'git push origin main'
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          echo "🚀 正在推送同步结果到 origin/main..."
+          if ! git push origin HEAD:main; then
+            echo "::error::推送同步结果到 origin/main 失败。若上游修改了 .github/workflows/ 下的文件，默认 GITHUB_TOKEN 无权推送工作流变更；也可能受分支保护规则或 Actions 写权限限制。请在 GitHub 页面手动执行一次 Sync fork 后重试。"
+            {
+              echo '## ⚠️ 推送同步结果失败'
+              echo
+              echo '本地合并已完成，但推送到 `origin/main` 失败，常见原因：'
+              echo
+              echo '- 上游近期修改了 `.github/workflows/` 下的工作流文件，默认 `GITHUB_TOKEN` 无权推送工作流变更；'
+              echo '- 当前仓库启用了 `main` 分支保护规则，限制了自动推送；'
+              echo '- 仓库的 Actions 权限未允许工作流写入内容。'
+              echo
+              echo '建议先在 GitHub 仓库页面手动点击 **Sync fork** 完成本次同步，并检查仓库的 Actions 权限设置后再重新运行本工作流。'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          SYNCED_SHA=$(git rev-parse --short HEAD)
+          echo "✅ 上游同步成功，当前 main 提交：${SYNCED_SHA}"
+          {
+            echo '## ✅ 上游同步成功'
+            echo
+            printf '已成功将上游 `maillab/cloud-mail:main` 同步到当前仓库 `main` 分支（当前提交：`%s`）。\n' "$SYNCED_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
