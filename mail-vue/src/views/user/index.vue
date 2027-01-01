@@ -237,8 +237,11 @@
         />
       </div>
     </el-dialog>
-    <el-dialog class="account-dialog" v-if="userDetails" v-model="detailsShow" :title="userDetails.email">
+    <el-dialog class="account-dialog" v-if="userDetails" v-model="detailsShow" :title="t('userDetails')">
       <div class="details">
+        <div class="email-row" :title="userDetails.email">
+          <span class="details-item-title">{{ $t('tabEmailAddress') }}:</span>{{ userDetails.email }}
+        </div>
         <div v-if="userDetails.platform || userDetails.username" class="oauth-details">
           <el-avatar :src="userDetails.avatar ?? undefined" :size="30" class="oauth-avatar"/>
           <span>{{ $t('username') }}：{{ userDetails.username }}</span>
