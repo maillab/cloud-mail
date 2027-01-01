@@ -237,7 +237,7 @@
         />
       </div>
     </el-dialog>
-    <el-dialog class="account-dialog" v-if="userDetails" v-model="detailsShow" :title="t('userDetails')"  >
+    <el-dialog class="account-dialog" v-if="userDetails" v-model="detailsShow" :title="userDetails.email">
       <div class="details">
         <div v-if="userDetails.platform || userDetails.username" class="oauth-details">
           <el-avatar :src="userDetails.avatar ?? undefined" :size="30" class="oauth-avatar"/>

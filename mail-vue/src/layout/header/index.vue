@@ -1,8 +1,8 @@
 <template>
-  <div class="header" :class="{ 'account-show': accountPanelShow, 'long-title': currentFolder || route.meta.name === 'content' }">
+  <div class="header" :class="{ 'account-show': accountPanelShow, 'folder-header': currentFolder }">
     <div class="header-btn">
       <hanburger @click="changeAside"></hanburger>
-      <span class="breadcrumb-item" :title="headerTitle">{{ headerTitle }}</span>
+      <span class="breadcrumb-item">{{ currentFolder?.name || $t(String(route.meta.title)) }}</span>
     </div>
     <div class="writer-box">
       <el-button
@@ -131,13 +131,6 @@ const uiStore = useUiStore();
 const emailStore = useEmailStore()
 const sendStore = useSendStore()
 const currentFolder = useCurrentFolder()
-const headerTitle = computed(() => {
-  if (route.meta.name === 'content') {
-    const owner = isMailboxDetail('all-mail') ? emailStore.contentData.email?.userEmail : userStore.user?.email
-    return owner || t('message')
-  }
-  return currentFolder.value?.name || t(String(route.meta.title))
-})
 const logoutLoading = ref(false)
 const userDropdownRef = ref<DropdownInstance | null>(null)
 const userCardVisible = ref(false)
@@ -468,7 +461,7 @@ onBeforeUnmount(() => {
     }
   }
 
-  .long-title {
+  .folder-header {
     grid-template-columns: calc(var(--search-left) - 12px) 1fr;
   }
 }
