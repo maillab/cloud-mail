@@ -27,6 +27,10 @@ export default {
 
 		if (['/oss/', '/static/', '/attachments/'].some(prefix => url.pathname.startsWith(prefix))) {
 			const key = url.pathname.slice(url.pathname.startsWith('/oss/') ? '/oss/'.length : 1);
+			// Public file routes only serve stored files.
+			if (!['attachments/', 'static/'].some(prefix => key.startsWith(prefix))) {
+				return new Response('Not Found', { status: 404 });
+			}
 			return runWithContext({ env, executionCtx: ctx }, async () => {
 				const resp = await r2Service.toObjResp(key);
 				return resp || new Response('Not Found', { status: 404 });
